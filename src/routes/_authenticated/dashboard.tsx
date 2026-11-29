@@ -1,0 +1,74 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, CalendarCheck, FileText, Link2, Plus, Trophy, Users } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { leadsQ, meetingsQ } from "@/lib/queries";
+import { statusLabel } from "@/lib/sqv";
+import { btn, Card, fmtDate, PageHeader, StatusPill } from "@/components/kit";
+
+export const Route = createFileRoute("/_authenticated/dashboard")({
+  head: () => ({ meta: [{ title: "Dashboard — SQV Sales Studio" }, { name: "description", content: "Atividade comercial, leads e reuniões do SQV Sales Studio." }, { property: "og:title", content: "Dashboard — SQV Sales Studio" }, { property: "og:description", content: "Atividade comercial, leads e reuniões do SQV Sales Studio." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  component: Dashboard,
+});
+
+function Dashboard() {
+  const leads = useQuery(leadsQ).data ?? [];
+  const meetings = useQuery(meetingsQ).data ?? [];
+  const acts = useQuery({
+    queryKey: ["activity-types"],
+    queryFn: async () => (await supabase.from("activities").select("type, meeting_id")).data ?? [],
+  }).data ?? [];
+  const distinct = (types: string[]) => new Set(acts.filter((a) => types.includes(a.type)).map((a) => a.meeting_id)).size;
+  const today = new Date().toISOString().slice(0, 10);
+  const followUp = leads.filter((l) => (l.next_action_date && l.next_action_date <= today) || ["acompanhamento", "link_enviado", "proposta"].includes(l.status)).slice(0, 6);
+
+  const stats = [
+    { label: "Leads registadas", value: leads.length, icon: Users },
+    { label: "Reuniões realizadas", value: meetings.filter((m) => m.status !== "rascunho").length, icon: CalendarCheck },
+    { label: "Propostas apresentadas", value: distinct(["proposta_apresentada"]), icon: FileText },
+    { label: "Links de adesão enviados", value: distinct(["link_enviado", "clique_adesao"]), icon: Link2 },
+    { label: "Adesões confirmadas", value: leads.filter((l) => l.status === "confirmada").length, icon: Trophy },
+  ];
+
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader title="Dashboard" sub="A sua atividade comercial num relance."
+        actions={<Link to="/nova" className={`${btn.primary} px-7 py-3.5 text-base font-bold uppercase tracking-wide shadow-[var(--shadow-glow)]`}><Plus className="h-5 w-5" /> Nova Apresentação</Link>} />
+      <div className="grid gap-4 md:grid-cols-5">
+        {stats.map((s) => (
+          <Card key={s.label} className="p-5">
+            <s.icon className="h-5 w-5 text-primary" />
+            <p className="mt-4 font-display text-4xl font-bold">{s.value}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{s.label}</p>
+          </Card>
+        ))}
+      </div>
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <Card>
+          <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-lg font-bold">Últimas reuniões</h2><Link to="/reunioes" className="text-sm text-primary">Ver todas</Link></div>
+          {meetings.length === 0 && <p className="text-sm text-muted-foreground">Ainda não há reuniões. Comece uma nova apresentação.</p>}
+          <div className="divide-y divide-border">
+            {meetings.slice(0, 6).map((m) => (
+              <Link key={m.id} to="/reuniao/$meetingId" params={{ meetingId: m.id }} className="flex items-center justify-between py-3 hover:text-primary">
+                <div><p className="font-medium">{m.leads?.restaurant || "Sem nome"}</p><p className="text-xs text-muted-foreground">{fmtDate(m.created_at)}</p></div>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            ))}
+          </div>
+        </Card>
+        <Card>
+          <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-lg font-bold">Precisam de acompanhamento</h2><Link to="/leads" className="text-sm text-primary">Ver leads</Link></div>
+          {followUp.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma lead pendente.</p>}
+          <div className="divide-y divide-border">
+            {followUp.map((l) => (
+              <Link key={l.id} to="/leads/$leadId" params={{ leadId: l.id }} className="flex items-center justify-between gap-3 py-3 hover:text-primary">
+                <div className="min-w-0"><p className="truncate font-medium">{l.restaurant || "Sem nome"}</p><p className="truncate text-xs text-muted-foreground">{l.next_action || "Sem próxima ação"}{l.next_action_date ? ` · ${l.next_action_date}` : ""}</p></div>
+                <StatusPill label={statusLabel(l.status)} />
+              </Link>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}

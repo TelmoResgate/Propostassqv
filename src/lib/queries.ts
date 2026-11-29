@@ -1,0 +1,69 @@
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
+
+export type Lead = Database["public"]["Tables"]["leads"]["Row"];
+export type Meeting = Database["public"]["Tables"]["meetings"]["Row"];
+export type ModuleRow = Database["public"]["Tables"]["modules"]["Row"];
+export type Plan = Database["public"]["Tables"]["plans"]["Row"];
+export type Extra = Database["public"]["Tables"]["extras"]["Row"];
+export type Settings = Database["public"]["Tables"]["app_settings"]["Row"];
+export type Media = { type: "image" | "video" | "link"; url: string; caption?: string };
+
+const must = <T,>(r: { data: T | null; error: { message: string } | null }) => {
+  if (r.error) throw new Error(r.error.message);
+  return r.data as T;
+};
+
+export const modulesQ = queryOptions({
+  queryKey: ["modules"],
+  queryFn: async () => must(await supabase.from("modules").select("*").order("sort")),
+});
+export const plansQ = queryOptions({
+  queryKey: ["plans"],
+  queryFn: async () => must(await supabase.from("plans").select("*").order("sort")),
+});
+export const extrasQ = queryOptions({
+  queryKey: ["extras"],
+  queryFn: async () => must(await supabase.from("extras").select("*").order("sort")),
+});
+export const settingsQ = queryOptions({
+  queryKey: ["settings"],
+  queryFn: async () => must<Settings>(await supabase.from("app_settings").select("*").eq("id", 1).single()),
+});
+export const leadsQ = queryOptions({
+  queryKey: ["leads"],
+  queryFn: async () => must(await supabase.from("leads").select("*").order("updated_at", { ascending: false })),
+});
+export const leadQ = (id: string) =>
+  queryOptions({ queryKey: ["lead", id], queryFn: async () => must<Lead>(await supabase.from("leads").select("*").eq("id", id).single()) });
+export const meetingsQ = queryOptions({
+  queryKey: ["meetings"],
+  queryFn: async () =>
+    must(await supabase.from("meetings").select("*, leads(restaurant, contact_name)").order("created_at", { ascending: false })),
+});
+export const meetingQ = (id: string) =>
+  queryOptions({ queryKey: ["meeting", id], queryFn: async () => must(await supabase.from("meetings").select("*").eq("id", id).single()) });
+export const activitiesQ = (leadId: string) =>
+  queryOptions({
+    queryKey: ["activities", leadId],
+    queryFn: async () => must(await supabase.from("activities").select("*").eq("lead_id", leadId).order("created_at", { ascending: false })),
+  });
+
+export function useMe() {
+  return useQuery({
+    queryKey: ["me"],
+    queryFn: async () => {
+      const { data } = await supabase.auth.getUser();
+      const user = data.user;
+      if (!user) return null;
+      const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
+      const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+      return { user, profile, isAdmin: !!roles?.some((r) => r.role === "admin") };
+    },
+  });
+}
+
+export async function logActivity(lead_id: string, type: string, description: string, meeting_id?: string) {
+  await supabase.from("activities").insert({ lead_id, type, description, meeting_id: meeting_id ?? null });
+}

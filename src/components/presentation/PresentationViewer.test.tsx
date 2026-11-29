@@ -1,0 +1,32 @@
+import { fireEvent, render, screen, cleanup } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PresentationViewer } from "./PresentationViewer";
+
+vi.mock("./Slide", () => ({ Slide: ({ id }: { id: string }) => <output data-testid="slide">{id}</output> }));
+afterEach(cleanup);
+const payload = { modules: ["intro", "calculadora", "plano", "fim"], current_index: 0, notes: "privado" };
+const current = () => screen.getByTestId("slide").textContent;
+
+describe("navegação independente da lead", () => {
+  it("setas e teclado respeitam os limites", () => {
+    render(<PresentationViewer payload={payload} />);
+    expect(screen.getByRole("button", { name: "Diapositivo anterior" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Diapositivo seguinte" }));
+    expect(current()).toBe("calculadora");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(current()).toBe("plano");
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(current()).toBe("calculadora");
+    fireEvent.click(screen.getByRole("button", { name: /Ir para diapositivo 4/ }));
+    expect(current()).toBe("fim");
+    expect(screen.getByRole("button", { name: "Diapositivo seguinte" })).toBeDisabled();
+  });
+  it("alterações do consultor não substituem a escolha da lead", () => {
+    const { rerender } = render(<PresentationViewer payload={payload} />);
+    fireEvent.click(screen.getByRole("button", { name: /Ir para diapositivo 2/ }));
+    rerender(<PresentationViewer payload={{ ...payload, current_index: 3 }} />);
+    expect(current()).toBe("calculadora");
+    rerender(<PresentationViewer payload={{ ...payload, modules: ["intro", "plano", "calculadora", "fim"], current_index: 1 }} />);
+    expect(current()).toBe("calculadora");
+  });
+});

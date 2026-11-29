@@ -1,0 +1,254 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Copy, ExternalLink, Link2, MonitorPlay, Plus, X } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { extrasQ, leadQ, logActivity, meetingQ, modulesQ, plansQ, settingsQ, type Meeting } from "@/lib/queries";
+import { Slide, type DeckData } from "@/components/presentation/Slide";
+import { SPECIAL_SLIDES, computeBudget, eur, findStoreExtra, isSpecial, normalizeCalc, type Calc } from "@/lib/sqv";
+import { btn, Card } from "@/components/kit";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authenticated/reuniao/$meetingId")({
+  head: () => ({ meta: [{ title: "Reunião — SQV Sales Studio" }, { name: "description", content: "Controlo da reunião e calculadora de rentabilidade SQV." }, { property: "og:title", content: "Reunião — SQV Sales Studio" }, { property: "og:description", content: "Controlo da reunião e calculadora de rentabilidade SQV." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  component: Control,
+});
+
+function Control() {
+  const { meetingId } = Route.useParams();
+  const qc = useQueryClient();
+  const meetingData = useQuery(meetingQ(meetingId)).data;
+  const [m, setM] = useState<Meeting | null>(null);
+  useEffect(() => { if (meetingData && !m) setM(meetingData); }, [meetingData, m]);
+  const lead = useQuery({ ...leadQ(m?.lead_id ?? ""), enabled: !!m }).data;
+  const modules = useQuery(modulesQ).data ?? [];
+  const plans = useQuery(plansQ).data ?? [];
+  const extras = useQuery(extrasQ).data ?? [];
+  const settings = useQuery(settingsQ).data;
+  const logged = useRef(new Set<string>());
+
+  const save = async (patch: Partial<Meeting>) => {
+    if (patch.calc) { clearTimeout(calcTimer.current); pendingCalc.current = null; }
+    setM((x) => (x ? { ...x, ...patch } : x));
+    const { error } = await supabase.from("meetings").update(patch).eq("id", meetingId);
+    if (error) { toast.error("Não foi possível guardar. Tente novamente."); return false; }
+    qc.invalidateQueries({ queryKey: ["meetings"] });
+    return true;
+  };
+  const calcTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pendingCalc = useRef<Calc | null>(null);
+  // Write any pending calculator change immediately (before sharing/opening the link).
+  const flush = async () => {
+    clearTimeout(calcTimer.current);
+    const c = pendingCalc.current;
+    if (!c) return true;
+    pendingCalc.current = null;
+    const { error } = await supabase.from("meetings").update({ calc: c }).eq("id", meetingId);
+    if (error) { pendingCalc.current = c; toast.error("Não foi possível guardar a simulação."); return false; }
+    return true;
+  };
+  useEffect(() => {
+    const before = () => { if (pendingCalc.current) void flush(); };
+    window.addEventListener("beforeunload", before);
+    return () => { window.removeEventListener("beforeunload", before); void flush(); };
+  }, []);
+  const onCalc = (c: Calc) => {
+    setM((x) => (x ? { ...x, calc: c } : x));
+    pendingCalc.current = c;
+    clearTimeout(calcTimer.current);
+    calcTimer.current = setTimeout(() => void flush(), 300);
+  };
+  const [confirmOpen, setConfirmOpen] = useState<null | "open" | "copy">(null);
+
+  const idx = m?.current_index ?? 0;
+  const deck = m?.modules ?? [];
+  const cur = deck[idx];
+  useEffect(() => {
+    if (!m || !cur || logged.current.has(cur)) return;
+    if (cur === "plano") { logged.current.add(cur); void logActivity(m.lead_id, "proposta_apresentada", `Plano ${m.selected_plan} apresentado`, m.id); void supabase.from("leads").update({ status: "proposta" }).eq("id", m.lead_id); }
+  }, [cur, m]);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName) || !m) return;
+      if (e.key === "ArrowRight" && idx < deck.length - 1) void save({ current_index: idx + 1 });
+      if (e.key === "ArrowLeft" && idx > 0) void save({ current_index: idx - 1 });
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  });
+
+  if (!m || !lead || !settings) return <p className="text-muted-foreground">A carregar…</p>;
+  const plan = plans.find((p) => p.id === m.selected_plan && p.validated) ?? null;
+  const calc = normalizeCalc(m.calc as Partial<Calc>);
+  const storeExtra = findStoreExtra(extras.filter((e) => e.validated));
+  const budget = computeBudget(calc.nifs, plan?.monthly ?? null, plan?.setup_fee ?? null, storeExtra?.price ?? null);
+  const selectSubscription = (id: string, nifs = calc.nifs, confirmed = calc.structureConfirmed) => {
+    const selected = plans.find((p) => p.id === id && p.validated);
+    if (!selected || selected.monthly == null) return Promise.resolve(false);
+    const b = computeBudget(nifs, selected.monthly, selected.setup_fee, storeExtra?.price ?? null);
+    return save({ selected_plan: id, calc: { ...normalizeCalc({ ...calc, nifs }), structureConfirmed: confirmed, monthly: b.monthlyTotal },
+      plan_reason: m.selected_plan === id ? m.plan_reason : `Plano ${id} — ${selected.name}, ajustado às necessidades identificadas.` });
+  };
+  const data: DeckData = {
+    restaurant: lead.restaurant, needs: lead.needs,
+    modules: modules.filter((x) => deck.includes(x.id)),
+    calc,
+    plan, planReason: m.plan_reason, extras: extras.filter((e) => e.validated),
+    registerUrl: settings.register_url, demoUrl: settings.demo_url,
+  };
+  const publicUrl = `${window.location.origin}/p/${m.public_token}`;
+  const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : modules.find((x) => x.id === id)?.title ?? id);
+  const available = [...modules.filter((x) => x.active).map((x) => x.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => !deck.includes(id));
+
+  const setNifs = (nifs: number[]) => plan ? void selectSubscription(plan.id, nifs, false) : void save({ calc: { ...normalizeCalc({ ...calc, nifs }), structureConfirmed: false } });
+  const copyLink = async () => {
+    if (!(await flush())) return;
+    await navigator.clipboard.writeText(publicUrl);
+    toast.success("Simulação guardada e ligação copiada.");
+  };
+  const requestShare = async (kind: "open" | "copy") => {
+    if (!calc.structureConfirmed && plan) { setConfirmOpen(kind); return; }
+    if (kind === "open") await openPresent(); else await copyLink();
+  };
+  const confirmStructure = async () => {
+    const kind = confirmOpen;
+    setConfirmOpen(null);
+    if (!plan || !(await selectSubscription(plan.id, calc.nifs, true))) return;
+    if (kind === "copy") { await navigator.clipboard.writeText(publicUrl); toast.success("Orçamento confirmado e ligação copiada."); }
+    else if (kind === "open") window.open(`/p/${m.public_token}`, "sqv-present", "noopener");
+  };
+  const openPresent = async () => {
+    if (!(await flush())) return;
+    let token = m.public_token;
+    if (!m.token_expires_at || new Date(m.token_expires_at) < new Date()) {
+      await save({ token_expires_at: new Date(Date.now() + 7 * 864e5).toISOString() });
+    }
+    window.open(`/p/${token}`, "sqv-present", "noopener");
+    token = token ?? "";
+  };
+  const sendLink = async () => {
+    await navigator.clipboard.writeText(settings.register_url);
+    await logActivity(m.lead_id, "link_enviado", "Link de adesão copiado para enviar à lead", m.id);
+    await supabase.from("leads").update({ status: "link_enviado" }).eq("id", m.lead_id);
+    toast.success("Link de adesão copiado.");
+  };
+  const finish = async () => {
+    await save({ status: "concluida" });
+    await logActivity(m.lead_id, "reuniao_concluida", "Reunião concluída", m.id);
+    toast.success("Reunião concluída e guardada.");
+  };
+
+  return (
+    <div className="mx-auto max-w-[1500px]">
+      {confirmOpen && plan && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-background/80 p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+          <Card className="w-full max-w-lg p-6">
+            <h2 id="confirm-title" className="font-display text-xl font-bold">Confirmar estrutura e orçamento</h2>
+            <p className="mt-1 text-sm text-muted-foreground">A apresentação da lead mostra este orçamento.</p>
+            <div className="mt-4"><NifEditor nifs={calc.nifs} onChange={(n) => void selectSubscription(plan.id, n, false)} /></div>
+            <dl className="mt-4 space-y-1 text-sm">
+              {budget.groups.map((g) => <div key={g.nif} className="flex justify-between"><dt>NIF {g.nif} · {g.locations} loc.</dt><dd>{eur(g.total)}/mês</dd></div>)}
+              <div className="flex justify-between border-t border-border pt-2"><dt>Adesão ({budget.nifCount} NIF)</dt><dd className="font-semibold">{eur(budget.setupTotal)}</dd></div>
+              <div className="flex justify-between"><dt>Mensalidade global</dt><dd className="font-semibold">{eur(budget.monthlyTotal)}/mês + IVA</dd></div>
+            </dl>
+            <div className="mt-6 flex justify-end gap-2">
+              <button className={btn.ghost} onClick={() => setConfirmOpen(null)}>Cancelar</button>
+              <button className={btn.primary} onClick={() => void confirmStructure()}>Confirmar e continuar</button>
+            </div>
+          </Card>
+        </div>
+      )}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Link to="/leads/$leadId" params={{ leadId: lead.id }} className="text-sm text-muted-foreground hover:text-foreground">← {lead.contact_name || "Lead"}</Link>
+          <h1 className="font-display text-2xl font-bold">{lead.restaurant || "Reunião"}</h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button className={btn.ghost} onClick={() => void requestShare("copy")}><Copy className="h-4 w-4" /> Copiar ligação</button>
+          <button className={btn.ghost} onClick={sendLink}><Link2 className="h-4 w-4" /> Copiar link de adesão</button>
+          <button className={`${btn.primary} uppercase tracking-wide`} onClick={() => void requestShare("open")}><MonitorPlay className="h-4 w-4" /> Abrir modo apresentação</button>
+          {m.status !== "concluida" && <button className={btn.ghost} onClick={finish}>Concluir reunião</button>}
+        </div>
+      </div>
+      <div className="grid gap-5 xl:grid-cols-[220px_minmax(0,1fr)] 2xl:grid-cols-[250px_minmax(0,1fr)_280px]">
+        <Card className="p-3">
+          <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Roteiro</p>
+          {deck.map((id, i) => (
+            <div key={id} className={cn("group flex items-center rounded-lg", i === idx ? "bg-primary/15 text-primary" : "hover:bg-muted/50")}>
+              <button onClick={() => save({ current_index: i })} className="flex-1 px-3 py-2 text-left text-sm">{i + 1}. {title(id)}</button>
+              <button onClick={() => save({ modules: deck.filter((x) => x !== id), current_index: Math.min(idx, deck.length - 2) })} className="px-2 opacity-0 group-hover:opacity-100" aria-label="Remover"><X className="h-3.5 w-3.5" /></button>
+            </div>
+          ))}
+          {available.length > 0 && (
+            <div className="mt-3 border-t border-border pt-3">
+              <p className="px-2 text-xs text-muted-foreground">Surgiu outra necessidade? Mostrar já:</p>
+              {available.map((id) => (
+                <button key={id} onClick={() => { const n = [...deck]; n.splice(idx + 1, 0, id); void save({ modules: n, current_index: idx + 1 }); }}
+                  className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/50 hover:text-primary"><Plus className="h-3 w-3" />{title(id)}</button>
+              ))}
+            </div>
+          )}
+        </Card>
+        <div className="min-w-0">
+          <div className="min-h-[600px] rounded-3xl border border-border bg-background/70 p-5 sm:p-8">
+            {cur && <Slide id={cur} data={data} onCalc={onCalc} />}
+          </div>
+          <div className="mt-4 flex items-center justify-between">
+            <button disabled={idx === 0} className={btn.ghost} onClick={() => save({ current_index: idx - 1 })}><ArrowLeft className="h-4 w-4" /> Anterior</button>
+            <span className="text-center text-sm text-muted-foreground">{idx + 1} / {deck.length} · a lead pode navegar livremente</span>
+            <button disabled={idx >= deck.length - 1} className={btn.primary} onClick={() => save({ current_index: idx + 1 })}>Seguinte <ArrowRight className="h-4 w-4" /></button>
+          </div>
+        </div>
+        <div className="space-y-4 xl:col-span-2 2xl:col-span-1">
+          <Card className="p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plano</p>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {plans.map((p) => (
+                <button key={p.id} disabled={!p.validated || p.monthly == null} onClick={() => selectSubscription(p.id)}
+                  className={cn("rounded-lg border py-2 font-display font-bold", m.selected_plan === p.id ? "border-primary bg-primary/10 text-primary" : "border-border")}>{p.id}</button>
+              ))}
+            </div>
+            <NifEditor nifs={calc.nifs} onChange={setNifs} />
+            {plan && <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+              {budget.groups.map((g) => <p key={g.nif}>NIF {g.nif}: {g.locations} loc. · {eur(g.total)}/mês ({eur(g.perLocation)}/loc.)</p>)}
+              <p>Adesão: {eur(budget.setupTotal)} ({budget.nifCount} × {eur(plan.setup_fee)})</p>
+              {!storeExtra && budget.additional > 0 && <p className="text-destructive">Sem preço validado para localização adicional no catálogo.</p>}
+            </div>}
+            <p className="mt-2 text-xs">{calc.structureConfirmed ? <span className="text-primary">✓ Estrutura e orçamento confirmados</span> : <span className="text-muted-foreground">Por confirmar antes de partilhar</span>}</p>
+            <p className="mt-3 text-sm font-semibold text-primary">Total: {eur(calc.monthly)}/mês · sem IVA</p>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Notas internas · privado</p>
+            <p className="mt-2 whitespace-pre-wrap text-sm">{lead.notes || "Sem notas."}</p>
+            {lead.biggest_pain && <p className="mt-3 text-sm"><span className="text-muted-foreground">Dificuldade:</span> {lead.biggest_pain}</p>}
+          </Card>
+          <Card className="p-4 text-sm">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Ligação da lead</p>
+            <a href={publicUrl} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-1 break-all text-primary">{publicUrl.slice(0, 48)}… <ExternalLink className="h-3 w-3 shrink-0" /></a>
+            <p className="mt-2 text-xs text-muted-foreground">Só leitura, expira {m.token_expires_at ? new Date(m.token_expires_at).toLocaleDateString("pt-PT") : "—"}.</p>
+            {m.join_clicked_at && <p className="mt-2 text-xs text-primary">A lead carregou em “Iniciar adesão” (adesão por confirmar).</p>}
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NifEditor({ nifs, onChange }: { nifs: number[]; onChange: (n: number[]) => void }) {
+  return (
+    <div className="mt-4 space-y-2 text-sm">
+      <p className="text-muted-foreground">Estrutura empresarial · localizações por NIF</p>
+      {nifs.map((n, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <span className="w-12 shrink-0 text-xs font-semibold">NIF {i + 1}</span>
+          <input aria-label={`Localizações do NIF ${i + 1}`} type="number" min={1} max={100} value={n}
+            onChange={(e) => onChange(nifs.map((x, j) => (j === i ? Math.max(1, Math.min(100, Math.floor(Number(e.target.value) || 1))) : x)))}
+            className="w-full rounded-lg border border-input bg-background px-3 py-1.5" />
+          {nifs.length > 1 && <button aria-label={`Remover NIF ${i + 1}`} onClick={() => onChange(nifs.filter((_, j) => j !== i))} className="p-1 text-muted-foreground hover:text-destructive"><X className="h-3.5 w-3.5" /></button>}
+        </div>
+      ))}
+      <button onClick={() => onChange([...nifs, 1])} className="flex items-center gap-1 text-xs text-primary"><Plus className="h-3 w-3" /> Adicionar NIF</button>
+    </div>
+  );
+}

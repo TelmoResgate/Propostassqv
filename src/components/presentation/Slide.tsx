@@ -1,0 +1,570 @@
+import { AlertTriangle, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
+import { computeBudget, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc } from "@/lib/sqv";
+import type { Media } from "@/lib/queries";
+
+export type DeckModule = {
+  id: string; kicker: string | null; title: string; description: string | null;
+  benefits: string[]; media: unknown; links: unknown;
+};
+export type DeckPlan = {
+  id: string; name: string; setup_fee: number | null; monthly: number | null; quarterly: number | null;
+  quarterly_note: string | null; features: string[]; conditions: string | null;
+};
+export type DeckExtra = { id: string; name: string; price: number | null; unit: string | null; description: string | null };
+export type DeckData = {
+  restaurant: string | null;
+  needs: string[];
+  modules: DeckModule[];
+  calc: Calc;
+  plan: DeckPlan | null;
+  planReason: string | null;
+  extras: DeckExtra[];
+  registerUrl: string;
+  demoUrl: string | null;
+};
+
+const asMedia = (v: unknown): Media[] => (Array.isArray(v) ? (v as Media[]).filter((m) => m && m.url) : []);
+
+function embed(url: string) {
+  const yt = url.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/);
+  if (yt) return `https://www.youtube.com/embed/${yt[1]}`;
+  const vm = url.match(/vimeo\.com\/(\d+)/);
+  if (vm) return `https://player.vimeo.com/video/${vm[1]}`;
+  return null;
+}
+
+export function Slide({ id, data, onJoin, onCalc }: {
+  id: string; data: DeckData; onJoin?: (() => void) | undefined; onCalc?: ((c: Calc) => void) | undefined;
+}) {
+  const name = data.restaurant || "o seu restaurante";
+  return (
+    <div key={id} className="@container animate-in fade-in slide-in-from-bottom-2 duration-500 h-full">
+      {id === "intro" ? <Intro name={name} needs={data.needs} />
+        : id === "calculadora" ? <Calculator calc={data.calc} onCalc={onCalc} />
+        : id === "estrategia" ? <StrategySlide calc={data.calc} onCalc={onCalc} />
+        : id === "lucro" ? <ProfitSlide calc={data.calc} onCalc={onCalc} />
+        : id === "plano" ? <PlanSlide plan={data.plan} reason={data.planReason} extras={data.extras} calc={data.calc} />
+        : id === "fim" ? <Closing data={data} name={name} onJoin={onJoin} />
+        : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} />}
+    </div>
+  );
+}
+
+function Kicker({ children }: { children: React.ReactNode }) {
+  return <p className="text-sm font-semibold uppercase tracking-[0.25em] text-primary">{children}</p>;
+}
+
+function Intro({ name, needs }: { name: string; needs: string[] }) {
+  return (
+    <div className="flex h-full flex-col justify-center">
+      <Kicker>Apresentação preparada para</Kicker>
+      <h1 className="mt-4 font-display text-5xl font-bold leading-[1.05] tracking-tight md:text-7xl">{name}</h1>
+      <p className="mt-6 max-w-2xl text-xl text-muted-foreground">O que vamos resolver juntos:</p>
+      <div className="mt-8 grid max-w-4xl gap-3 md:grid-cols-2">
+        {(needs.length ? needs : ["encomendas_diretas"]).map((n, i) => (
+          <div key={n} className="flex items-center gap-4 rounded-2xl border border-border bg-card/70 p-5" style={{ animationDelay: `${i * 60}ms` }}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"><Target className="h-5 w-5" /></span>
+            <span className="text-lg font-medium">{needLabel(n)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ModuleSlide({ m, name, demoUrl }: { m?: DeckModule | undefined; name: string; demoUrl: string | null }) {
+  if (!m) return <p className="text-muted-foreground">Módulo indisponível.</p>;
+  const media = asMedia(m.media);
+  const links = asMedia(m.links);
+  const visual = media.find((x) => x.type !== "link");
+  return (
+    <div className="grid h-full items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
+      <div>
+        <Kicker>{m.kicker}</Kicker>
+        <h2 className="mt-3 font-display text-4xl font-bold leading-tight tracking-tight md:text-5xl">{m.title}</h2>
+        {m.description && <p className="mt-4 max-w-xl text-lg text-muted-foreground">{m.description}</p>}
+        <ul className="mt-8 space-y-3">
+          {m.benefits.map((b) => (
+            <li key={b} className="flex gap-3 text-lg"><Check className="mt-1 h-5 w-5 shrink-0 text-primary" /><span>{b}</span></li>
+          ))}
+        </ul>
+        <div className="mt-8 flex flex-wrap gap-3">
+          {links.map((l) => (
+            <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:border-primary">
+              {l.caption || "Abrir ligação"} <ArrowUpRight className="h-4 w-4" />
+            </a>
+          ))}
+          {demoUrl && (
+            <a href={demoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-primary/15 px-4 py-2 text-sm font-semibold text-primary hover:bg-primary/25">
+              <PlayCircle className="h-4 w-4" /> Ver demonstração real
+            </a>
+          )}
+        </div>
+      </div>
+      <div className="relative">
+        {visual ? <MediaView m={visual} /> : (
+          <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-border bg-[image:var(--gradient-panel)] p-8">
+            <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-primary/20 blur-3xl" />
+            <Sparkles className="h-8 w-8 text-primary" />
+            <p className="mt-6 font-display text-3xl font-bold leading-tight">{m.title}</p>
+            <p className="mt-3 text-muted-foreground">Pensado para {name}.</p>
+            <div className="absolute bottom-8 left-8 right-8 grid grid-cols-3 gap-3">
+              {m.benefits.slice(0, 3).map((b) => <div key={b} className="h-2 rounded-full bg-primary/40" />)}
+            </div>
+          </div>
+        )}
+        {media.filter((x) => x !== visual && x.type === "image").length > 0 && (
+          <div className="mt-3 grid grid-cols-3 gap-3">
+            {media.filter((x) => x !== visual && x.type === "image").slice(0, 3).map((x) => (
+              <img key={x.url} src={x.url} alt={x.caption ?? ""} className="aspect-video w-full rounded-xl border border-border object-cover" />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MediaView({ m }: { m: Media }) {
+  if (m.type === "video") {
+    const e = embed(m.url);
+    return e ? (
+      <iframe src={e} title={m.caption ?? "Vídeo"} className="aspect-video w-full rounded-3xl border border-border" allow="autoplay; fullscreen" allowFullScreen />
+    ) : <video src={m.url} controls className="aspect-video w-full rounded-3xl border border-border bg-card" />;
+  }
+  return (
+    <figure>
+      <img src={m.url} alt={m.caption ?? ""} className="w-full rounded-3xl border border-border object-cover shadow-[var(--shadow-glow)]" />
+      {m.caption && <figcaption className="mt-2 text-sm text-muted-foreground">{m.caption}</figcaption>}
+    </figure>
+  );
+}
+
+type NumField = "revenue" | "commission" | "transfer" | "platformPrice" | "discount" | "monthly" | "menuTicket" | "platformTicket" | "lossCommission" | "orders" | "orderTicket" | "sqvPrice" | "fixedCosts" | "avgTicket" | "foodCost" | "openDays" | "extraOrders" | "upsell" | "costPrice" | "salePrice";
+
+function NumberField({ label, value, suffix, min, max, step, onChange }: {
+  label: string; value: number; suffix: string; min: number; max: number; step: number; onChange?: ((v: number) => void) | undefined;
+}) {
+  return (
+    <label className="block">
+      <div className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">{label}</span>
+        <span className="shrink-0 font-semibold">{suffix === "€" ? eur(value) : suffix === "%" ? `${value}%` : value.toLocaleString("pt-PT")}</span></div>
+      {onChange ? (
+        <div className="mt-2 flex items-center gap-3">
+          <input aria-label={`${label} (slider)`} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="min-w-0 flex-1 accent-[var(--primary)]" />
+          <input aria-label={label} type="number" min={min} value={value} step={step} onChange={(e) => onChange(Number(e.target.value) || 0)} className="w-24 shrink-0 rounded-lg border border-input bg-background px-2 py-1 text-right" />
+        </div>
+      ) : <div className="mt-2 h-1.5 rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, (value / max) * 100)}%` }} /></div>}
+    </label>
+  );
+}
+
+const TONE: Record<Tone, { box: string; text: string }> = {
+  good: { box: "border-success/60 bg-success/10", text: "text-success" },
+  fair: { box: "border-warning/60 bg-warning/10", text: "text-warning" },
+  warn: { box: "border-caution/60 bg-caution/10", text: "text-caution" },
+  bad: { box: "border-destructive/60 bg-destructive/10", text: "text-destructive" },
+};
+const pctFmt = (n: number) => `${Math.abs(n).toLocaleString("pt-PT", { maximumFractionDigits: 1 })}%`;
+
+function Locked({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-muted/40 px-4 py-3 text-sm">
+      <span className="flex items-center gap-2 text-muted-foreground"><Lock className="h-3.5 w-3.5" />{label}{hint && <span className="text-xs">· {hint}</span>}</span>
+      <span className="shrink-0 font-semibold">{value}</span>
+    </div>
+  );
+}
+
+function ToneStat({ label, value, tone, sub }: { label: string; value: string; tone: Tone; sub?: string }) {
+  return <div className={`min-w-0 rounded-2xl border p-4 ${TONE[tone].box}`}><p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p><p className={`mt-1 break-words font-display text-xl font-bold ${TONE[tone].text}`}>{value}</p>{sub && <p className="mt-1 text-xs text-muted-foreground">{sub}</p>}</div>;
+}
+
+function Calculator({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc) => void) | undefined }) {
+  const calc = normalizeCalc(value);
+  const set = (k: NumField) => (onCalc ? (v: number) => onCalc(normalizeCalc({ ...calc, [k]: v })) : undefined);
+  const l = computeLoss(calc);
+  const sc = computeScenario(calc, 100, 0);
+  const state: Tone = l.lossPerOrder > 0.005 ? "bad" : l.lossPerOrder < -0.005 ? "good" : "fair";
+  const maxPrice = Math.max(calc.menuTicket, l.currentPrice, l.adjustedPrice, 1);
+  const bars = [
+    { label: "Preço na carta", value: calc.menuTicket, cls: "bg-muted-foreground/60" },
+    { label: "Preço atual nas plataformas", value: l.currentPrice, cls: state === "bad" ? "bg-destructive" : "bg-accent" },
+    { label: "Preço recomendado para cobrir a comissão", value: l.adjustedPrice, cls: "bg-primary" },
+  ];
+  return (
+    <div className="grid h-full items-start gap-8 @min-[760px]:grid-cols-2">
+      <div className="@min-[760px]:col-span-2">
+        <Kicker>Preços nas plataformas</Kicker>
+        <h2 className="mt-3 font-display text-3xl font-bold @min-[760px]:text-4xl">Quanto estás a perder por não teres os preços certos nas plataformas?</h2>
+      </div>
+      <div className="space-y-5">
+        <NumberField label="Preço do produto na carta" suffix="€" value={calc.menuTicket} min={0} max={Math.max(60, calc.menuTicket)} step={0.1} onChange={set("menuTicket")} />
+        <NumberField label="Preço do mesmo produto nas plataformas" suffix="€" value={calc.platformTicket} min={0} max={Math.max(80, calc.platformTicket)} step={0.1} onChange={set("platformTicket")} />
+        <NumberField label="Comissão das plataformas" suffix="%" value={calc.lossCommission} min={0} max={40} step={1} onChange={set("lossCommission")} />
+        <NumberField label="Nº médio de pedidos por mês nas plataformas" suffix="" value={calc.orders} min={0} max={Math.max(2000, calc.orders)} step={1} onChange={set("orders")} />
+        <NumberField label="Ticket médio das encomendas nas plataformas" suffix="€" value={calc.orderTicket} min={0} max={Math.max(100, calc.orderTicket)} step={0.5} onChange={set("orderTicket")} />
+        <div className="space-y-2 pt-2">
+          <Locked label="Recebe por produto nas plataformas" value={eur(l.netPerOrder)} />
+          <Locked label="Diferença face à carta" value={eur(calc.menuTicket - l.netPerOrder)} />
+          <Locked label="Preço recomendado nas plataformas" value={eur(l.adjustedPrice)} />
+          <Locked label="Preço atual face à carta" value={pctFmt(sc.ratio * 100)} />
+          <Locked label="Faturação mensal nas plataformas" value={eur(sc.revenue)} />
+        </div>
+      </div>
+      <div className="space-y-5">
+        <div className={`rounded-2xl border p-5 ${TONE[state].box}`}>
+          {state === "bad" ? (<>
+            <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-widest text-destructive"><AlertTriangle className="h-4 w-4" /> Está a perder margem</p>
+            <div className="mt-3 grid grid-cols-3 gap-3">
+              {[["Por pedido", l.lossPerOrder], ["Por mês", l.monthly], ["Por ano", l.annual]].map(([k, v]) => (
+                <div key={k as string} className="min-w-0"><p className="text-xs text-muted-foreground">{k}</p><p className="break-words font-display text-xl font-bold text-destructive">{eur(v as number)}</p></div>
+              ))}
+            </div>
+            <p className="mt-3 text-sm">Está a perder dinheiro em cada pedido nas plataformas. O valor recebido depois da comissão é inferior ao preço que receberia ao vender diretamente ao preço da carta.</p>
+          </>) : state === "fair" ? (
+            <p className="font-semibold text-warning">Os preços nas plataformas cobrem exatamente a comissão. Não perde receita por pedido, mas também não ganha mais por vender nesse canal.</p>
+          ) : (<>
+            <p className="font-semibold text-success">Recebe mais {eur(-l.lossPerOrder)} por pedido do que ao preço da carta ({eur(-l.monthly)}/mês).</p>
+            <p className="mt-2 text-sm">Os preços atuais permitem-lhe receber mais do que receberia ao vender ao preço da carta. No entanto, o preço final para o cliente é superior e pode reduzir a competitividade da oferta.</p>
+          </>)}
+        </div>
+        <div className="space-y-3">
+          {bars.map((b) => (
+            <div key={b.label}>
+              <div className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">{b.label}</span><span className="font-semibold">{eur(b.value)}</span></div>
+              <div className="mt-1 h-3 rounded-full bg-muted"><div className={`h-full rounded-full transition-all duration-500 ${b.cls}`} style={{ width: `${(b.value / maxPrice) * 100}%` }} /></div>
+            </div>
+          ))}
+        </div>
+        <div className="rounded-2xl border border-border bg-card/80 p-5">
+          <p className="font-display text-lg font-bold">O preço também decide onde o cliente compra.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Os clientes procuram qualidade e um preço justo. Preços demasiado altos afastam clientes; baixar sem estratégia compromete a rentabilidade.</p>
+          <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+            <div className="rounded-xl bg-muted/60 p-3"><p className="font-semibold">Marketplaces</p><p className="text-muted-foreground">Aquisição e visibilidade</p></div>
+            <div className="rounded-xl bg-primary/15 p-3"><p className="font-semibold text-primary">Canal próprio</p><p className="text-muted-foreground">Relação direta e retenção</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ScenarioCard({ title, sub, s, highlight }: { title: string; sub: string; s: ReturnType<typeof computeScenario>; highlight?: boolean }) {
+  const tone: Tone = s.diff > 0.005 ? "good" : s.diff >= -0.005 ? "fair" : s.revenueDiff > 0 ? "warn" : "bad";
+  return (
+    <div className={`rounded-2xl border p-5 ${highlight ? TONE[tone].box : "border-border bg-card/80"}`}>
+      <p className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">{title}</p>
+      <p className="text-xs text-muted-foreground">{sub}</p>
+      <dl className="mt-3 space-y-1 text-sm">
+        {[["Receberia nas plataformas", s.currentNet], ["Receberá no canal próprio", s.futureOwn], ["Diferença de receita", s.revenueDiff], ["Mensalidade SQV", -s.monthly]].map(([k, v]) => (
+          <div key={k as string} className="flex justify-between gap-3"><dt className="text-muted-foreground">{k}</dt><dd className="font-semibold">{eur(v as number)}</dd></div>
+        ))}
+      </dl>
+      <p className="mt-3 text-xs uppercase tracking-wider text-muted-foreground">Benefício incremental / mês</p>
+      <p className={`break-words font-display text-3xl font-bold ${TONE[tone].text}`}>{eur(s.diff)}</p>
+      <p className="text-sm text-muted-foreground">{eur(s.annual)} por ano (indicativo)</p>
+    </div>
+  );
+}
+
+function StrategySlide({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc) => void) | undefined }) {
+  const calc = normalizeCalc(value);
+  const set = (k: NumField) => (onCalc ? (v: number) => onCalc(normalizeCalc({ ...calc, [k]: v })) : undefined);
+  const r = computeStrategy(calc);
+  const s = r.strat;
+  const changed = calc.sqvPrice !== 100 || calc.discount > 0;
+  const saving = (v: { eur: number; pct: number }, ref: string) => v.eur > 0.005
+    ? { tone: (v.pct >= 10 ? "good" : "fair") as Tone, text: `O cliente poupa ${eur(v.eur)} (${pctFmt(v.pct)}) face ao ${ref}.` }
+    : Math.abs(v.eur) <= 0.005 ? { tone: "warn" as Tone, text: `O cliente paga o mesmo que no ${ref}.` }
+    : { tone: "bad" as Tone, text: `O cliente paga mais ${eur(-v.eur)} (${pctFmt(v.pct)}) do que no ${ref}.` };
+  return (
+    <div className="grid h-full items-start gap-8 @min-[760px]:grid-cols-2">
+      <div className="@min-[760px]:col-span-2">
+        <Kicker>Estratégia e poupança SQV</Kicker>
+        <h2 className="mt-3 font-display text-3xl font-bold @min-[760px]:text-4xl">Defina a sua estratégia de venda direta</h2>
+      </div>
+      <div className="space-y-5">
+        <Locked label="Faturação mensal nas plataformas" hint={`${calc.orders.toLocaleString("pt-PT")} × ${eur(calc.orderTicket)}`} value={eur(s.revenue)} />
+        <NumberField label="Vendas a transferir para o canal próprio" suffix="%" value={calc.transfer} min={0} max={100} step={1} onChange={set("transfer")} />
+        <div className="grid grid-cols-3 gap-2 text-sm">
+          <Stat label="Pedidos transferidos" value={Math.round(s.ordersMoved).toLocaleString("pt-PT")} />
+          <Stat label="Ficam nas plataformas" value={Math.round(s.ordersLeft).toLocaleString("pt-PT")} />
+          <Stat label="Faturação transferida" value={eur(s.transferred, 0)} />
+        </div>
+        <div className="rounded-2xl border border-primary/40 bg-primary/5 p-4 space-y-4">
+          <NumberField label="Preço de venda SQV face à carta" suffix="%" value={calc.sqvPrice} min={80} max={150} step={1} onChange={set("sqvPrice")} />
+          <p className="text-sm">Preço SQV: <b>{eur(r.sqvBase)}</b> <span className="text-muted-foreground">(carta {eur(r.menu)})</span></p>
+          <NumberField label="Desconto promocional no canal próprio" suffix="%" value={calc.discount} min={0} max={30} step={1} onChange={set("discount")} />
+          <p className="text-sm">Preço final para o cliente: <b>{eur(r.final)}</b>{calc.discount > 0 && <span className="text-muted-foreground"> · promoção custa {eur(r.sqvBase - r.final)}/pedido, {eur(s.promotions)}/mês</span>}</p>
+        </div>
+        <Locked label="Mensalidade SQV" value={eur(calc.monthly)} />
+      </div>
+      <div className="space-y-4">
+        <div className={`grid gap-4 ${changed ? "@min-[520px]:grid-cols-2" : ""}`}>
+          <ScenarioCard title="Cenário de referência" sub="Preço da carta, sem promoções" s={r.base} highlight={!changed} />
+          {changed && <ScenarioCard title="Cenário estratégico" sub={`Preço ${calc.sqvPrice}% · desconto ${calc.discount}%`} s={s} highlight />}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Stat label="Comissões evitadas / mês" value={eur(s.avoided)} />
+          <Stat label="Investimento em promoções / mês" value={eur(s.promotions)} />
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">Estimativas antes de food cost e outros custos operacionais — não é lucro líquido. O valor na carta das encomendas é aproximado pela relação entre o preço do produto nas plataformas e na carta. As comissões evitadas já estão incluídas na diferença de receita. Valores sem IVA.</p>
+      </div>
+      <section className="border-t border-border pt-6 @min-[760px]:col-span-2">
+        <h3 className="font-display text-2xl font-bold">Quanto poupa o cliente ao encomendar diretamente?</h3>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 @min-[760px]:grid-cols-4">
+          <ToneStat label="Preço na carta" value={eur(r.menu)} tone="fair" />
+          <ToneStat label="Preço atual nas plataformas" value={eur(r.current)} tone={r.current > r.final ? "warn" : "fair"} />
+          <ToneStat label="Preço recomendado nas plataformas" value={eur(r.recommended)} tone={r.recommended > r.final ? "warn" : "fair"} />
+          <ToneStat label="Preço final SQV" value={eur(r.final)} tone={r.tones.final} sub={`Para o restaurante: ${r.restaurantTone === "good" ? "mantém a receita" : r.restaurantTone === "fair" ? "acima das plataformas" : "receita reduzida"}`} />
+        </div>
+        <div className="mt-4 space-y-1 font-semibold">
+          {[saving(r.vsCurrent, "preço atual nas plataformas"), saving(r.vsRecommended, "preço necessário nas plataformas para compensar a comissão")].map((m) => (
+            <p key={m.text} className={TONE[m.tone].text}>{m.text}</p>
+          ))}
+        </div>
+      </section>
+      <section className="border-t border-border pt-6 @min-[760px]:col-span-2">
+        <h3 className="font-display text-2xl font-bold">Dicas estratégicas</h3>
+        <div className="mt-3 grid gap-3 @min-[760px]:grid-cols-2">
+          {r.tips.map((t) => <p key={t.text} className={`rounded-2xl border p-4 text-sm ${TONE[t.tone].box}`}>{t.text}</p>)}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ProfitSlide({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc) => void) | undefined }) {
+  const calc = normalizeCalc(value);
+  const p = computeProfit(calc);
+  const on = (k: NumField) => (onCalc ? (v: number) => onCalc(normalizeCalc({ ...calc, [k]: v })) : undefined);
+  const day = Math.ceil(p.breakEvenDay);
+  return (
+    <div className="space-y-10">
+    <div className="grid h-full items-start gap-8 @min-[760px]:grid-cols-2">
+      <div>
+        <Kicker>Lucro do canal próprio</Kicker>
+        <h2 className="mt-3 font-display text-4xl font-bold @min-[760px]:text-5xl">Quanto ganha com cada pedido a mais?</h2>
+        <p className="mt-4 text-muted-foreground">A renda paga-se em euros. Depois de cobrir os custos fixos, cada refeição vendida a quem está em casa é lucro.</p>
+        <div className="mt-8 space-y-5">
+          <NumberField label="Custos fixos mensais (renda, salários, luz, água...)" suffix="€" value={calc.fixedCosts} min={0} max={Math.max(30000, calc.fixedCosts)} step={100} onChange={on("fixedCosts")} />
+          <NumberField label="Ticket médio por cliente (sem IVA)" suffix="€" value={calc.avgTicket} min={1} max={Math.max(60, calc.avgTicket)} step={0.5} onChange={on("avgTicket")} />
+          <NumberField label="Food cost (ingredientes)" suffix="%" value={calc.foodCost} min={0} max={90} step={1} onChange={on("foodCost")} />
+          <NumberField label="Dias abertos por mês" suffix="" value={calc.openDays} min={1} max={31} step={1} onChange={on("openDays")} />
+          <NumberField label="Pedidos a mais por dia no canal próprio" suffix="" value={calc.extraOrders} min={0} max={Math.max(100, calc.extraOrders)} step={1} onChange={on("extraOrders")} />
+          <NumberField label="Valor a mais por pedido (sobremesa, bebida...)" suffix="€" value={calc.upsell} min={0} max={Math.max(10, calc.upsell)} step={0.5} onChange={on("upsell")} />
+        </div>
+      </div>
+      <div className="space-y-4">
+        <div className="rounded-3xl border border-border bg-card/80 p-6">
+          <p className="text-xs uppercase tracking-wider text-muted-foreground">Ponto de equilíbrio</p>
+          <p className="mt-1 font-display text-4xl font-bold">{day} refeições/dia</p>
+          <p className="mt-2 text-sm text-muted-foreground">Cada refeição deixa {eur(p.margin)} depois dos ingredientes. São precisas {Math.ceil(p.breakEvenMonth).toLocaleString("pt-PT")} refeições/mês só para pagar as contas. Daí para cima, a casa ganha.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Se cada cliente deixar menos 1 €, já são precisas {Math.ceil(p.breakEvenDayMinus1)} refeições/dia.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <Stat label="Pedidos a mais / mês" value={p.extraMonthlyOrders.toLocaleString("pt-PT")} />
+          <Stat label="Faturação adicional / mês" value={eur(p.extraRevenue)} />
+          <Stat label="Margem dos pedidos a mais" value={eur(p.extraProfit)} />
+          <Stat label="Margem do valor a mais" value={eur(p.upsellProfit)} />
+        </div>
+        <div className="rounded-2xl bg-primary p-6 text-primary-foreground">
+          <p className="text-sm font-semibold uppercase tracking-widest opacity-80">Lucro adicional / mês</p>
+          <p className="mt-1 break-words font-display text-4xl font-bold">{eur(p.total)}</p>
+          <p className="mt-3 flex items-start gap-2 text-lg font-semibold"><TrendingUp className="mt-1 h-5 w-5 shrink-0" /> {eur(p.annual)} por ano (indicativo)</p>
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">Os custos fixos já estão cobertos pelas vendas atuais, por isso a margem dos pedidos a mais fica para o restaurante. Lembre-se: um desconto de 20% num prato que deixa 12 € reduz o que sobra em 1/3. Valores sem IVA, indicativos.</p>
+      </div>
+    </div>
+    <MarkupBlock calc={calc} onCalc={onCalc} />
+    </div>
+  );
+}
+
+const MARKUP_MSG: Record<Tone, string> = {
+  good: "Preço bem calculado: o produto deixa margem saudável no canal próprio e continua a dar lucro nas plataformas.",
+  fair: "Atenção: a margem está aceitável, mas apertada. Nas plataformas sobra pouco depois da comissão.",
+  warn: "Margem apertada: o custo pesa demasiado no preço. Reveja o preço de venda, sobretudo nas plataformas.",
+  bad: "Prejuízo disfarçado: com a comissão das plataformas este produto não paga o próprio custo.",
+};
+
+function MarkupBlock({ calc, onCalc }: { calc: Calc; onCalc?: ((c: Calc) => void) | undefined }) {
+  const m = computeMarkup(calc);
+  const on = (k: NumField) => (onCalc ? (v: number) => onCalc(normalizeCalc({ ...calc, [k]: v })) : undefined);
+  const pc = (n: number) => `${n.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}%`;
+  return (
+    <div className="rounded-3xl border border-border bg-card/60 p-6">
+      <Kicker>Margem x Markup</Kicker>
+      <h3 className="mt-2 font-display text-2xl font-bold">Está mesmo a ganhar o que pensa?</h3>
+      <p className="mt-2 text-sm text-muted-foreground">Comprar a 5 € e vender a 15 € não é "ganhar 200%". Sobre o que fatura, ganha 66,7%. É a margem que paga as contas.</p>
+      <div className="mt-6 grid gap-6 @min-[760px]:grid-cols-2">
+        <div className="space-y-5">
+          <NumberField label="Preço de compra do produto" suffix="€" value={m.cost} min={0} max={Math.max(50, m.cost)} step={0.1} onChange={on("costPrice")} />
+          <NumberField label="Preço de venda do produto" suffix="€" value={m.sale} min={0} max={Math.max(100, m.sale)} step={0.1} onChange={on("salePrice")} />
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <Stat label="Lucro bruto" value={eur(m.profit)} />
+          <Stat label="Margem" value={pc(m.marginPct)} />
+          <Stat label="Markup" value={`${pc(m.markupPct)} (${m.multiple.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}×)`} />
+        </div>
+      </div>
+      <div className={`mt-6 rounded-2xl border p-5 ${TONE[m.tone].box}`}>
+        <p className={`font-semibold ${TONE[m.tone].text}`}>{MARKUP_MSG[m.tone]}</p>
+        <div className="mt-3 grid gap-2 text-sm @min-[760px]:grid-cols-2">
+          <p>Canal próprio / carta / SQV: fica com <b>{eur(m.profit)}</b> por unidade ({pc(m.marginPct)}).</p>
+          <p>Plataformas ({pc(calc.commission)} comissão): recebe {eur(m.platformNet)} e fica com <b className={m.platformProfit <= 0 ? "text-destructive" : ""}>{eur(m.platformProfit)}</b> ({pc(m.platformMarginPct)}).</p>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">O custo representa {pc(m.costPct)} do preço de venda. Referência saudável na restauração: até 30-32%. Valores sem IVA.</p>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return <div className="min-w-0 rounded-2xl bg-muted/60 p-4"><p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 break-words font-display text-xl font-bold">{value}</p></div>;
+}
+
+function PlanSlide({ plan, reason, extras, calc }: { plan: DeckPlan | null; reason: string | null; extras: DeckExtra[]; calc: Calc }) {
+  if (plan && (calc.nifs.length > 1 || calc.nifs[0]! > 1)) return <GroupBudget plan={plan} reason={reason} extras={extras} calc={calc} />;
+  if (!plan) return <div className="flex h-full items-center"><p className="text-xl text-muted-foreground">O plano será apresentado pelo consultor.</p></div>;
+  return (
+    <div className="grid h-full items-center gap-10 lg:grid-cols-[1fr_1.1fr]">
+      <div>
+        <Kicker>Plano recomendado</Kicker>
+        <h2 className="mt-3 font-display text-5xl font-bold tracking-tight">{plan.id} · {plan.name}</h2>
+        {reason && <p className="mt-5 max-w-xl text-lg text-muted-foreground">{reason}</p>}
+        <ExtrasBlock extras={extras} plan={plan} />
+      </div>
+      <div className="rounded-3xl border border-primary/50 bg-card p-8 shadow-[var(--shadow-glow)]">
+        <div className="flex items-end gap-2">
+          <span className="font-display text-6xl font-bold">{eur(plan.monthly)}</span><span className="pb-2 text-muted-foreground">/mês</span>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2 text-sm">
+          {plan.quarterly != null && <span className="rounded-full bg-primary/15 px-3 py-1 font-medium text-primary">Trimestral {eur(plan.quarterly)} {plan.quarterly_note ? `(${plan.quarterly_note})` : ""}</span>}
+          {plan.setup_fee != null && <span className="rounded-full bg-muted px-3 py-1">Adesão única {eur(plan.setup_fee)}</span>}
+        </div>
+        <ul className="mt-6 space-y-3">
+          {plan.features.map((f) => <li key={f} className="flex gap-3"><Check className="mt-0.5 h-5 w-5 shrink-0 text-primary" />{f}</li>)}
+          <li className="flex gap-3"><Check className="mt-0.5 h-5 w-5 shrink-0 text-primary" />0% por pedido e por reserva</li>
+        </ul>
+        {plan.conditions && <p className="mt-6 border-t border-border pt-4 text-sm text-muted-foreground">{plan.conditions}</p>}
+      </div>
+    </div>
+  );
+}
+
+const EXTRA_UNITS: Record<string, string> = { mesa: "/mês", multi: "/mês por loja adicional", qr_multi: "/mês por morada adicional", fotos: "pagamento único" };
+const EXTRA_NAMES: Record<string, string> = { multi: "SQV Multi" };
+
+function ExtrasBlock({ extras, plan }: { extras: DeckExtra[]; plan?: DeckPlan | null }) {
+  if (!extras.length) return null;
+  return (
+    <div className="mt-8">
+      <p className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">Serviços adicionais</p>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {extras.map((e) => (
+          <div key={e.id} className="rounded-xl border border-border bg-card/60 p-4">
+            <p className="font-semibold">{EXTRA_NAMES[e.id] ?? e.name}</p>
+            <p className="text-sm text-primary">{e.price != null ? `${eur(e.price)} ${EXTRA_UNITS[e.id] ?? e.unit ?? ""}` : ""}</p>
+          </div>
+        ))}
+      </div>
+      {plan && <ExpansionNote plan={plan} extras={extras} />}
+    </div>
+  );
+}
+
+function ExpansionNote({ plan, extras }: { plan: DeckPlan; extras: DeckExtra[] }) {
+  const store = findStoreExtra(extras)?.price;
+  return (
+    <div className="mt-4 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+      <p className="font-semibold text-foreground">Crescer mais tarde, na mesma app</p>
+      {store != null && <p className="mt-1">Nova loja no mesmo NIF: +{eur(store)}/mês por localização.</p>}
+      {plan.setup_fee != null && plan.monthly != null && <p className="mt-1">Novo NIF / empresa: adesão {eur(plan.setup_fee)} + {eur(plan.monthly)}/mês na 1.ª localização{store != null ? `, depois +${eur(store)}/mês por cada localização extra` : ""}. Backoffice e faturação separados.</p>}
+      <p className="mt-1">Valores sem IVA.</p>
+    </div>
+  );
+}
+
+function GroupBudget({ plan, reason, extras, calc }: { plan: DeckPlan; reason: string | null; extras: DeckExtra[]; calc: Calc }) {
+  const b = computeBudget(calc.nifs, plan.monthly, plan.setup_fee, findStoreExtra(extras)?.price ?? null);
+  const multi = b.nifCount > 1;
+  return (
+    <div className="grid h-full items-start gap-8 lg:grid-cols-[0.9fr_1.1fr]">
+      <div>
+        <Kicker>Plano recomendado · orçamento</Kicker>
+        <h2 className="mt-3 font-display text-5xl font-bold tracking-tight">{plan.id} · {plan.name}</h2>
+        {reason && <p className="mt-5 max-w-xl text-lg text-muted-foreground">{reason}</p>}
+        <ul className="mt-6 space-y-3">
+          {plan.features.map((f) => <li key={f} className="flex gap-3"><Check className="mt-0.5 h-5 w-5 shrink-0 text-primary" />{f}</li>)}
+          <li className="flex gap-3"><Check className="mt-0.5 h-5 w-5 shrink-0 text-primary" />0% por pedido e por reserva</li>
+        </ul>
+        <ExtrasBlock extras={extras} plan={plan} />
+      </div>
+      <div className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {b.groups.map((g) => (
+            <div key={g.nif} className="rounded-3xl border border-primary/50 bg-card p-6 shadow-[var(--shadow-glow)]">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{multi ? `NIF ${g.nif}` : "Empresa"} · {g.locations} {g.locations > 1 ? "localizações / marcas" : "localização"}</p>
+              <p className="mt-2 font-display text-4xl font-bold">{eur(g.perLocation)} <span className="text-sm font-normal text-muted-foreground">/ mês{g.locations > 1 ? " por localização" : ""}</span></p>
+              <p className="mt-2 text-xs text-muted-foreground">Total {multi ? `NIF ${g.nif}` : ""}: {eur(g.total)}/mês · {g.locations} {g.locations > 1 ? "restaurantes incluídos" : "restaurante incluído"}</p>
+            </div>
+          ))}
+        </div>
+        <div className="rounded-3xl border border-border bg-card/80 p-6">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Resumo global{multi ? " do grupo" : ""}</p>
+          <dl className="mt-3 space-y-2 text-sm">
+            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Adesão única</dt><dd className="font-semibold">{eur(b.setupTotal)}{multi ? ` (${eur(plan.setup_fee)} × ${b.nifCount} NIFs)` : ""}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Investimento mensal global</dt><dd className="font-semibold">{eur(b.monthlyTotal)} / mês (+ IVA)</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Custo médio por localização</dt><dd className="font-display text-lg font-bold text-primary">{eur(b.averagePerLocation)} / mês</dd></div>
+          </dl>
+          <p className="mt-3 text-xs text-muted-foreground">{b.locations} localizações no total · menos de {eur(Math.ceil((b.averagePerLocation / 30) * 100) / 100)} por dia por restaurante. Valores sem IVA.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Closing({ data, name, onJoin }: { data: DeckData; name: string; onJoin?: (() => void) | undefined }) {
+  const solutions = data.modules.map((m) => m.title);
+  return (
+    <div className="relative flex h-full flex-col justify-center">
+      <div className="pointer-events-none absolute -right-20 top-0 h-96 w-96 rounded-full bg-primary/20 blur-3xl" />
+      <Kicker>{name}</Kicker>
+      <h2 className="mt-4 max-w-4xl font-display text-5xl font-bold leading-[1.05] tracking-tight md:text-6xl">Está na altura de vender no seu próprio canal.</h2>
+      <div className="mt-10 grid gap-4 md:grid-cols-3">
+        <Box title="Desafios identificados" items={data.needs.map(needLabel)} />
+        <Box title="Soluções apresentadas" items={solutions} />
+        <div className="rounded-2xl border border-border bg-card/70 p-5">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Plano recomendado</p>
+          {data.plan ? (<>
+            <p className="mt-2 font-display text-2xl font-bold">{data.plan.id} · {data.plan.name}</p>
+            <p className="mt-1 text-primary">{eur(data.plan.monthly)}/mês · adesão {eur(data.plan.setup_fee)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Valores sem IVA</p>
+          </>) : <p className="mt-2 text-muted-foreground">A definir com o consultor.</p>}
+        </div>
+      </div>
+      <div className="mt-8 grid gap-3 md:grid-cols-3">
+        {["Faça a adesão online, em até 3x sem juros", "Envie o menu — nós criamos a loja, a app e as zonas", "Comece a vender em 8 a 15 dias úteis, sem comissões"].map((s, i) => (
+          <div key={s} className="flex items-center gap-3 text-muted-foreground"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary font-bold text-primary-foreground">{i + 1}</span>{s}</div>
+        ))}
+      </div>
+      <div className="mt-10">
+        <a href={data.registerUrl} target="_blank" rel="noreferrer" onClick={onJoin}
+          className="inline-flex items-center gap-3 rounded-full bg-primary px-10 py-5 font-display text-xl font-bold uppercase tracking-wide text-primary-foreground shadow-[var(--shadow-glow)] transition hover:scale-[1.02]">
+          Iniciar adesão ao SQV <ArrowUpRight className="h-6 w-6" />
+        </a>
+      </div>
+    </div>
+  );
+}
+
+function Box({ title, items }: { title: string; items: string[] }) {
+  return (
+    <div className="rounded-2xl border border-border bg-card/70 p-5">
+      <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{title}</p>
+      <ul className="mt-3 space-y-1.5 text-sm">{items.slice(0, 6).map((i) => <li key={i} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{i}</li>)}</ul>
+    </div>
+  );
+}

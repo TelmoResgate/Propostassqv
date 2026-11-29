@@ -1,0 +1,21 @@
+import type { DeckData } from "@/components/presentation/Slide";
+import { normalizeCalc, type Calc } from "@/lib/sqv";
+
+// Normalises the public presentation payload into the shared slide data shape.
+export function deckFromPublic(p: Record<string, unknown>): { data: DeckData; deck: string[]; index: number } {
+  return {
+    deck: (p["modules"] as string[]) ?? [],
+    index: Number(p["current_index"]) || 0,
+    data: {
+      restaurant: (p["restaurant"] as string) ?? null,
+      needs: (p["needs"] as string[]) ?? [],
+      modules: (p["module_content"] as DeckData["modules"]) ?? [],
+      calc: normalizeCalc((p["calc"] as Partial<Calc>) ?? {}),
+      plan: (p["plan"] as DeckData["plan"]) ?? null,
+      planReason: (p["plan_reason"] as string) ?? null,
+      extras: (p["extras"] as DeckData["extras"]) ?? [],
+      registerUrl: (p["register_url"] as string) ?? "https://sistemaquevende.pt/?c=pysmqeh",
+      demoUrl: (p["demo_url"] as string) ?? null,
+    },
+  };
+}

@@ -1,0 +1,303 @@
+// Domain constants and pure rules for SQV Sales Studio.
+
+export const SERVICES = [
+  { id: "delivery", label: "Delivery" },
+  { id: "takeaway", label: "Takeaway" },
+  { id: "sala", label: "Restauração presencial" },
+  { id: "reservas", label: "Reservas" },
+  { id: "mesa", label: "Pedidos na mesa" },
+];
+
+export const CHANNELS = [
+  "Uber Eats", "Glovo", "Bolt", "Outros marketplaces", "Website próprio",
+  "App própria", "WhatsApp", "Telefone", "Pedidos presenciais",
+];
+
+export const CUISINE_TYPES = [
+  "Restaurante", "Pizzaria", "Sushi", "Hamburgueria", "Churrasqueira", "Café / Pastelaria",
+  "Take-away", "Grupo de restauração", "Outro",
+];
+
+export const NEEDS = [
+  { id: "comissoes", label: "Reduzir comissões dos marketplaces" },
+  { id: "encomendas_diretas", label: "Aumentar encomendas diretas" },
+  { id: "website", label: "Criar um website próprio" },
+  { id: "app", label: "Ter uma app com a marca do restaurante" },
+  { id: "fidelizacao", label: "Melhorar a fidelização" },
+  { id: "frequencia", label: "Aumentar a frequência de compra" },
+  { id: "marketing", label: "Criar campanhas de marketing" },
+  { id: "gestao", label: "Simplificar a gestão das encomendas" },
+  { id: "entregas", label: "Melhorar as entregas" },
+  { id: "reservas", label: "Gerir reservas" },
+  { id: "qr_mesa", label: "Implementar QR Code nas mesas" },
+  { id: "multi", label: "Gerir vários estabelecimentos" },
+  { id: "analise", label: "Analisar vendas e rentabilidade" },
+] as const;
+
+export const needLabel = (id: string) => NEEDS.find((n) => n.id === id)?.label ?? id;
+
+export const LEAD_STATUSES = [
+  { id: "nova", label: "Nova Lead" },
+  { id: "agendada", label: "Reunião Agendada" },
+  { id: "realizada", label: "Reunião Realizada" },
+  { id: "proposta", label: "Proposta Apresentada" },
+  { id: "link_enviado", label: "Link de Adesão Enviado" },
+  { id: "acompanhamento", label: "Em Acompanhamento" },
+  { id: "confirmada", label: "Adesão Confirmada" },
+  { id: "nao_avancou", label: "Não Avançou" },
+];
+export const statusLabel = (id: string) => LEAD_STATUSES.find((s) => s.id === id)?.label ?? id;
+
+// Fixed slides that wrap the library modules in every deck.
+export const SPECIAL_SLIDES = {
+  intro: "Desafios do restaurante",
+  calculadora: "Preços nas plataformas",
+  estrategia: "Estratégia e poupança SQV",
+  lucro: "Lucro do canal próprio",
+  plano: "Plano recomendado",
+  fim: "Conclusão e adesão",
+} as const;
+export type SpecialSlide = keyof typeof SPECIAL_SLIDES;
+export const isSpecial = (id: string): id is SpecialSlide => id in SPECIAL_SLIDES;
+
+type ModuleLite = { id: string; needs: string[]; sort: number; active: boolean };
+
+export function recommendModules(needs: string[], services: string[], numLocations: number, modules: ModuleLite[]): string[] {
+  const n = new Set(needs);
+  if (services.includes("reservas")) n.add("reservas");
+  if (services.includes("mesa")) n.add("qr_mesa");
+  if ((numLocations ?? 1) > 1) n.add("multi");
+  const picked = modules
+    .filter((m) => m.active && m.needs.some((x) => n.has(x)))
+    .sort((a, b) => a.sort - b.sort)
+    .map((m) => m.id);
+  const hasCommission = picked.includes("comissoes") || n.has("comissoes");
+  return ["intro", ...picked, ...(hasCommission || n.has("encomendas_diretas") ? ["calculadora", "estrategia", "lucro"] : []), "plano", "fim"];
+}
+
+const ORDER_NEEDS = ["comissoes", "encomendas_diretas", "app", "fidelizacao", "frequencia", "marketing", "gestao", "entregas"];
+
+export function recommendPlan(needs: string[], services: string[]): { plan: "S1" | "S2" | "S3"; reason: string } {
+  const orders = needs.some((x) => ORDER_NEEDS.includes(x)) || services.includes("delivery") || services.includes("takeaway");
+  const reservations = needs.includes("reservas") || services.includes("reservas");
+  if (orders && reservations)
+    return { plan: "S3", reason: "Precisa de vender em delivery e takeaway no canal próprio e também de gerir reservas online — o S3 junta Loja Online, App e Reservas." };
+  if (orders)
+    return { plan: "S2", reason: "A prioridade é delivery e takeaway no canal próprio, com loja online e app com a sua marca — é exatamente o S2." };
+  if (reservations || needs.includes("website"))
+    return { plan: "S1", reason: "O foco é ter website próprio e reservas sem comissões — o S1 cobre essa necessidade." };
+  return { plan: "S2", reason: "O S2 é o ponto de partida para vender diretamente aos clientes, com loja online e app própria." };
+}
+
+export type Calc = {
+  revenue: number; commission: number; transfer: number; monthly: number;
+  platformPrice: number; discount: number; additionalStores: number;
+  menuTicket: number; platformTicket: number; lossCommission: number; orders: number;
+  /** Average order value on the platforms (feeds monthly revenue). */
+  orderTicket: number;
+  /** Locations per NIF, e.g. [2, 1] = NIF 1 with 2 locations, NIF 2 with 1. */
+  nifs: number[];
+  /** SQV sale price as % of the menu price (promotions apply on top of it). */
+  sqvPrice: number;
+  fixedCosts: number; avgTicket: number; foodCost: number; openDays: number; extraOrders: number; upsell: number;
+  costPrice: number; salePrice: number;
+  structureConfirmed: boolean;
+};
+
+export const CALC_DEFAULTS: Calc = {
+  revenue: 0, commission: 30, transfer: 40, monthly: 0,
+  platformPrice: 100, discount: 0, additionalStores: 0,
+  menuTicket: 20, platformTicket: 20, lossCommission: 30, orders: 0, orderTicket: 20,
+  nifs: [1], structureConfirmed: false,
+  sqvPrice: 100, fixedCosts: 9000, avgTicket: 15, foodCost: 30, openDays: 26, extraOrders: 10, upsell: 1,
+  costPrice: 5, salePrice: 15,
+};
+export const CALC_LIMITS = {
+  revenue: [0, Number.MAX_SAFE_INTEGER], commission: [0, 99], transfer: [0, 100],
+  monthly: [0, Number.MAX_SAFE_INTEGER], platformPrice: [70, 150], discount: [0, 30],
+  additionalStores: [0, 100], menuTicket: [0, 1000], platformTicket: [0, 1000],
+  lossCommission: [0, 40], orders: [0, 100000], orderTicket: [0, 1000],
+  sqvPrice: [80, 150], fixedCosts: [0, 1000000], avgTicket: [1, 500], foodCost: [0, 90],
+  openDays: [1, 31], extraOrders: [0, 1000], upsell: [0, 50],
+  costPrice: [0, 1000], salePrice: [0, 2000],
+} as const;
+type NumKey = keyof typeof CALC_LIMITS;
+
+export function normalizeCalc(value: Partial<Calc> = {}): Calc {
+  const result = { ...CALC_DEFAULTS };
+  for (const key of Object.keys(CALC_LIMITS) as NumKey[]) {
+    const v = value[key];
+    const [min, max] = CALC_LIMITS[key];
+    result[key] = typeof v === "number" && Number.isFinite(v)
+      ? Math.max(min, Math.min(max, v)) : CALC_DEFAULTS[key];
+  }
+  result.additionalStores = Math.floor(result.additionalStores);
+  const nifs = Array.isArray(value.nifs) ? value.nifs.filter((n) => typeof n === "number" && Number.isFinite(n)) : [];
+  result.nifs = nifs.length ? nifs.slice(0, 50).map((n) => Math.max(1, Math.min(100, Math.floor(n))))
+    : [1 + result.additionalStores];
+  result.additionalStores = result.nifs.reduce((a, n) => a + n - 1, 0);
+  result.structureConfirmed = value.structureConfirmed === true;
+  return result;
+}
+
+/** Find the catalog extra that prices one additional location / virtual brand. */
+export function findStoreExtra<T extends { id: string; name: string; unit: string | null }>(extras: T[]) {
+  return extras.find((e) => e.id === "multi" || /loja.*adicion|adicion.*loja|localiza/i.test(`${e.name} ${e.unit ?? ""}`));
+}
+
+/** Multi-NIF budget: each NIF pays setup + base monthly (1st location); extra locations at the store price. */
+export function computeBudget(nifs: number[], monthly: number | null, setup: number | null, storePrice: number | null) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const groups = nifs.map((locations, i) => {
+    const total = r2((monthly ?? 0) + (storePrice ?? 0) * Math.max(0, locations - 1));
+    return { nif: i + 1, locations, total, perLocation: r2(total / locations) };
+  });
+  const locations = nifs.reduce((a, n) => a + n, 0);
+  const monthlyTotal = r2(groups.reduce((a, g) => a + g.total, 0));
+  return { groups, nifCount: nifs.length, locations, additional: locations - nifs.length,
+    setupTotal: r2((setup ?? 0) * nifs.length), monthlyTotal,
+    averagePerLocation: locations ? r2(monthlyTotal / locations) : 0 };
+}
+
+/** Loss from platform prices that don't cover the commission. */
+export function computeLoss(value: Partial<Calc>) {
+  const c = normalizeCalc(value);
+  const rate = c.lossCommission / 100;
+  const netPerOrder = c.platformTicket * (1 - rate);
+  const lossPerOrder = c.menuTicket - netPerOrder;
+  const adjustedPrice = rate < 1 ? c.menuTicket / (1 - rate) : 0;
+  const sqvPrice = c.menuTicket * (c.sqvPrice / 100) * (1 - c.discount / 100);
+  return { netPerOrder, lossPerOrder, monthly: lossPerOrder * c.orders, annual: lossPerOrder * c.orders * 12,
+    currentPrice: c.platformTicket, adjustedPrice, sqvPrice };
+}
+
+export function planMonthly(monthly: number | null, storePrice: number | null, stores: number) {
+  return Number(((monthly ?? 0) + (storePrice ?? 0) * Math.max(0, Math.floor(stores))).toFixed(2));
+}
+
+export function computeSavings(value: Partial<Calc>) {
+  const c = normalizeCalc(value);
+  const commission = c.commission / 100;
+  const migration = c.transfer / 100;
+  const discount = c.discount / 100;
+  const sale = c.sqvPrice / 100;
+  const reference = c.revenue / (c.platformPrice / 100);
+  const transferred = c.revenue * migration;
+  const avoided = transferred * commission;
+  const promotions = reference * sale * migration * discount;
+  const currentNet = transferred * (1 - commission);
+  const futureOwn = reference * sale * migration * (1 - discount);
+  const diff = futureOwn - currentNet - c.monthly;
+  // Customer comparison uses the real average menu ticket.
+  const menuPrice = c.menuTicket;
+  const currentPlatformPrice = c.platformTicket;
+  const futurePlatformPrice = commission < 1 ? menuPrice / (1 - commission) : 0;
+  const sqvBasePrice = menuPrice * sale;
+  const ownPrice = sqvBasePrice * (1 - discount);
+  const pct = (a: number) => (a > 0 ? (1 - ownPrice / a) * 100 : 0);
+  return { reference, transferred, avoided, promotions, currentNet, futureOwn,
+    futurePlatformRevenue: reference / (1 - commission), ownRevenue: reference * sale * (1 - discount),
+    monthly: c.monthly, diff, annual: diff * 12, menuPrice, currentPlatformPrice, futurePlatformPrice, sqvBasePrice, ownPrice,
+    customerSaving: futurePlatformPrice - ownPrice, customerSavingPct: pct(futurePlatformPrice),
+    customerSavingCurrent: currentPlatformPrice - ownPrice, customerSavingCurrentPct: pct(currentPlatformPrice) };
+}
+
+export type Tone = "good" | "fair" | "warn" | "bad";
+
+/** One migration scenario using the diagnostic inputs (single source of truth). */
+export function computeScenario(value: Partial<Calc>, sqvPct?: number, discountPct?: number) {
+  const c = normalizeCalc(value);
+  const sale = (sqvPct ?? c.sqvPrice) / 100;
+  const disc = (discountPct ?? c.discount) / 100;
+  const comm = c.lossCommission / 100;
+  const mig = c.transfer / 100;
+  const revenue = c.orders > 0 ? c.orders * c.orderTicket : c.revenue;
+  const ratio = c.menuTicket > 0 && c.platformTicket > 0 ? c.platformTicket / c.menuTicket : 1;
+  const ordersMoved = c.orders * mig;
+  const transferred = revenue * mig;
+  const avoided = transferred * comm;
+  const currentNet = transferred - avoided;
+  const menuEquiv = transferred / ratio;
+  const ownGross = menuEquiv * sale;
+  const promotions = ownGross * disc;
+  const futureOwn = ownGross - promotions;
+  const revenueDiff = futureOwn - currentNet;
+  const diff = revenueDiff - c.monthly;
+  return { revenue, ratio, ordersMoved, ordersLeft: c.orders - ordersMoved, transferred, avoided, currentNet,
+    ownGross, promotions, futureOwn, revenueDiff, monthly: c.monthly, diff, annual: diff * 12 };
+}
+
+/** Diagnostic + customer-price view for the strategy slide. */
+export function computeStrategy(value: Partial<Calc>) {
+  const c = normalizeCalc(value);
+  const comm = c.lossCommission / 100;
+  const base = computeScenario(c, 100, 0);
+  const strat = computeScenario(c);
+  const menu = c.menuTicket;
+  const current = c.platformTicket;
+  const recommended = comm < 1 ? menu / (1 - comm) : 0;
+  const sqvBase = menu * (c.sqvPrice / 100);
+  const final = sqvBase * (1 - c.discount / 100);
+  const save = (ref: number) => ({ eur: ref - final, pct: ref > 0 ? (1 - final / ref) * 100 : 0 });
+  const vsCurrent = save(current);
+  const vsRecommended = save(recommended);
+  const customerTone = (pct: number): Tone => pct >= 10 ? "good" : pct >= 2 ? "fair" : pct >= -2 ? "warn" : "bad";
+  const netPerOrderSqv = final; // received per order in own channel
+  const netPerOrderPlatform = current * (1 - comm);
+  const restaurantTone: Tone = final >= menu - 0.005 ? "good" : final >= netPerOrderPlatform ? "fair" : final >= netPerOrderPlatform * 0.95 ? "warn" : "bad";
+  const tips: { tone: Tone; text: string }[] = [];
+  if (final > current + 0.005) tips.push({ tone: "bad", text: "O canal próprio apresenta um preço menos competitivo. Considere rever a estratégia de preço para incentivar a encomenda direta." });
+  else if (final < netPerOrderPlatform - 0.005) tips.push({ tone: "warn", text: "O desconto está a reduzir a receita por pedido abaixo do que recebe hoje nas plataformas. Avalie se a vantagem oferecida ao cliente compensa, tendo em conta os custos dos produtos." });
+  else tips.push({ tone: "good", text: "O cliente paga menos ao encomendar diretamente, enquanto o restaurante mantém a receita por pedido. Uma estratégia interessante para incentivar a migração para o canal próprio." });
+  if (strat.diff < 0) tips.push({ tone: "warn", text: "Neste cenário, a diferença de receita ainda não cobre a mensalidade SQV. Pode testar outras percentagens de migração e estratégias de preço." });
+  else tips.push({ tone: "good", text: "A estratégia permite gerar uma melhoria estimada na receita depois da mensalidade SQV, antes dos restantes custos operacionais." });
+  return { base, strat, menu, current, recommended, sqvBase, final, vsCurrent, vsRecommended,
+    tones: { menu: "fair" as Tone, current: customerTone(vsCurrent.pct) === "good" ? "bad" as Tone : "warn" as Tone,
+      recommended: "warn" as Tone, final: customerTone(Math.min(vsCurrent.pct, vsRecommended.pct)) },
+    restaurantTone, netPerOrderSqv, netPerOrderPlatform, tips };
+}
+
+/** Break-even and incremental profit of extra own-channel orders (fixed costs already covered). */
+export function computeProfit(value: Partial<Calc>) {
+  const c = normalizeCalc(value);
+  const keep = 1 - c.foodCost / 100;
+  const margin = c.avgTicket * keep;
+  const breakEvenMonth = margin > 0 ? c.fixedCosts / margin : 0;
+  const breakEvenDay = breakEvenMonth / c.openDays;
+  const marginMinus1 = (c.avgTicket - 1) * keep;
+  const breakEvenDayMinus1 = marginMinus1 > 0 ? c.fixedCosts / marginMinus1 / c.openDays : 0;
+  const extraMonthlyOrders = c.extraOrders * c.openDays;
+  const extraRevenue = extraMonthlyOrders * c.avgTicket;
+  const extraProfit = extraMonthlyOrders * margin;
+  const upsellProfit = extraMonthlyOrders * c.upsell * keep;
+  const total = extraProfit + upsellProfit;
+  return { margin, breakEvenMonth, breakEvenDay, breakEvenDayMinus1, extraMonthlyOrders, extraRevenue,
+    extraProfit, upsellProfit, total, annual: total * 12 };
+}
+
+/** Margin vs markup of one product, and how it holds on the own channel vs platforms (commission %). */
+export function computeMarkup(value: Partial<Calc>) {
+  const c = normalizeCalc(value);
+  const cost = c.costPrice, sale = c.salePrice;
+  const profit = sale - cost;
+  const marginPct = sale > 0 ? (profit / sale) * 100 : 0;
+  const markupPct = cost > 0 ? (profit / cost) * 100 : 0;
+  const costPct = sale > 0 ? (cost / sale) * 100 : 0;
+  const platformNet = sale * (1 - c.commission / 100);
+  const platformProfit = platformNet - cost;
+  const platformMarginPct = sale > 0 ? (platformProfit / sale) * 100 : 0;
+  // Healthy restaurant cost of goods: up to 32% of the sale price.
+  const tone: Tone = profit <= 0 || platformProfit <= 0 ? "bad" : costPct <= 32 ? "good" : costPct <= 40 ? "fair" : "warn";
+  return { cost, sale, profit, marginPct, markupPct, multiple: cost > 0 ? sale / cost : 0, costPct, platformNet, platformProfit, platformMarginPct, tone };
+}
+
+export const eur = (n: number | null | undefined, digits = 2) =>
+  n == null || Number.isNaN(n)
+    ? "—"
+    : Number(n).toLocaleString("pt-PT", { style: "currency", currency: "EUR", minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+export function randomToken() {
+  const a = new Uint8Array(24);
+  crypto.getRandomValues(a);
+  return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
+}

@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Slide } from "@/components/presentation/Slide";
+import { deckFromPublic } from "@/lib/deck";
+import { SPECIAL_SLIDES, isSpecial, type Calc } from "@/lib/sqv";
+
+export type TrackFn = (type: "slide" | "video" | "link", slide: string | null, data?: Record<string, unknown>) => void;
+
+export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate, banner }: {
+  payload: Record<string, unknown>; onJoin?: () => void; onTrack?: TrackFn;
+  hidden?: string[]; gate?: (slide: string) => ReactNode | null; banner?: (slide: string) => ReactNode | null;
+}) {
+  const { data: shared, deck: fullDeck, index: consultantIndex } = deckFromPublic(payload);
+  const deck = fullDeck.filter((d) => !hidden.includes(d));
+  // The lead's own simulation lives only in this browser and never writes to the meeting.
+  const [localCalc, setLocalCalc] = useState<Calc | null>(null);
+  const data = localCalc ? { ...shared, calc: { ...localCalc, nifs: shared.calc.nifs, monthly: shared.calc.monthly } } : shared;
+  const [selected, setSelected] = useState<string | null>(null);
+  const initial = Math.max(0, Math.min(consultantIndex, deck.length - 1));
+  const selectedIndex = selected == null ? -1 : deck.indexOf(selected);
+  const index = selectedIndex >= 0 ? selectedIndex : initial;
+  const id = deck[index];
+
+  // Capture the first slide once. Later consultant updates cannot take over this viewer.
+  useEffect(() => {
+    if (id && (selected == null || !deck.includes(selected))) setSelected(id);
+  }, [id, selected, deck]);
+  const go = (next: number) => {
+    const slide = deck[Math.max(0, Math.min(next, deck.length - 1))];
+    if (slide) setSelected(slide);
+  };
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (event.key === "ArrowLeft") { event.preventDefault(); go(index - 1); }
+      if (event.key === "ArrowRight") { event.preventDefault(); go(index + 1); }
+    };
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  });
+  // Behaviour telemetry: time per slide, link clicks and video plays (only when onTrack is given).
+  const rootRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef(onTrack); trackRef.current = onTrack;
+  useEffect(() => {
+    if (!id || !trackRef.current) return;
+    let start = Date.now(); let sent = false;
+    const flush = () => { if (sent) return; sent = true; trackRef.current?.("slide", id, { seconds: Math.round((Date.now() - start) / 1000) }); };
+    const vis = () => { if (document.visibilityState === "hidden") flush(); else { start = Date.now(); sent = false; } };
+    document.addEventListener("visibilitychange", vis);
+    window.addEventListener("pagehide", flush);
+    return () => { flush(); document.removeEventListener("visibilitychange", vis); window.removeEventListener("pagehide", flush); };
+  }, [id]);
+  const idRef = useRef(id); idRef.current = id;
+  useEffect(() => {
+    const root = rootRef.current; if (!root) return;
+    const play = (e: Event) => { if (e.target instanceof HTMLVideoElement) trackRef.current?.("video", idRef.current ?? null, { kind: "video" }); };
+    const click = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.("a"); if (!a?.href || a.href === data.registerUrl) return;
+      let host = "link"; try { host = new URL(a.href).hostname; } catch { /* ignore */ }
+      trackRef.current?.("link", idRef.current ?? null, { host });
+    };
+    const blur = () => setTimeout(() => { if (document.activeElement instanceof HTMLIFrameElement && root.contains(document.activeElement)) trackRef.current?.("video", idRef.current ?? null, { kind: "embed" }); }, 0);
+    root.addEventListener("play", play, true); root.addEventListener("click", click, true); window.addEventListener("blur", blur);
+    return () => { root.removeEventListener("play", play, true); root.removeEventListener("click", click, true); window.removeEventListener("blur", blur); };
+  }, [data.registerUrl]);
+  const title = (slide: string) => isSpecial(slide) ? SPECIAL_SLIDES[slide]
+    : data.modules.find((m) => m.id === slide)?.title ?? slide;
+
+  return (
+    <div ref={rootRef} className="flex min-h-screen flex-col bg-[image:var(--gradient-stage)]">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-6 sm:px-12">
+        <p className="font-display text-xl font-bold">sqv<span className="text-primary">.</span> <span className="ml-2 text-sm font-medium text-muted-foreground">Sistema Que Vende</span></p>
+        <p className="flex items-center gap-2 break-words text-sm text-muted-foreground">{typeof payload["logo_url"] === "string" && payload["logo_url"] ? <img src={payload["logo_url"] as string} alt="" className="h-8 max-w-[96px] rounded object-contain" /> : null}{data.restaurant}</p>
+      </header>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-6 sm:px-12">
+        {id ? (gate?.(id) ?? <>{banner?.(id)}<Slide id={id} data={data} onJoin={onJoin} onCalc={setLocalCalc} /></>) : <p className="text-muted-foreground">Esta apresentação ainda não tem diapositivos.</p>}
+      </main>
+      <footer className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-12" aria-label="Navegação da apresentação">
+        <Button variant="outline" size="icon" disabled={index <= 0 || !deck.length} onClick={() => go(index - 1)} aria-label="Diapositivo anterior" title="Anterior"><ArrowLeft /></Button>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-1">
+          {deck.map((slide, i) => <Button key={slide} variant="ghost" size="icon" aria-label={`Ir para diapositivo ${i + 1}: ${title(slide)}`}
+            aria-current={i === index ? "step" : undefined} title={title(slide)} onClick={() => go(i)} className="w-7 sm:w-9">
+            <span className={`h-1.5 rounded-full transition-all ${i === index ? "w-6 bg-primary" : "w-3 bg-muted-foreground/40"}`} />
+          </Button>)}
+        </div>
+        <span className="text-xs text-muted-foreground" aria-live="polite">{deck.length ? index + 1 : 0} / {deck.length}</span>
+        <Button variant="outline" size="icon" disabled={index >= deck.length - 1 || !deck.length} onClick={() => go(index + 1)} aria-label="Diapositivo seguinte" title="Seguinte"><ArrowRight /></Button>
+      </footer>
+    </div>
+  );
+}

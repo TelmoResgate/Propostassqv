@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { computeScenario, computeStrategy, CALC_DEFAULTS, computeBudget, computeLoss, computeProfit, computeSavings, normalizeCalc, planMonthly, recommendModules, recommendPlan } from "./sqv";
+
+describe("recomendação de plano", () => {
+  it("delivery/takeaway → S2", () => expect(recommendPlan(["comissoes"], ["delivery"]).plan).toBe("S2"));
+  it("delivery + reservas → S3", () => expect(recommendPlan(["comissoes", "reservas"], []).plan).toBe("S3"));
+  it("só website e reservas → S1", () => expect(recommendPlan(["website", "reservas"], []).plan).toBe("S1"));
+});
+
+describe("calculadora", () => {
+  it.each([
+    ["A", 100, 0, 1202.10, 14425.20],
+    ["B", 85, 0, 1985.63, 23827.55],
+    ["C", 85, 15, 1202.10, 14425.20],
+  ])("teste %s: benefício mensal e anual", (_name, platformPrice, discount, monthly, annual) => {
+    const r = computeSavings({ revenue: 11100, commission: 30, transfer: 40, platformPrice, discount, monthly: 129.90 });
+    expect(Number(r.diff.toFixed(2))).toBe(monthly);
+    expect(Number(r.annual.toFixed(2))).toBe(annual);
+  });
+  it("comissões evitadas são 1332€", () => expect(computeSavings({ revenue: 11100, transfer: 40 }).avoided).toBe(1332));
+  it("promoção de 15% no cenário C custa 783,53€", () => expect(computeSavings({ revenue: 11100, platformPrice: 85, discount: 15 }).promotions).toBeCloseTo(783.5294117647));
+  it("valores predefinidos: comissão 30, migração 40, preço 100, desconto 0", () => {
+    expect(CALC_DEFAULTS.commission).toBe(30);
+    expect(CALC_DEFAULTS.transfer).toBe(40);
+    expect(CALC_DEFAULTS.platformPrice).toBe(100);
+    expect(CALC_DEFAULTS.discount).toBe(0);
+  });
+  it.each([
+    ["transfer", -1, 0], ["transfer", 101, 100],
+    ["platformPrice", 69, 70], ["platformPrice", 151, 150],
+    ["discount", -1, 0], ["discount", 31, 30],
+  ] as const)("limite %s: %s → %s", (key, input, expected) => {
+    expect(normalizeCalc({ [key]: input })[key]).toBe(expected);
+  });
+  it("aceita comissão e migração zero", () => {
+    expect(normalizeCalc({ commission: 0, transfer: 0 }).commission).toBe(0);
+    expect(computeSavings({ revenue: 11100, transfer: 0, monthly: 129.9 }).diff).toBe(-129.9);
+  });
+  it("mensalidade vem do plano mais duas lojas do catálogo", () => expect(planMonthly(129.9, 14.9, 2)).toBe(159.7));
+  it("preço ajustado cobre a comissão, canal próprio aplica o desconto", () => {
+    const r = computeSavings({ commission: 30, discount: 15, menuTicket: 100 });
+    expect(r.futurePlatformPrice).toBeCloseTo(142.857142857);
+    expect(r.ownPrice).toBe(85);
+    expect(r.customerSavingPct).toBeCloseTo(40.5);
+  });
+  it("6000€ a 30% com 50% transferido e S2 100,80€", () => {
+    const r = computeSavings({ revenue: 6000, commission: 30, transfer: 50, monthly: 100.8 });
+    expect(r.avoided).toBe(900);
+    expect(r.diff).toBeCloseTo(799.2);
+    expect(r.annual).toBeCloseTo(9590.4);
+  });
+});
+
+describe("módulos", () => {
+  const mods = [
+    { id: "comissoes", needs: ["comissoes"], sort: 1, active: true },
+    { id: "reservas", needs: ["reservas"], sort: 7, active: true },
+  ];
+  it("começa no intro e termina na conclusão", () => {
+    const d = recommendModules(["comissoes"], [], 1, mods);
+    expect(d[0]).toBe("intro");
+    expect(d.at(-1)).toBe("fim");
+    expect(d).toContain("calculadora");
+    expect(d).not.toContain("reservas");
+  });
+});
+
+describe("orçamento multi-NIF", () => {
+  it("NIF1 com 2 locais e NIF2 com 1: 57,85€/loc, 100,80€, adesão 799,80€, média 72,17€", () => {
+    const b = computeBudget([2, 1], 100.8, 399.9, 14.9);
+    expect(b.groups[0]).toMatchObject({ total: 115.7, perLocation: 57.85 });
+    expect(b.groups[1]).toMatchObject({ total: 100.8, perLocation: 100.8 });
+    expect(b.setupTotal).toBe(799.8);
+    expect(b.monthlyTotal).toBe(216.5);
+    expect(b.averagePerLocation).toBe(72.17);
+  });
+  it("3 NIFs (2,1,1): adesão 1199,70€ e 317,30€/mês", () => {
+    const b = computeBudget([2, 1, 1], 100.8, 399.9, 14.9);
+    expect(b.setupTotal).toBe(1199.7);
+    expect(b.monthlyTotal).toBe(317.3);
+  });
+  it("3 locais no mesmo NIF: 43,53€ por localização", () => expect(computeBudget([3], 100.8, 399.9, 14.9).groups[0]!.perLocation).toBe(43.53));
+});
+
+describe("perda por preços incorretos", () => {
+  it("carta 20€, plataformas 20€, comissão 30%, 500 pedidos: 6€/pedido, 3000€/mês, 36000€/ano", () => {
+    const l = computeLoss({ menuTicket: 20, platformTicket: 20, lossCommission: 30, orders: 500 });
+    expect(l.lossPerOrder).toBeCloseTo(6);
+    expect(l.monthly).toBeCloseTo(3000);
+    expect(l.annual).toBeCloseTo(36000);
+    expect(l.adjustedPrice).toBeCloseTo(28.5714, 3);
+  });
+  it("comissão limitada a 40%", () => expect(normalizeCalc({ lossCommission: 55 }).lossCommission).toBe(40));
+});
+
+describe("preço de venda SQV e lucro do canal próprio", () => {
+  it("poupança usa o ticket real: carta 20€, plataformas 26€, comissão 30%", () => {
+    const r = computeSavings({ menuTicket: 20, platformTicket: 26, commission: 30 });
+    expect(r.futurePlatformPrice).toBeCloseTo(28.5714, 3);
+    expect(r.ownPrice).toBe(20);
+    expect(r.customerSavingCurrent).toBe(6);
+  });
+  it("desconto incide sobre o preço de venda SQV (110% e 10% → 19,80€)", () => {
+    expect(computeSavings({ menuTicket: 20, sqvPrice: 110, discount: 10 }).ownPrice).toBeCloseTo(19.8);
+  });
+  it("preço SQV acima da carta aumenta o recebido no canal próprio", () => {
+    const a = computeSavings({ revenue: 10000, transfer: 50, sqvPrice: 100 });
+    const b = computeSavings({ revenue: 10000, transfer: 50, sqvPrice: 110 });
+    expect(b.futureOwn).toBeCloseTo(a.futureOwn * 1.1);
+  });
+  it("9000€ fixos, ticket 15€, food cost 30% → 33 refeições/dia em 26 dias", () => {
+    const p = computeProfit({ fixedCosts: 9000, avgTicket: 15, foodCost: 30, openDays: 26 });
+    expect(p.margin).toBeCloseTo(10.5);
+    expect(Math.ceil(p.breakEvenDay)).toBe(33);
+    expect(Math.ceil(p.breakEvenDayMinus1)).toBe(36);
+  });
+  it("+10 pedidos/dia dão 2730€/mês de margem", () => {
+    expect(computeProfit({ avgTicket: 15, foodCost: 30, openDays: 26, extraOrders: 10 }).extraProfit).toBeCloseTo(2730);
+  });
+});
+
+describe("estratégia sincronizada", () => {
+  const base = { menuTicket: 20, platformTicket: 26, lossCommission: 30, orders: 300, orderTicket: 25, transfer: 40, monthly: 100.8 };
+  it("faturação = pedidos × ticket médio", () => expect(computeScenario(base).revenue).toBe(7500));
+  it("cenário de referência ignora preço SQV e desconto", () => {
+    const r = computeStrategy({ ...base, sqvPrice: 110, discount: 10 });
+    // 3000 transferidos; líquido plataformas 2100; equivalente carta 3000/1.3
+    expect(r.base.currentNet).toBeCloseTo(2100);
+    expect(r.base.futureOwn).toBeCloseTo(3000 / 1.3);
+    expect(r.base.diff).toBeCloseTo(3000 / 1.3 - 2100 - 100.8);
+  });
+  it("preço SQV 105% com 10% desconto em 13,90 € dá 13,14 €", () => {
+    expect(computeStrategy({ menuTicket: 13.9, sqvPrice: 105, discount: 10 }).final).toBeCloseTo(13.1355);
+  });
+  it("poupança face ao preço atual nunca aparece positiva quando o cliente paga mais", () => {
+    const r = computeStrategy({ menuTicket: 20, platformTicket: 20, sqvPrice: 120 });
+    expect(r.vsCurrent.eur).toBeLessThan(0);
+  });
+});
+
+import { computeMarkup } from "./sqv";
+describe("margem x markup", () => {
+  it("5 € compra, 15 € venda: lucro 10 €, margem 66,7%, markup 200%", () => {
+    const m = computeMarkup({ costPrice: 5, salePrice: 15, commission: 30 });
+    expect(m.profit).toBe(10);
+    expect(m.marginPct).toBeCloseTo(66.67, 1);
+    expect(m.markupPct).toBe(200);
+    expect(m.platformProfit).toBeCloseTo(5.5, 5);
+  });
+  it("prejuízo nas plataformas fica vermelho", () => {
+    expect(computeMarkup({ costPrice: 12, salePrice: 15, commission: 30 }).tone).toBe("bad");
+  });
+});
