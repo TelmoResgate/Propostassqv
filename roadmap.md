@@ -1,4 +1,7 @@
 # Melhorias SQV Sales Studio
+- [x] Simplificar início para restaurantes físicos/NIF e descobrir marcas virtuais por restaurante antes de Multi.
+- [x] Perguntar por reservas e QR Code no momento relevante e saltar módulos recusados — proposta real validada com um e dois restaurantes.
+- [x] Atualizar reservas por localização, orçamento e descontos exclusivamente internos — 224,50€/mês validado, códigos excluídos da resposta pública, gravação pelo comercial e 113 testes verificados.
 - [x] Guardar catálogo comercial S1/S2/S3, extras e condições indicados pelo utilizador.
 - [x] Renovar Planos e Preços com comparativo, pré-visualização e edição.
 - [x] Mostrar comparativo completo nos slides privados e públicos, preservando orçamento por NIF.
@@ -12,7 +15,7 @@
 - [x] Ativar telemetria e gravação pública; envio real e leitura no Radar validados com conta temporária e conteúdo simulado.
 - [x] Completar simulador Margem x Markup com preços independentes e testes.
 - [x] Acrescentar logótipo na lead e modo da apresentação na reunião.
-- [ ] Validar criação pelo assistente de reunião sem simulações — aguarda módulos comerciais na Biblioteca; configurações e preços já guardados e link público real validado.
+- [x] Validar criação pelo assistente de reunião sem simulações — reunião criada com módulos reais da Biblioteca e respostas guardadas da lead.
 - [x] Disponibilizar logótipo na preparação e na reunião; gravação e leitura após recarregar validadas na preparação com a conta do utilizador.
 - [x] Personalizar final da ligação com restaurante, preservar links existentes e contar 7 dias após conclusão; ambos os formatos públicos e regras de validade testados.
 - [x] Mostrar contacto e WhatsApp para pedir reativação, com reativação explícita pelo consultor; ecrã público validado em computador e telemóvel.

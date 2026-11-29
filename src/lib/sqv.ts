@@ -153,6 +153,11 @@ export type Calc = {
   fixedCosts: number; avgTicket: number; foodCost: number; openDays: number; extraOrders: number; upsell: number;
   costPrice: number; salePrice: number; unitPlatformPrice: number; unitPlatformIndependent: boolean;
   structureConfirmed: boolean;
+  virtualBrands: number[][];
+  qrLocations: string[];
+  reservationLocations: string[];
+  setupDiscountCode: string;
+  setupDiscountPct: number;
 };
 
 export const CALC_DEFAULTS: Calc = {
@@ -160,6 +165,7 @@ export const CALC_DEFAULTS: Calc = {
   platformPrice: 100, discount: 0, additionalStores: 0,
   menuTicket: 20, platformTicket: 20, lossCommission: 30, orders: 0, orderTicket: 20,
   nifs: [1], structureConfirmed: false,
+  virtualBrands: [], qrLocations: [], reservationLocations: [], setupDiscountCode: "", setupDiscountPct: 0,
   sqvPrice: 100, fixedCosts: 9000, avgTicket: 15, foodCost: 30, openDays: 26, extraOrders: 10, upsell: 1,
   costPrice: 5, salePrice: 15, unitPlatformPrice: 15, unitPlatformIndependent: false,
 };
@@ -190,12 +196,56 @@ export function normalizeCalc(value: Partial<Calc> = {}): Calc {
   result.structureConfirmed = value.structureConfirmed === true;
   result.unitPlatformIndependent = value.unitPlatformIndependent === true;
   if (!result.unitPlatformIndependent) result.unitPlatformPrice = result.salePrice;
+  result.virtualBrands = result.nifs.map((n, i) => Array.from({ length: n }, (_, j) => {
+    const v = value.virtualBrands?.[i]?.[j];
+    return typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(50, Math.floor(v))) : 0;
+  }));
+  const ids = result.nifs.flatMap((n, i) => Array.from({ length: n }, (_, j) => `${i}:${j}`));
+  result.qrLocations = Array.isArray(value.qrLocations) ? ids.filter((id) => value.qrLocations?.includes(id)) : [];
+  result.reservationLocations = Array.isArray(value.reservationLocations) ? ids.filter((id) => value.reservationLocations?.includes(id)) : [];
+  result.setupDiscountCode = typeof value.setupDiscountCode === "string" ? value.setupDiscountCode : "";
+  result.setupDiscountPct = typeof value.setupDiscountPct === "number" && Number.isFinite(value.setupDiscountPct) ? Math.max(0, Math.min(100, value.setupDiscountPct)) : 0;
   return result;
 }
 
 /** Find the catalog extra that prices one additional location / virtual brand. */
 export function findStoreExtra<T extends { id: string; name: string; unit: string | null }>(extras: T[]) {
-  return extras.find((e) => e.id === "multi" || /loja.*adicion|adicion.*loja|localiza/i.test(`${e.name} ${e.unit ?? ""}`));
+  return extras.find((e) => e.id === "multi") ?? extras.find((e) => /SQV Multi|loja.*adicion/i.test(e.name));
+}
+
+/** Services are charged per physical location; virtual brands only add a Multi subscription. */
+export function computeConfiguredBudget(value: Partial<Calc>, plan: { id: string; monthly: number | null; setup_fee: number | null }, extras: { id: string; price: number | null; name: string; unit: string | null }[]) {
+  const c = normalizeCalc(value);
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const price = (id: string) => extras.find((e) => e.id === id)?.price ?? 0;
+  const store = findStoreExtra(extras)?.price ?? 0;
+  const base = computeBudget(c.nifs, plan.monthly, plan.setup_fee, store);
+  const groups = base.groups.map((g, i) => {
+    const brands = c.virtualBrands[i]?.reduce((a, n) => a + n, 0) ?? 0;
+    const qr = c.qrLocations.filter((id) => id.startsWith(`${i}:`)).length;
+    const reservations = c.reservationLocations.filter((id) => id.startsWith(`${i}:`)).length;
+    const included = plan.id === "S3" || plan.id === "S1";
+    const brandCost = r2(brands * store);
+    const qrCost = r2(qr ? price("mesa") + (qr - 1) * price("qr_multi") : 0);
+    const reservationCost = r2(included
+      ? c.reservationLocations.filter((id) => id.startsWith(`${i}:`) && id !== `${i}:0`).length * price("reservas_multi")
+      : reservations ? price("reservas") + (reservations - 1) * price("reservas_multi") : 0);
+    const total = r2(g.total + brandCost + qrCost + reservationCost);
+    return { ...g, brands, brandCost, qr, qrCost, reservations, reservationCost, base: g.total, total, perLocation: r2(total / g.locations) };
+  });
+  const monthlyTotal = r2(groups.reduce((a, g) => a + g.total, 0));
+  const setupTotal = r2(base.setupTotal * (1 - c.setupDiscountPct / 100));
+  return { ...base, groups, monthlyTotal, setupTotal, averagePerLocation: r2(monthlyTotal / base.locations),
+    missingPrices: [base.additional + groups.reduce((a, g) => a + g.brands, 0) > 0 && !findStoreExtra(extras) ? "SQV Multi" : "",
+      groups.some((g) => g.qr > 0) && !extras.some((e) => e.id === "mesa") ? "QR Code Mesa" : "",
+      groups.some((g) => g.qr > 1) && !extras.some((e) => e.id === "qr_multi") ? "QR Code Multi" : "",
+      groups.some((g) => g.reservations > 0) && !["S1", "S3"].includes(plan.id) && !extras.some((e) => e.id === "reservas") ? "Sistema de Reservas" : "",
+      (groups.some((g) => g.reservations > 1) || (["S1", "S3"].includes(plan.id) && c.reservationLocations.some((id) => !id.endsWith(":0")))) && !extras.some((e) => e.id === "reservas_multi") ? "Reservas Multi" : ""].filter(Boolean) };
+}
+
+/** Remove internal commercial clauses while retaining public quarterly discounts and menu promotions. */
+export function publicConditions(text: string | null | undefined): string {
+  return (text ?? "").split(/(?<=[.;\n])\s*|\s*[·|]\s*/).filter((part) => !/descont.*(?:autoriz|máxim|maxim)|TR(?:10|20|30|50)\b|c[oó]dig.*descont/i.test(part)).join(" ").trim();
 }
 
 /** Multi-NIF budget: each NIF pays setup + base monthly (1st location); extra locations at the store price. */

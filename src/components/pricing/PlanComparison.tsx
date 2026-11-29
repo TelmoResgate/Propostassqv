@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Check, Camera, Layers, QrCode, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { billingPrice, eur, type BillingPeriod } from "@/lib/sqv";
+import { billingPrice, eur, publicConditions, type BillingPeriod } from "@/lib/sqv";
 import { cn } from "@/lib/utils";
 
 export type PricingPlan = {
@@ -42,14 +42,14 @@ export function PlanComparison({ plans, recommendedId, action, conditions }: {
             <p className="mt-2 text-xs text-muted-foreground">Adesão: <span className="font-semibold text-foreground">{eur(plan.setup_fee)}</span></p>
           </div>
           <ul className="mt-5 flex-1 space-y-3 text-sm">
-            {plan.features.filter(Boolean).map((feature, i) => <li key={`${i}-${feature}`} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 break-words">{feature}</span></li>)}
+            {plan.features.map(publicConditions).filter(Boolean).map((feature, i) => <li key={`${i}-${feature}`} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 break-words">{feature}</span></li>)}
           </ul>
-          {plan.conditions && <p className="mt-5 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">{plan.conditions}</p>}
+          {publicConditions(plan.conditions) && <p className="mt-5 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">{publicConditions(plan.conditions)}</p>}
           {action && <div className="mt-5">{action(plan)}</div>}
         </article>;
       })}
     </div>
-    {conditions && <p className="mt-5 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">{conditions}</p>}
+    {publicConditions(conditions) && <p className="mt-5 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">{publicConditions(conditions)}</p>}
   </section>;
 }
 

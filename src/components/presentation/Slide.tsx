@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
-import { computeBudget, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc } from "@/lib/sqv";
+import { computeConfiguredBudget, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc } from "@/lib/sqv";
 import { Button } from "@/components/ui/button";
 import type { Media } from "@/lib/queries";
 import { ExtraCatalog, PlanComparison, type PricingPlan } from "@/components/pricing/PlanComparison";
@@ -18,6 +18,7 @@ export type DeckData = {
   plan: DeckPlan | null;
   plans?: DeckPlan[];
   commercialConditions?: string | null;
+  setupTotal?: number | undefined;
   planReason: string | null;
   extras: DeckExtra[];
   registerUrl: string;
@@ -44,7 +45,7 @@ export function Slide({ id, data, onJoin, onCalc }: {
         : id === "calculadora" ? <Calculator calc={data.calc} onCalc={onCalc} />
         : id === "estrategia" ? <StrategySlide calc={data.calc} onCalc={onCalc} />
         : id === "lucro" ? <ProfitSlide calc={data.calc} onCalc={onCalc} />
-        : id === "plano" ? <PlanSlide plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} />
+        : id === "plano" ? <PlanSlide plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} />
         : id === "fim" ? <Closing data={data} name={name} onJoin={onJoin} />
         : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} />}
     </div>
@@ -438,8 +439,8 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0 rounded-2xl bg-muted/60 p-4"><p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 break-words font-display text-xl font-bold">{value}</p></div>;
 }
 
-function PlanSlide({ plan, plans, conditions, reason, extras, calc }: { plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc }) {
-  const group = !!plan && (calc.nifs.length > 1 || (calc.nifs[0] ?? 1) > 1);
+function PlanSlide({ plan, plans, conditions, reason, extras, calc, setupTotal }: { plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined }) {
+  const group = !!plan;
   return <div className="space-y-8">
     <header>
       <Kicker>Planos e preços</Kicker>
@@ -447,7 +448,7 @@ function PlanSlide({ plan, plans, conditions, reason, extras, calc }: { plan: De
       {reason && <p className="mt-3 max-w-3xl text-sm text-muted-foreground">{reason}</p>}
     </header>
     <PlanComparison plans={plans} recommendedId={plan?.id ?? null} conditions={conditions} />
-    {group && plan && <section className="border-t border-border pt-8" aria-label="Orçamento por empresa"><GroupBudget plan={plan} reason={reason} extras={extras} calc={calc} /></section>}
+    {group && plan && <section className="border-t border-border pt-8" aria-label="Orçamento por empresa"><GroupBudget plan={plan} reason={reason} extras={extras} calc={calc} setupTotal={setupTotal} /></section>}
     {!group && extras.length > 0 && <section className="border-t border-border pt-6"><h3 className="font-display text-xl font-semibold">Serviços adicionais</h3><ExtraCatalog extras={extras} />{plan && <ExpansionNote plan={plan} extras={extras} />}</section>}
   </div>;
 }
@@ -485,8 +486,9 @@ function ExpansionNote({ plan, extras }: { plan: DeckPlan; extras: DeckExtra[] }
   );
 }
 
-function GroupBudget({ plan, reason, extras, calc }: { plan: DeckPlan; reason: string | null; extras: DeckExtra[]; calc: Calc }) {
-  const b = computeBudget(calc.nifs, plan.monthly, plan.setup_fee, findStoreExtra(extras)?.price ?? null);
+function GroupBudget({ plan, reason, extras, calc, setupTotal }: { plan: DeckPlan; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined }) {
+  const computed = computeConfiguredBudget(calc, plan, extras);
+  const b = { ...computed, setupTotal: setupTotal ?? computed.setupTotal };
   const multi = b.nifCount > 1;
   return (
     <div className="grid h-full items-start gap-8 lg:grid-cols-[0.9fr_1.1fr]">
@@ -507,16 +509,18 @@ function GroupBudget({ plan, reason, extras, calc }: { plan: DeckPlan; reason: s
               <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{multi ? `NIF ${g.nif}` : "Empresa"} · {g.locations} {g.locations > 1 ? "localizações / marcas" : "localização"}</p>
               <p className="mt-2 font-display text-4xl font-bold">{eur(g.perLocation)} <span className="text-sm font-normal text-muted-foreground">/ mês{g.locations > 1 ? " por localização" : ""}</span></p>
               <p className="mt-2 text-xs text-muted-foreground">Total {multi ? `NIF ${g.nif}` : ""}: {eur(g.total)}/mês · {g.locations} {g.locations > 1 ? "restaurantes incluídos" : "restaurante incluído"}</p>
+              <dl className="mt-4 space-y-1 text-sm"><div className="flex justify-between gap-2"><dt>Plano + localizações</dt><dd>{eur(g.base)}</dd></div>{g.brands > 0 && <div className="flex justify-between gap-2"><dt>{g.brands} marcas virtuais</dt><dd>{eur(g.brandCost)}</dd></div>}{g.qr > 0 && <div className="flex justify-between gap-2"><dt>QR Code · {g.qr} locais</dt><dd>{eur(g.qrCost)}</dd></div>}{g.reservations > 0 && <div className="flex justify-between gap-2"><dt>Reservas · {g.reservations} locais</dt><dd>{eur(g.reservationCost)}</dd></div>}</dl>
             </div>
           ))}
         </div>
         <div className="rounded-3xl border border-border bg-card/80 p-6">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Resumo global{multi ? " do grupo" : ""}</p>
           <dl className="mt-3 space-y-2 text-sm">
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Adesão única</dt><dd className="font-semibold">{eur(b.setupTotal)}{multi ? ` (${eur(plan.setup_fee)} × ${b.nifCount} NIFs)` : ""}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Adesão única</dt><dd className="font-semibold">{eur(b.setupTotal)}</dd></div>
             <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Investimento mensal global</dt><dd className="font-semibold">{eur(b.monthlyTotal)} / mês (+ IVA)</dd></div>
             <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Custo médio por localização</dt><dd className="font-display text-lg font-bold text-primary">{eur(b.averagePerLocation)} / mês</dd></div>
           </dl>
+          {b.missingPrices.length > 0 && <p role="alert" className="mt-3 text-sm text-destructive">Orçamento incompleto: preços por confirmar para {b.missingPrices.join(", ")}.</p>}
           <p className="mt-3 text-xs text-muted-foreground">{b.locations} localizações no total · menos de {eur(Math.ceil((b.averagePerLocation / 30) * 100) / 100)} por dia por restaurante. Valores sem IVA.</p>
         </div>
       </div>
@@ -526,6 +530,7 @@ function GroupBudget({ plan, reason, extras, calc }: { plan: DeckPlan; reason: s
 
 function Closing({ data, name, onJoin }: { data: DeckData; name: string; onJoin?: (() => void) | undefined }) {
   const solutions = data.modules.map((m) => m.title);
+  const budget = data.plan ? computeConfiguredBudget(data.calc, data.plan, data.extras) : null;
   return (
     <div className="relative flex h-full flex-col justify-center">
       <div className="pointer-events-none absolute -right-20 top-0 h-96 w-96 rounded-full bg-primary/20 blur-3xl" />
@@ -538,7 +543,7 @@ function Closing({ data, name, onJoin }: { data: DeckData; name: string; onJoin?
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Plano recomendado</p>
           {data.plan ? (<>
             <p className="mt-2 font-display text-2xl font-bold">{data.plan.id} · {data.plan.name}</p>
-            <p className="mt-1 text-primary">{eur(data.plan.monthly)}/mês · adesão {eur(data.plan.setup_fee)}</p>
+            <p className="mt-1 text-primary">{eur(budget?.monthlyTotal ?? data.plan.monthly)}/mês · adesão {eur(data.setupTotal ?? budget?.setupTotal ?? data.plan.setup_fee)}</p>
             <p className="mt-1 text-xs text-muted-foreground">Valores sem IVA</p>
           </>) : <p className="mt-2 text-muted-foreground">A definir com o consultor.</p>}
         </div>

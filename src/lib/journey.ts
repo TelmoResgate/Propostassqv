@@ -1,39 +1,70 @@
-// Lead journey on the shared link: business structure onboarding, per-topic interstitials and plan recommendation.
+// Progressive discovery uses physical locations independently of virtual brands.
 import type { Answers, BusinessStructure } from "@/lib/discovery";
+import { normalizeCalc, type Calc } from "@/lib/sqv";
 
-export const RES_KEY = "reservas.jornada"; // "sim" | "site" | "nao" | "saltar"
-export const RES_LOCS = "reservas.lojas"; // string[] of location labels
-
-/** Labels for every location of the structure, e.g. "NIF 1 · Loja 2". One location when structure is single/empty. */
-export function locationLabels(s: BusinessStructure): string[] {
-  const nifs = (s.nifs ?? []).filter((n) => n.locations > 0);
-  if (!nifs.length) return ["O meu restaurante"];
-  if (nifs.length === 1 && nifs[0]!.locations === 1) return ["O meu restaurante"];
-  return nifs.flatMap((n, i) => Array.from({ length: n.locations }, (_, j) => `${n.name || `NIF ${i + 1}`} · Loja ${j + 1}`));
+export const RES_KEY = "reservas.jornada";
+export const RES_LOCS = "reservas.lojas";
+export const QR_KEY = "mesa.jornada";
+export const QR_LOCS = "mesa.lojas";
+export const BRANDS_KEY = "multi.marcas_confirmadas";
+export type Topic = "reservas" | "mesa" | "multi";
+export function moduleTopic(m: { id: string; title: string }): Topic | null {
+  if (/reservas/i.test(m.title) || m.id === "reservas") return "reservas";
+  if (/QR\s*Code/i.test(m.title) || ["mesa", "qr_mesa"].includes(m.id)) return "mesa";
+  if (/v[aá]rios restaurantes|v[aá]rias marcas/i.test(m.title) || m.id === "multi") return "multi";
+  return null;
 }
-
-export type Recommendation =
-  | { kind: "none" }
-  | { kind: "compare" }
-  | { kind: "S3" | "S2"; locations: number }
-  | { kind: "mixed"; s3: string[]; s2: string[] };
-
+export function physicalLocations(s: BusinessStructure) {
+  const nifs = s.nifs?.length ? s.nifs : [{ name: "NIF 1", locations: 1 }];
+  const total = nifs.reduce((a, n) => a + n.locations, 0);
+  return nifs.flatMap((n, i) => Array.from({ length: Math.max(1, Math.min(100, n.locations)) }, (_, j) => ({
+    id: `${i}:${j}`, nif: i, location: j,
+    label: n.locationNames?.[j] || (total === 1 ? "O meu restaurante" : `${n.name || `NIF ${i + 1}`} · Loja ${j + 1}`),
+    brands: n.virtualBrands?.[j] ?? 0,
+  })));
+}
+export const locationLabels = (s: BusinessStructure) => physicalLocations(s).map((l) => l.label);
+export type Recommendation = { kind: "none" } | { kind: "compare" } | { kind: "S3" | "S2"; locations: number };
 export function recommendPlan(answers: Answers, structure: BusinessStructure): Recommendation {
   const r = answers[RES_KEY];
   if (r == null) return { kind: "none" };
   if (r === "saltar") return { kind: "compare" };
-  const all = locationLabels(structure);
-  if (r === "nao") return { kind: "S2", locations: all.length };
-  if (r === "site") return { kind: "S3", locations: all.length };
-  const picked = Array.isArray(answers[RES_LOCS]) ? (answers[RES_LOCS] as string[]).filter((l) => all.includes(l)) : all;
-  const s3 = all.filter((l) => picked.includes(l));
-  const s2 = all.filter((l) => !picked.includes(l));
-  if (!s3.length) return { kind: "S2", locations: all.length };
-  if (!s2.length) return { kind: "S3", locations: all.length };
-  return { kind: "mixed", s3, s2 };
+  return { kind: r === "nao" ? "S2" : "S3", locations: physicalLocations(structure).length };
 }
-
-/** Slides the lead decided not to see. */
-export function hiddenSlides(answers: Answers): string[] {
-  return answers[RES_KEY] === "nao" ? ["reservas"] : [];
+export function topicAnswer(topic: Topic, answers: Answers): string | number | string[] | undefined {
+  const key = topic === "reservas" ? RES_KEY : topic === "mesa" ? QR_KEY : BRANDS_KEY;
+  return answers[key];
+}
+export function hiddenSlides(answers: Answers, modules: { id: string; title: string }[] = [{ id: "reservas", title: "Reservas" }, { id: "mesa", title: "QR Code" }, { id: "multi", title: "Vários restaurantes" }], structure: BusinessStructure = {}): string[] {
+  return modules.filter((m) => {
+    const topic = moduleTopic(m);
+    if (topic === "reservas") return answers[RES_KEY] === "nao";
+    if (topic === "mesa") return answers[QR_KEY] === "nao";
+    if (topic === "multi") return answers[BRANDS_KEY] === "sim" && physicalLocations(structure).reduce((a, l) => a + 1 + l.brands, 0) <= 1;
+    return false;
+  }).map((m) => m.id);
+}
+export function discoveryCalc(value: Partial<Calc>, structure: BusinessStructure, answers: Answers): Calc {
+  const locations = physicalLocations(structure);
+  const picked = (key: string, response: string, existing: string[]) => {
+    if (answers[response] === "nao") return [];
+    const a = answers[key];
+    if (!Array.isArray(a)) return answers[response] === "sim" ? locations.map((l) => l.id) : existing;
+    return locations.filter((l) => a.includes(l.id) || a.includes(l.label)).map((l) => l.id);
+  };
+  const c = normalizeCalc(value);
+  return normalizeCalc({ ...c,
+    ...(structure.nifs?.length ? { nifs: structure.nifs.map((n) => n.locations), virtualBrands: structure.nifs.map((n) => n.virtualBrands ?? []) } : {}),
+    qrLocations: picked(QR_LOCS, QR_KEY, c.qrLocations), reservationLocations: picked(RES_LOCS, RES_KEY, c.reservationLocations),
+  });
+}
+/** Include available discovery topics even when the consultant did not yet know these needs. */
+export function discoveryDeck(deck: string[], modules: { id: string; title: string }[]): string[] {
+  const result = [...deck];
+  for (const m of modules) {
+    if (!moduleTopic(m) || result.includes(m.id)) continue;
+    const at = result.indexOf("plano");
+    result.splice(at < 0 ? result.length : at, 0, m.id);
+  }
+  return result;
 }

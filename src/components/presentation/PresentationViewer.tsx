@@ -19,8 +19,11 @@ export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate
   const [selected, setSelected] = useState<string | null>(null);
   const initial = Math.max(0, Math.min(consultantIndex, deck.length - 1));
   const selectedIndex = selected == null ? -1 : deck.indexOf(selected);
-  const index = selectedIndex >= 0 ? selectedIndex : initial;
+  const removedAt = selected == null ? -1 : fullDeck.indexOf(selected);
+  const following = removedAt < 0 ? -1 : deck.findIndex((d) => fullDeck.indexOf(d) > removedAt);
+  const index = selectedIndex >= 0 ? selectedIndex : removedAt >= 0 ? (following >= 0 ? following : Math.max(0, deck.length - 1)) : initial;
   const id = deck[index];
+  const currentGate = id ? gate?.(id) : null;
 
   // Capture the first slide once. Later consultant updates cannot take over this viewer.
   useEffect(() => {
@@ -35,7 +38,7 @@ export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate
       const target = event.target;
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable=true]")) return;
       if (event.key === "ArrowLeft") { event.preventDefault(); go(index - 1); }
-      if (event.key === "ArrowRight") { event.preventDefault(); go(index + 1); }
+      if (event.key === "ArrowRight" && !currentGate) { event.preventDefault(); go(index + 1); }
     };
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
@@ -75,7 +78,7 @@ export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate
         <p className="flex items-center gap-2 break-words text-sm text-muted-foreground">{typeof payload["logo_url"] === "string" && payload["logo_url"] ? <img src={payload["logo_url"] as string} alt="" className="h-8 max-w-[96px] rounded object-contain" /> : null}{data.restaurant}</p>
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-6 sm:px-12">
-        {id ? (gate?.(id) ?? <>{banner?.(id)}<Slide id={id} data={data} onJoin={onJoin} onCalc={setLocalCalc} /></>) : <p className="text-muted-foreground">Esta apresentação ainda não tem diapositivos.</p>}
+        {id ? (currentGate ?? <>{banner?.(id)}<Slide id={id} data={data} onJoin={onJoin} onCalc={setLocalCalc} /></>) : <p className="text-muted-foreground">Esta apresentação ainda não tem diapositivos.</p>}
       </main>
       <footer className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-12" aria-label="Navegação da apresentação">
         <Button variant="outline" size="icon" disabled={index <= 0 || !deck.length} onClick={() => go(index - 1)} aria-label="Diapositivo anterior" title="Anterior"><ArrowLeft /></Button>
@@ -86,7 +89,7 @@ export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate
           </Button>)}
         </div>
         <span className="text-xs text-muted-foreground" aria-live="polite">{deck.length ? index + 1 : 0} / {deck.length}</span>
-        <Button variant="outline" size="icon" disabled={index >= deck.length - 1 || !deck.length} onClick={() => go(index + 1)} aria-label="Diapositivo seguinte" title="Seguinte"><ArrowRight /></Button>
+        <Button variant="outline" size="icon" disabled={!!currentGate || index >= deck.length - 1 || !deck.length} onClick={() => go(index + 1)} aria-label="Diapositivo seguinte" title="Seguinte"><ArrowRight /></Button>
       </footer>
     </div>
   );

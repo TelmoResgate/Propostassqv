@@ -14,6 +14,7 @@ export function deckFromPublic(p: Record<string, unknown>): { data: DeckData; de
       plan: (p["plan"] as DeckData["plan"]) ?? null,
       plans: (p["plans"] as DeckData["plans"]) ?? [],
       commercialConditions: (p["commercial_conditions"] as string) ?? null,
+      setupTotal: typeof p["setup_total"] === "number" ? p["setup_total"] : undefined,
       planReason: (p["plan_reason"] as string) ?? null,
       extras: (p["extras"] as DeckData["extras"]) ?? [],
       registerUrl: (p["register_url"] as string) ?? "https://sistemaquevende.pt/?c=pysmqeh",

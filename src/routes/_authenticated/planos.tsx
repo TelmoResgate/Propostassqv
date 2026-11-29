@@ -8,6 +8,7 @@ import { extrasQ, plansQ, settingsQ, useMe, type Extra, type Plan, type Settings
 import { Field, inputCls, PageHeader, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { publicConditions } from "@/lib/sqv";
 import { ExtraCatalog, PlanComparison } from "@/components/pricing/PlanComparison";
 
 export const Route = createFileRoute("/_authenticated/planos")({
@@ -61,8 +62,8 @@ function Planos() {
     </section>
     {settings && <section className="mt-10 border-t border-border pt-8">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-display text-2xl font-semibold">Condições comerciais</h2>{canEdit && <Button variant="outline" size="sm" onClick={() => setEditing({ kind: "settings", value: settings })}><Pencil /> Editar condições</Button>}</div>
-      <dl className="mt-5 grid gap-5 sm:grid-cols-2"><div><dt className="text-sm text-muted-foreground">IVA</dt><dd className="mt-1 font-display text-2xl font-semibold">{settings.vat_rate}%</dd></div>{isAdmin && <div><dt className="text-sm text-muted-foreground">Desconto máximo autorizado</dt><dd className="mt-1 font-display text-2xl font-semibold">{settings.max_discount}%</dd></div>}</dl>
-      <p className="mt-5 max-w-4xl text-sm leading-relaxed text-muted-foreground">{settings.commercial_conditions}</p>
+      <dl className="mt-5 grid gap-5 sm:grid-cols-2"><div><dt className="text-sm text-muted-foreground">IVA</dt><dd className="mt-1 font-display text-2xl font-semibold">{settings.vat_rate}%</dd></div>{canEdit && <div><dt className="text-sm text-muted-foreground">Desconto máximo autorizado</dt><dd className="mt-1 font-display text-2xl font-semibold">{settings.max_discount}%</dd></div>}</dl>
+      <p className="mt-5 max-w-4xl text-sm leading-relaxed text-muted-foreground">{canEdit ? settings.commercial_conditions : publicConditions(settings.commercial_conditions)}</p>
     </section>}
     <Dialog open={editing != null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
       <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg sm:max-w-2xl">

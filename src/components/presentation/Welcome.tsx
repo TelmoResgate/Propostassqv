@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { locationLabels, RES_KEY, RES_LOCS, type Recommendation } from "@/lib/journey";
+import { type Recommendation } from "@/lib/journey";
 import type { Answers, BusinessStructure, StructureNif } from "@/lib/discovery";
 import { eur } from "@/lib/sqv";
 
@@ -38,14 +38,14 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone }: {
 }) {
   const [step, setStep] = useState<"confirm" | "count" | "nifs">(mode === "seguimento" ? "confirm" : "count");
   const [nifs, setNifs] = useState<StructureNif[]>(defaultNifs(structure, info.num_locations ?? 1));
-  const [orders, setOrders] = useState<string>(info.avg_orders ? String(info.avg_orders) : "");
-  const [ticket, setTicket] = useState<string>(info.avg_ticket ? String(info.avg_ticket) : "");
+  const [orders] = useState<string>(info.avg_orders ? String(info.avg_orders) : "");
+  const [ticket] = useState<string>(info.avg_ticket ? String(info.avg_ticket) : "");
   const total = nifs.reduce((a, n) => a + n.locations, 0);
   const finish = (s: BusinessStructure) => {
     const answers: Answers = {};
     if (Number(orders) > 0) answers["comissoes.pedidos"] = Number(orders);
     if (Number(ticket) > 0) answers["estatisticas.ticket"] = Number(ticket);
-    answers["multi.localizacoes"] = s.nifs!.reduce((a, n) => a + n.locations, 0);
+    answers["multi.localizacoes"] = (s.nifs ?? []).reduce((a, n) => a + n.locations, 0);
     onDone(s, answers);
   };
   const channels = [...(info.services ?? []), ...(info.channels ?? [])].filter(Boolean);
@@ -69,7 +69,7 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone }: {
           </>}
           {step === "count" && <>
             <p className="font-display text-xl font-bold">Vamos configurar a apresentação à medida do seu negócio</p>
-            <p className="mt-4 text-sm text-muted-foreground">Quantos restaurantes / marcas virtuais tem?</p>
+            <p className="mt-4 text-sm text-muted-foreground">Quantos restaurantes físicos tem?</p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button onClick={() => finish({ kind: "single", nifs: [{ name: "NIF 1", locations: 1 }] })}>Só 1</Button>
               <Button variant="outline" onClick={() => { if (total < 2) setNifs([{ name: "NIF 1", locations: 2 }]); setStep("nifs"); }}>2 ou mais</Button>
@@ -78,7 +78,7 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone }: {
           </>}
           {step === "nifs" && <>
             <p className="font-display text-xl font-bold">Como está organizado o seu negócio?</p>
-            <p className="mt-1 text-sm text-muted-foreground">Indique quantos restaurantes / marcas virtuais tem em cada NIF (empresa).</p>
+            <p className="mt-1 text-sm text-muted-foreground">Indique quantos restaurantes físicos tem em cada NIF (empresa).</p>
             <div className="mt-4 space-y-3">
               {nifs.map((n, i) => (
                 <div key={i} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/50 p-3">
@@ -88,11 +88,7 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone }: {
                   {nifs.length > 1 && <Button variant="ghost" size="sm" onClick={() => setNifs(nifs.filter((_, j) => j !== i))}>Remover</Button>}
                 </div>
               ))}
-              <Button variant="outline" size="sm" onClick={() => setNifs([...nifs, { name: `NIF ${nifs.length + 1}`, locations: 1 }])}><Plus /> Adicionar NIF</Button>
-            </div>
-            <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
-              <label>Pedidos/mês (opcional)<input type="number" min={0} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" value={orders} onChange={(e) => setOrders(e.target.value)} /></label>
-              <label>Ticket médio € (opcional)<input type="number" min={0} step="0.1" className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" value={ticket} onChange={(e) => setTicket(e.target.value)} /></label>
+              <Button variant="outline" size="sm" disabled={nifs.length >= 50} onClick={() => setNifs([...nifs, { name: `NIF ${nifs.length + 1}`, locations: 1 }])}><Plus /> Adicionar NIF</Button>
             </div>
             <div className="mt-6 flex flex-wrap gap-3">
               <Button onClick={() => finish({ kind: total > 1 ? "group" : "single", nifs })}>Continuar → Ver proposta</Button>
@@ -101,42 +97,6 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone }: {
           </>}
         </div>
       </div>
-    </div>
-  );
-}
-
-/** Question shown before the Reservas slide (cold mode). */
-export function ReservasGate({ structure, onAnswer }: { structure: BusinessStructure; onAnswer: (a: Answers) => void }) {
-  const all = locationLabels(structure);
-  const [step, setStep] = useState<"q" | "lojas" | "site">("q");
-  const [picked, setPicked] = useState<string[]>(all);
-  const toggle = (l: string) => setPicked(picked.includes(l) ? picked.filter((x) => x !== l) : [...picked, l]);
-  return (
-    <div className="mx-auto max-w-xl rounded-3xl border border-border bg-card/80 p-6">
-      <p className="text-xs uppercase tracking-widest text-primary">Reservas</p>
-      {step === "q" && <>
-        <p className="mt-2 font-display text-2xl font-bold">{all.length > 1 ? "Os seus restaurantes aceitam reservas?" : "O seu restaurante aceita reservas?"}</p>
-        <div className="mt-5 flex flex-wrap gap-3">
-          <Button onClick={() => all.length > 1 ? setStep("lojas") : onAnswer({ [RES_KEY]: "sim", [RES_LOCS]: all })}>Sim</Button>
-          <Button variant="outline" onClick={() => setStep("site")}>Não</Button>
-          <Button variant="ghost" onClick={() => onAnswer({ [RES_KEY]: "saltar" })}>Saltar questão</Button>
-        </div>
-      </>}
-      {step === "lojas" && <>
-        <p className="mt-2 font-display text-2xl font-bold">Em que lojas?</p>
-        <Button variant="link" className="px-0" onClick={() => setPicked(picked.length === all.length ? [] : all)}>{picked.length === all.length ? "Limpar seleção" : "Selecionar todos"}</Button>
-        <div className="mt-2 space-y-2">{all.map((l) => (
-          <label key={l} className="flex items-center gap-3 rounded-xl bg-muted/50 p-3 text-sm"><input type="checkbox" checked={picked.includes(l)} onChange={() => toggle(l)} /> {l}</label>
-        ))}</div>
-        <Button className="mt-5" disabled={!picked.length} onClick={() => onAnswer({ [RES_KEY]: "sim", [RES_LOCS]: picked })}>Continuar</Button>
-      </>}
-      {step === "site" && <>
-        <p className="mt-2 font-display text-2xl font-bold">Quer dar a possibilidade de reservar no site?</p>
-        <div className="mt-5 flex flex-wrap gap-3">
-          <Button onClick={() => onAnswer({ [RES_KEY]: "site" })}>Sim, quero</Button>
-          <Button variant="outline" onClick={() => onAnswer({ [RES_KEY]: "nao" })}>Não</Button>
-        </div>
-      </>}
     </div>
   );
 }
@@ -150,11 +110,7 @@ export function RecommendationBanner({ rec, plans }: { rec: Recommendation; plan
       {rec.kind === "compare" ? <>
         <p className="mt-2 font-semibold">Compare os planos disponíveis:</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">{plans.map((p) => <div key={p.id} className="rounded-xl bg-card p-3"><p className="font-display font-bold">{p.id} · {p.name}</p><p className="text-muted-foreground">{price(p.id)}</p></div>)}</div>
-      </> : rec.kind === "mixed" ? <>
-        <p className="mt-2 font-semibold">Composição recomendada: S3 + S2</p>
-        <p className="mt-1">S3 (com reservas) {price("S3")}: {rec.s3.join(", ")}</p>
-        <p>S2 (sem reservas) {price("S2")}: {rec.s2.join(", ")}</p>
-      </> : <p className="mt-2 font-semibold">Plano sugerido: {rec.kind} {price(rec.kind)}{rec.locations > 1 ? ` para as ${rec.locations} localizações` : ""}</p>}
+      </> : <p className="mt-2 font-semibold">Plano sugerido: {rec.kind} · mensalidade base {price(rec.kind)}{rec.locations > 1 ? ` · ${rec.locations} localizações, adicionais no orçamento abaixo` : ""}</p>}
     </div>
   );
 }

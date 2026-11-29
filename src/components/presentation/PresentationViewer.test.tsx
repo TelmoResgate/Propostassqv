@@ -29,4 +29,18 @@ describe("navegação independente da lead", () => {
     rerender(<PresentationViewer payload={{ ...payload, modules: ["intro", "plano", "calculadora", "fim"], current_index: 1 }} />);
     expect(current()).toBe("calculadora");
   });
+  it("recusar um módulo continua no próximo, sem regressar ao início", () => {
+    const p = { ...payload, modules: ["intro", "reservas", "plano", "fim"] };
+    const { rerender } = render(<PresentationViewer payload={p} />);
+    fireEvent.click(screen.getByRole("button", { name: "Diapositivo seguinte" }));
+    expect(current()).toBe("reservas");
+    rerender(<PresentationViewer payload={p} hidden={["reservas"]} />);
+    expect(current()).toBe("plano");
+  });
+  it("não avança por teclado antes de responder à pergunta do módulo", () => {
+    render(<PresentationViewer payload={payload} gate={(id) => id === "intro" ? <input aria-label="Resposta" /> : null} />);
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(screen.getByRole("button", { name: "Diapositivo seguinte" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Resposta" })).toBeInTheDocument();
+  });
 });

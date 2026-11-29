@@ -38,3 +38,6 @@ use the editor.
 - Keep presentation-link lifetime and WhatsApp URL logic in src/lib/presentation-link.ts; conclusion starts a fresh lifetime and expired links require explicit consultant reactivation.
 - Use the shared PlanComparison and ExtraCatalog for pricing previews and slides, reading validated catalog data rather than hardcoded prices; this keeps public and consultant pricing aligned.
 - Treat billing-period selection as local display state; show stored quarterly amounts and preserve the meeting's monthly calculator and multi-NIF budget.
+- Keep physical locations separate from per-location virtual brands in discovery and calculator JSON; charge QR/reservations per physical location and Multi per additional storefront.
+- Resolve discovery topics from module titles as well as canonical IDs; admin-created modules have generated IDs and must still trigger gates and skip rules.
+- Exclude internal setup discount codes/percentages from public RPC payloads and sanitize commercial clauses at the boundary; public screens only receive the final setup amount.

@@ -1,0 +1,2 @@
+// Consultant-only choices: never include this catalog in a public presentation payload.
+export const SETUP_DISCOUNTS = [{ code: "TR10", percent: 10 }, { code: "TR20", percent: 20 }, { code: "TR30", percent: 30 }, { code: "TR50", percent: 50 }] as const;

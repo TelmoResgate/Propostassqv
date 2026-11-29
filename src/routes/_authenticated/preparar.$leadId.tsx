@@ -4,14 +4,16 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Play, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { logActivity, modulesQ, plansQ } from "@/lib/queries";
+import { logActivity, modulesQ, plansQ, extrasQ } from "@/lib/queries";
 import { useLeadDraft } from "@/lib/useLeadDraft";
 import {
-  CHANNELS, CUISINE_TYPES, NEEDS, SERVICES, SPECIAL_SLIDES, isSpecial, needLabel, randomToken, recommendModules, recommendPlan, eur,
+  CHANNELS, CUISINE_TYPES, NEEDS, SERVICES, SPECIAL_SLIDES, isSpecial, needLabel, randomToken, recommendModules, recommendPlan, eur, normalizeCalc, computeConfiguredBudget,
 } from "@/lib/sqv";
 import { btn, Card, Chips, Field, inputCls, TextInput, toggle } from "@/components/kit";
 import { cn } from "@/lib/utils";
 import { linkExpiry } from "@/lib/presentation-link";
+import { discoveryCalc, discoveryDeck } from "@/lib/journey";
+import type { Answers, BusinessStructure } from "@/lib/discovery";
 
 export const Route = createFileRoute("/_authenticated/preparar/$leadId")({
   validateSearch: (s: Record<string, unknown>) => ({ step: Math.max(0, Math.min(4, Number(s["step"]) || 0)) }),
@@ -142,13 +144,14 @@ function Roteiro({ leadId }: { leadId: string }) {
   const { lead } = useLeadDraft(leadId);
   const modules = useQuery(modulesQ).data ?? [];
   const plans = useQuery(plansQ).data ?? [];
+  const extras = useQuery(extrasQ).data ?? [];
   const rec = useMemo(() => (lead ? recommendPlan(lead.needs, lead.services) : null), [lead]);
   const [deck, setDeck] = useState<string[] | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (lead && modules.length && !deck) setDeck(recommendModules(lead.needs, lead.services, lead.num_locations ?? 1, modules));
+    if (lead && modules.length && !deck) setDeck(discoveryDeck(recommendModules(lead.needs, lead.services, lead.num_locations ?? 1, modules), modules.filter((m) => m.active)));
     if (rec && !plan) setPlan(rec.plan);
   }, [lead, modules, deck, rec, plan]);
 
@@ -162,10 +165,12 @@ function Roteiro({ leadId }: { leadId: string }) {
     setBusy(true);
     const p = plans.find((x) => x.id === plan);
     const expires = linkExpiry();
+    const scenario = discoveryCalc(normalizeCalc({ revenue: Number(lead.monthly_revenue) || 0, commission: Number(lead.avg_commission ?? 30), transfer: Number(lead.transfer_pct ?? 40), nifs: [Math.max(1, lead.num_locations ?? 1)], menuTicket: Number(lead.avg_ticket) || 20, platformTicket: Number(lead.avg_ticket) || 20, lossCommission: Math.min(40, Number(lead.avg_commission ?? 30)), orders: Number(lead.avg_orders) || 0, orderTicket: Number(lead.avg_ticket) || 20 }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers);
+    if (p?.validated) scenario.monthly = computeConfiguredBudget(scenario, p, extras.filter((e) => e.validated)).monthlyTotal;
     const { data, error } = await supabase.from("meetings").insert({
       lead_id: leadId, modules: deck, selected_plan: plan,
       plan_reason: plan === rec?.plan ? rec?.reason : `Plano ${plan} selecionado pelo consultor.`,
-      calc: { revenue: Number(lead.monthly_revenue) || 0, commission: Number(lead.avg_commission ?? 30), transfer: Number(lead.transfer_pct ?? 40), monthly: Number(p?.monthly) || 0, platformPrice: 100, discount: 0, additionalStores: Math.max(0, (lead.num_locations ?? 1) - 1), nifs: [Math.max(1, lead.num_locations ?? 1)], menuTicket: Number(lead.avg_ticket) || 20, platformTicket: Number(lead.avg_ticket) || 20, lossCommission: Math.min(40, Number(lead.avg_commission ?? 30)), orders: Number(lead.avg_orders) || 0, orderTicket: Number(lead.avg_ticket) || 20 },
+      calc: scenario,
       status: "em_curso", public_token: randomToken(), token_expires_at: expires,
     }).select("id").single();
     if (error || !data) { toast.error("Não foi possível iniciar a reunião."); setBusy(false); return; }

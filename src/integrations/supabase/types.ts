@@ -471,6 +471,7 @@ export type Database = {
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
       log_public_join_click: { Args: { _token: string }; Returns: undefined }
+      public_commercial_text: { Args: { _text: string }; Returns: string }
       save_public_discovery: {
         Args: { _answers: Json; _structure: Json; _token: string }
         Returns: undefined

@@ -6,12 +6,15 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { extrasQ, leadQ, logActivity, meetingQ, modulesQ, plansQ, settingsQ, type Meeting } from "@/lib/queries";
 import { Slide, type DeckData } from "@/components/presentation/Slide";
-import { SPECIAL_SLIDES, computeBudget, eur, findStoreExtra, isSpecial, normalizeCalc, type Calc } from "@/lib/sqv";
+import { SPECIAL_SLIDES, computeConfiguredBudget, eur, findStoreExtra, isSpecial, normalizeCalc, type Calc } from "@/lib/sqv";
 import { btn, Card } from "@/components/kit";
 import { runBackground } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
 import { MeetingLogo } from "@/components/MeetingLogo";
 import { Button } from "@/components/ui/button";
+import { SubscriptionConfigurator } from "@/components/pricing/SubscriptionConfigurator";
+import { discoveryCalc } from "@/lib/journey";
+import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { linkExpired, linkExpiry, presentationPath } from "@/lib/presentation-link";
 
 export const Route = createFileRoute("/_authenticated/reuniao/$meetingId")({
@@ -57,7 +60,9 @@ function Control() {
     window.addEventListener("beforeunload", before);
     return () => { window.removeEventListener("beforeunload", before); void flush(); };
   }, []);
-  const onCalc = (c: Calc) => {
+  const onCalc = (input: Calc) => {
+    const selected = plans.find((p) => p.id === m?.selected_plan && p.validated);
+    const c = selected ? { ...input, monthly: computeConfiguredBudget(input, selected, extras.filter((e) => e.validated)).monthlyTotal } : input;
     setM((x) => (x ? { ...x, calc: c } : x));
     pendingCalc.current = c;
     clearTimeout(calcTimer.current);
@@ -87,11 +92,12 @@ function Control() {
   const plan = plans.find((p) => p.id === m.selected_plan && p.validated) ?? null;
   const calc = normalizeCalc(m.calc as Partial<Calc>);
   const storeExtra = findStoreExtra(extras.filter((e) => e.validated));
-  const budget = computeBudget(calc.nifs, plan?.monthly ?? null, plan?.setup_fee ?? null, storeExtra?.price ?? null);
+  const catalog = extras.filter((e) => e.validated);
+  const budget = computeConfiguredBudget(calc, plan ?? { id: "", monthly: null, setup_fee: null }, catalog);
   const selectSubscription = (id: string, nifs = calc.nifs, confirmed = calc.structureConfirmed) => {
     const selected = plans.find((p) => p.id === id && p.validated);
     if (!selected || selected.monthly == null) return Promise.resolve(false);
-    const b = computeBudget(nifs, selected.monthly, selected.setup_fee, storeExtra?.price ?? null);
+    const b = computeConfiguredBudget({ ...calc, nifs }, selected, catalog);
     return save({ selected_plan: id, calc: { ...normalizeCalc({ ...calc, nifs }), structureConfirmed: confirmed, monthly: b.monthlyTotal },
       plan_reason: m.selected_plan === id ? m.plan_reason : `Plano ${id} — ${selected.name}, ajustado às necessidades identificadas.` });
   };
@@ -109,6 +115,10 @@ function Control() {
   const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : modules.find((x) => x.id === id)?.title ?? id);
   const available = [...modules.filter((x) => x.active).map((x) => x.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => !deck.includes(id));
 
+  const configureSubscription = (c: Calc) => {
+    const b = computeConfiguredBudget(c, plan ?? { id: "", monthly: null, setup_fee: null }, catalog);
+    onCalc({ ...c, monthly: b.monthlyTotal });
+  };
   const setNifs = (nifs: number[]) => plan ? void selectSubscription(plan.id, nifs, false) : void save({ calc: { ...normalizeCalc({ ...calc, nifs }), structureConfirmed: false } });
   const copyLink = async () => {
     if (!publicPath || expired) { toast.error("Reative a ligação antes de partilhar."); return; }
@@ -222,10 +232,18 @@ function Control() {
               ))}
             </div>
             <NifEditor nifs={calc.nifs} onChange={setNifs} />
+            <SubscriptionConfigurator calc={calc} onChange={configureSubscription} />
+            <Button variant="outline" size="sm" className="mt-3 w-full" onClick={async () => {
+              const { data: fresh, error } = await supabase.from("leads").select("business_structure, discovery_answers").eq("id", lead.id).single();
+              if (error || !fresh) { toast.error("Não foi possível carregar as respostas da lead."); return; }
+              const c = discoveryCalc(calc, fresh.business_structure as BusinessStructure, fresh.discovery_answers as Answers);
+              configureSubscription(c);
+              if (await flush()) toast.success("Configuração atualizada com as respostas da lead.");
+            }}>Usar respostas da lead</Button>
             {plan && <div className="mt-3 space-y-1 text-xs text-muted-foreground">
               {budget.groups.map((g) => <p key={g.nif}>NIF {g.nif}: {g.locations} loc. · {eur(g.total)}/mês ({eur(g.perLocation)}/loc.)</p>)}
               <p>Adesão: {eur(budget.setupTotal)} ({budget.nifCount} × {eur(plan.setup_fee)})</p>
-              {!storeExtra && budget.additional > 0 && <p className="text-destructive">Sem preço validado para localização adicional no catálogo.</p>}
+              {budget.missingPrices.map((name) => <p key={name} className="text-destructive">Sem preço validado: {name}.</p>)}
             </div>}
             <p className="mt-2 text-xs">{calc.structureConfirmed ? <span className="text-primary">✓ Estrutura e orçamento confirmados</span> : <span className="text-muted-foreground">Por confirmar antes de partilhar</span>}</p>
             <p className="mt-3 text-sm font-semibold text-primary">Total: {eur(calc.monthly)}/mês · sem IVA</p>
