@@ -45,3 +45,5 @@ use the editor.
 - Store editable public response metadata with business structure; serialize debounced token-authorized saves and lock edits only after confirmed adherence to prevent stale writes and unauthorized changes.
 - Reuse the business editor for physical names/addresses and per-location virtual-brand names; keep charges in the shared calculator so editing never duplicates pricing logic.
 - Validate logo uploads centrally and isolate each consultant's files by their authenticated user folder; sharing requires a permitted public logos bucket.
+- Compute the strategy delivery fee independently in `sqv.ts`; preserve the stored full proposal monthly amount and use service allocations only in their own comparisons.
+- Keep current-service answers under canonical topic keys in discovery JSON and reuse ServiceQuestions across public modules and consultant planning so token autosave remains the single public save path.

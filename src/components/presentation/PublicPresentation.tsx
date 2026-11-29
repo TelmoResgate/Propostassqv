@@ -77,13 +77,17 @@ export function PublicPresentation({ token }: { token: string }) {
   const hidden = hiddenSlides(ans, modules, st);
   const originalNifs = normalizeCalc((q.data["calc"] as Partial<Calc>) ?? {}).nifs.length;
   const setupTotal = typeof q.data["setup_total"] === "number" ? Math.round(q.data["setup_total"] / originalNifs * calc.nifs.length * 100) / 100 : null;
-  const payload = { ...q.data, setup_total: setupTotal, structure: st, answers: ans,
+  const storedAnswers = (q.data["answers"] as Answers) ?? {};
+  const displayAnswers = { ...ans };
+  for (const topic of ["reservas", "mesa"]) { const key = `${topic}.mostrar_comparacao`; if (storedAnswers[key] != null) displayAnswers[key] = storedAnswers[key]; }
+  const payload = { ...q.data, setup_total: setupTotal, structure: st, answers: displayAnswers,
     modules: discoveryDeck((q.data["modules"] as string[]) ?? [], modules),
     module_content: modules.filter((m) => !hidden.includes(m.id)),
     calc: { ...calc, monthly: budget?.monthlyTotal ?? calc.monthly },
     plan_reason: rec.kind === "S2" || rec.kind === "S3" ? `As suas respostas sugerem o ${rec.kind}; o orçamento abaixo mantém o plano escolhido com o comercial.` : q.data["plan_reason"],
   };
   return <><div className="flex flex-wrap items-center justify-between gap-3 bg-background px-5 py-3">{saveMessage}{!closed && <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => setEditing(true)}>Editar respostas</Button><Button size="sm" disabled={status === "saving"} onClick={() => void confirm()}>Confirmar respostas</Button></div>}</div><PresentationViewer key={token} storageKey={`sqv-slide-${token}`} payload={payload} hidden={hidden}
+    onAnswers={closed ? undefined : (patch) => persist(patch, st)}
     gate={(id) => {
       const m = modules.find((m) => m.id === id);
       const topic = m ? moduleTopic(m) : null;

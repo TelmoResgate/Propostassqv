@@ -33,3 +33,22 @@ it("não declara sucesso quando a gravação falha", async () => {
   expect(result.current.status).toBe("error");
   expect(result.current.savedAt).toBeNull();
 });
+it("guarda serviços e custos com o token e recupera ambas as respostas editáveis", async () => {
+  vi.useFakeTimers(); rpc.mockResolvedValue({ error: null });
+  const initial = { answers: { "reservas.jornada": "sim", "mesa.jornada": "sim" }, structure: {} };
+  const { result, unmount } = renderHook(() => usePublicDiscovery("token-privado-longo-123456789", initial));
+  act(() => result.current.update({ "reservas.servico_ativo": "sim", "reservas.servico_atual": "TheFork", "reservas.custo_atual": 90 }, null));
+  act(() => result.current.update({ "mesa.servico_ativo": "sim", "mesa.servico_atual": "Menu Digital", "mesa.custo_atual": 25 }, null));
+  await act(() => vi.advanceTimersByTimeAsync(800));
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(rpc).toHaveBeenCalledWith("save_public_discovery", expect.objectContaining({ _token: "token-privado-longo-123456789", _answers: expect.objectContaining({ "reservas.custo_atual": 90, "mesa.custo_atual": 25 }) }));
+  const saved = result.current.draft;
+  unmount();
+  const reopened = renderHook(() => usePublicDiscovery("token-privado-longo-123456789", saved));
+  expect(reopened.result.current.draft?.answers["reservas.servico_atual"]).toBe("TheFork");
+  expect(reopened.result.current.draft?.answers["mesa.custo_atual"]).toBe(25);
+  act(() => reopened.result.current.update({ "mesa.custo_atual": 30 }, null));
+  await act(() => vi.advanceTimersByTimeAsync(800));
+  expect(reopened.result.current.draft?.answers["mesa.custo_atual"]).toBe(30);
+  expect(reopened.result.current.draft?.answers["reservas.custo_atual"]).toBe(90);
+});

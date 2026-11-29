@@ -9,6 +9,7 @@ export function deckFromPublic(p: Record<string, unknown>): { data: DeckData; de
     data: {
       restaurant: (p["restaurant"] as string) ?? null,
       needs: (p["needs"] as string[]) ?? [],
+      answers: (p["answers"] as DeckData["answers"]) ?? {},
       modules: (p["module_content"] as DeckData["modules"]) ?? [],
       calc: normalizeCalc((p["calc"] as Partial<Calc>) ?? {}),
       plan: (p["plan"] as DeckData["plan"]) ?? null,

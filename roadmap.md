@@ -1,4 +1,7 @@
 # Melhorias SQV Sales Studio
+- [x] Isolar mensalidade de delivery/takeaway no simulador, mantendo os totais da proposta — reunião de referência: 231,40€ delivery, proposta 419,20€, benefício -1,90€.
+- [x] Guardar serviços/custos atuais de Reservas e QR Code e apresentar comparações próprias, controladas pelo comercial — valores e ocultação recuperados após reabrir.
+- [x] Validar cálculos, gravação e recuperação das respostas em ambos os modos — 137 testes, proposta temporária real e ecrãs de 390/630px sem sobreposição.
 - [x] Seguir a ordem completa da Biblioteca com seleção total por defeito no planeamento — 16 módulos e 5 diapositivos finais verificados numa reunião real.
 - [ ] Permitir upload e remoção de logótipos.
   - Bloqueado: ficheiros públicos continuam desativados no workspace, mesmo após confirmação; controlos e regras de upload preparados.

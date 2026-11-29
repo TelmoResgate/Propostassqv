@@ -307,6 +307,41 @@ export function computeSavings(value: Partial<Calc>) {
 
 export type Tone = "good" | "fair" | "warn" | "bad";
 
+export const DELIVERY_BASE = 100.8;
+export const DELIVERY_EXTRA = 14.9;
+
+/** Delivery is independent of proposal plans, reservations and table QR subscriptions. */
+export function computeDeliverySimulatorFee(value: Pick<Partial<Calc>, "nifs" | "virtualBrands">) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const count = (n: number) => Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  const groups = (value.nifs ?? [1]).map((locations, i) => {
+    const physical = count(locations);
+    const brands = (value.virtualBrands?.[i] ?? []).reduce((sum, n) => sum + count(n), 0);
+    const units = physical + brands;
+    const total = r2(units ? DELIVERY_BASE + (units - 1) * DELIVERY_EXTRA : 0);
+    const physicalCost = r2(physical ? DELIVERY_BASE + (physical - 1) * DELIVERY_EXTRA : 0);
+    return { nif: i + 1, locations: physical, brands, units, total, physicalCost, brandCost: r2(total - physicalCost) };
+  });
+  return { groups, monthlyTotal: r2(groups.reduce((sum, g) => sum + g.total, 0)) };
+}
+
+/** Compare the current service with its own SQV allocation, not delivery or the full proposal. */
+export function compareServiceCost(topic: "reservas" | "mesa", answers: Record<string, unknown>, value: Partial<Calc>, plan: { id: string; monthly: number | null; setup_fee: number | null }, extras: { id: string; price: number | null; name: string; unit: string | null }[], plans: { id: string; monthly: number | null }[]) {
+  const current = answers[`${topic}.custo_atual`];
+  if (answers[`${topic}.servico_ativo`] !== "sim" || typeof current !== "number" || !Number.isFinite(current) || current < 0) return null;
+  const b = computeConfiguredBudget(value, plan, extras);
+  const included = plan.id === "S3" || plan.id === "S1";
+  if (topic === "mesa" && !b.groups.some((g) => g.qr > 0)) return null;
+  if (topic === "reservas" && !included && !b.groups.some((g) => g.reservations > 0)) return null;
+  const s2 = plans.find((p) => p.id === "S2")?.monthly;
+  if (topic === "reservas" && plan.id === "S3" && s2 == null) return null;
+  const embedded = plan.id === "S3" ? Math.max(0, (plan.monthly ?? 0) - (s2 ?? 0)) : plan.id === "S1" ? plan.monthly ?? 0 : 0;
+  // The base plan remains payable per NIF even if reservations at its first location are unused.
+  const monthly = Math.round(b.groups.reduce((sum, g) => sum + (topic === "mesa" ? g.qrCost : g.reservationCost + (included ? embedded : 0)), 0) * 100) / 100;
+  const service = typeof answers[`${topic}.servico_atual`] === "string" ? String(answers[`${topic}.servico_atual`]) : "";
+  return { current, monthly, difference: Math.round((current - monthly) * 100) / 100, service, bundledWebsite: topic === "reservas" && plan.id === "S1", visible: answers[`${topic}.mostrar_comparacao`] !== "nao" };
+}
+
 /** One migration scenario using the diagnostic inputs (single source of truth). */
 export function computeScenario(value: Partial<Calc>, sqvPct?: number, discountPct?: number) {
   const c = normalizeCalc(value);
@@ -332,7 +367,8 @@ export function computeScenario(value: Partial<Calc>, sqvPct?: number, discountP
 
 /** Diagnostic + customer-price view for the strategy slide. */
 export function computeStrategy(value: Partial<Calc>) {
-  const c = normalizeCalc(value);
+  const normalized = normalizeCalc(value);
+  const c = { ...normalized, monthly: computeDeliverySimulatorFee(normalized).monthlyTotal };
   const comm = c.lossCommission / 100;
   const base = computeScenario(c, 100, 0);
   const strat = computeScenario(c);

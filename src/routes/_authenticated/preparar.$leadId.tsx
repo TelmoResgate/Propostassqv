@@ -16,6 +16,7 @@ import { discoveryCalc, discoveryDeck } from "@/lib/journey";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { Button } from "@/components/ui/button";
 import { LogoField } from "@/components/LogoField";
+import { ServiceQuestions } from "@/components/presentation/ServiceQuestions";
 
 export const Route = createFileRoute("/_authenticated/preparar/$leadId")({
   validateSearch: (s: Record<string, unknown>) => ({ step: Math.max(0, Math.min(4, Number(s["step"]) || 0)) }),
@@ -76,6 +77,7 @@ function Wizard() {
             <Field label="Serviços disponibilizados"><Chips options={SERVICES} selected={lead.services} onToggle={(v) => update("services", toggle(lead.services, v))} /></Field>
             <div className="mt-8"><Field label="Canais de venda atuais"><Chips options={CHANNELS.map((c) => ({ id: c, label: c }))} selected={lead.channels} onToggle={(v) => update("channels", toggle(lead.channels, v))} /></Field></div>
             <div className="mt-8"><Field label="Sistemas de gestão, faturação e operação já utilizados"><TextInput value={lead.systems} onChange={(v) => update("systems", v)} placeholder="Ex.: POS, software de faturação…" /></Field></div>
+            {(["reservas", "mesa"] as const).map((topic) => <ServiceQuestions key={topic} topic={topic} consultant answers={lead.discovery_answers as Answers} onChange={(patch) => update("discovery_answers", { ...(lead.discovery_answers as Answers), ...patch })} />)}
           </Q>
         )}
         {step === 2 && (

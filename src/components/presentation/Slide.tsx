@@ -1,5 +1,9 @@
 import { AlertTriangle, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
-import { computeConfiguredBudget, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc } from "@/lib/sqv";
+import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc } from "@/lib/sqv";
+import type { Answers } from "@/lib/discovery";
+import { moduleTopic } from "@/lib/journey";
+import { ServiceQuestions } from "./ServiceQuestions";
+import { ServiceComparison } from "./ServiceComparison";
 import { Button } from "@/components/ui/button";
 import type { Media } from "@/lib/queries";
 import { ExtraCatalog, PlanComparison, type PricingPlan } from "@/components/pricing/PlanComparison";
@@ -13,6 +17,7 @@ export type DeckExtra = { id: string; name: string; price: number | null; unit: 
 export type DeckData = {
   restaurant: string | null;
   needs: string[];
+  answers?: Answers;
   modules: DeckModule[];
   calc: Calc;
   plan: DeckPlan | null;
@@ -35,8 +40,9 @@ function embed(url: string) {
   return null;
 }
 
-export function Slide({ id, data, onJoin, onCalc }: {
+export function Slide({ id, data, onJoin, onCalc, onAnswers }: {
   id: string; data: DeckData; onJoin?: (() => void) | undefined; onCalc?: ((c: Calc) => void) | undefined;
+  onAnswers?: ((patch: Answers) => void) | undefined;
 }) {
   const name = data.restaurant || "o seu restaurante";
   return (
@@ -45,9 +51,9 @@ export function Slide({ id, data, onJoin, onCalc }: {
         : id === "calculadora" ? <Calculator calc={data.calc} onCalc={onCalc} />
         : id === "estrategia" ? <StrategySlide calc={data.calc} onCalc={onCalc} />
         : id === "lucro" ? <ProfitSlide calc={data.calc} onCalc={onCalc} />
-        : id === "plano" ? <PlanSlide plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} />
+        : id === "plano" ? <PlanSlide answers={data.answers ?? {}} plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} />
         : id === "fim" ? <Closing data={data} name={name} onJoin={onJoin} />
-        : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} />}
+        : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} answers={data.answers ?? {}} onAnswers={onAnswers} />}
     </div>
   );
 }
@@ -74,11 +80,12 @@ function Intro({ name, needs }: { name: string; needs: string[] }) {
   );
 }
 
-function ModuleSlide({ m, name, demoUrl }: { m?: DeckModule | undefined; name: string; demoUrl: string | null }) {
+function ModuleSlide({ m, name, demoUrl, answers, onAnswers }: { m?: DeckModule | undefined; name: string; demoUrl: string | null; answers: Answers; onAnswers?: ((patch: Answers) => void) | undefined }) {
   if (!m) return <p className="text-muted-foreground">Módulo indisponível.</p>;
   const media = asMedia(m.media);
   const links = asMedia(m.links);
   const visual = media.find((x) => x.type !== "link");
+  const topic = moduleTopic(m);
   return (
     <div className="grid h-full items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
       <div>
@@ -104,6 +111,7 @@ function ModuleSlide({ m, name, demoUrl }: { m?: DeckModule | undefined; name: s
         </div>
       </div>
       <div className="relative">
+        {onAnswers && (topic === "reservas" || topic === "mesa") && <ServiceQuestions topic={topic} answers={answers} onChange={onAnswers} />}
         {visual ? <MediaView m={visual} /> : (
           <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-border bg-[image:var(--gradient-panel)] p-8">
             <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-primary/20 blur-3xl" />
@@ -259,8 +267,8 @@ function ScenarioCard({ title, sub, s, highlight }: { title: string; sub: string
       <p className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">{title}</p>
       <p className="text-xs text-muted-foreground">{sub}</p>
       <dl className="mt-3 space-y-1 text-sm">
-        {[["Receberia nas plataformas", s.currentNet], ["Receberá no canal próprio", s.futureOwn], ["Diferença de receita", s.revenueDiff], ["Mensalidade SQV", -s.monthly]].map(([k, v]) => (
-          <div key={k as string} className="flex justify-between gap-3"><dt className="text-muted-foreground">{k}</dt><dd className="font-semibold">{eur(v as number)}</dd></div>
+        {[["Receberia nas plataformas", s.currentNet], ["Receberá no canal próprio", s.futureOwn], ["Diferença de receita", s.revenueDiff], ["Mensalidade SQV · Delivery e Takeaway", -s.monthly]].map(([k, v]) => (
+          <div key={k as string} className="flex flex-wrap justify-between gap-3"><dt className="text-muted-foreground">{k}</dt><dd className="font-semibold">{eur(v as number)}</dd></div>
         ))}
       </dl>
       <p className="mt-3 text-xs uppercase tracking-wider text-muted-foreground">Benefício incremental / mês</p>
@@ -274,6 +282,7 @@ function StrategySlide({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc
   const calc = normalizeCalc(value);
   const set = (k: NumField) => (onCalc ? (v: number) => onCalc(normalizeCalc({ ...calc, [k]: v })) : undefined);
   const r = computeStrategy(calc);
+  const delivery = computeDeliverySimulatorFee(calc);
   const s = r.strat;
   const changed = calc.sqvPrice !== 100 || calc.discount > 0;
   const saving = (v: { eur: number; pct: number }, ref: string) => v.eur > 0.005
@@ -300,7 +309,9 @@ function StrategySlide({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc
           <NumberField label="Desconto promocional no canal próprio" suffix="%" value={calc.discount} min={0} max={30} step={1} onChange={set("discount")} />
           <p className="text-sm">Preço final para o cliente: <b>{eur(r.final)}</b>{calc.discount > 0 && <span className="text-muted-foreground"> · promoção custa {eur(r.sqvBase - r.final)}/pedido, {eur(s.promotions)}/mês</span>}</p>
         </div>
-        <Locked label="Mensalidade SQV" value={eur(calc.monthly)} />
+        <Locked label="Mensalidade SQV · Delivery e Takeaway" value={eur(r.strat.monthly)} />
+        <p className="text-xs text-muted-foreground">Não inclui Reservas nem QR Code de mesa, que são avaliados separadamente.</p>
+        <dl className="space-y-2 text-sm">{delivery.groups.map((g) => <div key={g.nif} className="space-y-1"><div className="flex flex-wrap justify-between gap-2"><dt>NIF {g.nif} · {g.locations} {g.locations === 1 ? "restaurante físico" : "restaurantes físicos"}</dt><dd>{eur(g.physicalCost)}/mês</dd></div>{g.brands > 0 && <div className="flex flex-wrap justify-between gap-2"><dt>{g.brands === 1 ? "Marca virtual" : "Marcas virtuais"} ({g.brands})</dt><dd>{eur(g.brandCost)}/mês</dd></div>}</div>)}</dl>
       </div>
       <div className="space-y-4">
         <div className={`grid gap-4 ${changed ? "@min-[520px]:grid-cols-2" : ""}`}>
@@ -439,7 +450,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0 rounded-2xl bg-muted/60 p-4"><p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 break-words font-display text-xl font-bold">{value}</p></div>;
 }
 
-function PlanSlide({ plan, plans, conditions, reason, extras, calc, setupTotal }: { plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined }) {
+function PlanSlide({ plan, plans, conditions, reason, extras, calc, setupTotal, answers }: { plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined; answers: Answers }) {
   const group = !!plan;
   return <div className="space-y-8">
     <header>
@@ -448,6 +459,7 @@ function PlanSlide({ plan, plans, conditions, reason, extras, calc, setupTotal }
       {reason && <p className="mt-3 max-w-3xl text-sm text-muted-foreground">{reason}</p>}
     </header>
     <PlanComparison plans={plans} recommendedId={plan?.id ?? null} conditions={conditions} />
+    {plan && <ServiceComparison answers={answers} calc={calc} plan={plan} extras={extras} plans={plans} />}
     {group && plan && <section className="border-t border-border pt-8" aria-label="Orçamento por empresa"><GroupBudget plan={plan} reason={reason} extras={extras} calc={calc} setupTotal={setupTotal} /></section>}
     {!group && extras.length > 0 && <section className="border-t border-border pt-6"><h3 className="font-display text-xl font-semibold">Serviços adicionais</h3><ExtraCatalog extras={extras} />{plan && <ExpansionNote plan={plan} extras={extras} />}</section>}
   </div>;
