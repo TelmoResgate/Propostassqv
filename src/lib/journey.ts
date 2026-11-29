@@ -58,10 +58,39 @@ export function discoveryCalc(value: Partial<Calc>, structure: BusinessStructure
     qrLocations: picked(QR_LOCS, QR_KEY, c.qrLocations), reservationLocations: picked(RES_LOCS, RES_KEY, c.reservationLocations),
   });
 }
-/** Selected library modules always follow library order; financial slides follow them. */
+export const SERVICES_SLIDE = "servicos";
+/** Answers only the consultant decides: the public link reads them but never writes them back. */
+export const consultantOnlyAnswer = (key: string) => /\.(mostrar_comparacao|base_valor)$/.test(key);
+const serviceKeys = (topic: "reservas" | "mesa") => topic === "reservas" ? { on: RES_KEY, locs: RES_LOCS } : { on: QR_KEY, locs: QR_LOCS };
+/** The single on/off answer per service: it skips the module and removes it from the budget. */
+export function serviceAnswer(topic: "reservas" | "mesa", answers: Answers): "sim" | "nao" | undefined {
+  const v = answers[serviceKeys(topic).on] ?? answers[`${topic}.servico_ativo`];
+  return v === "sim" || v === "nao" ? v : undefined;
+}
+/** Physical restaurants where the service is wanted; every restaurant by default. Virtual brands never count. */
+export function serviceLocations(topic: "reservas" | "mesa", answers: Answers, structure: BusinessStructure): string[] {
+  const all = physicalLocations(structure);
+  const stored = answers[serviceKeys(topic).locs];
+  const picked = Array.isArray(stored) ? all.filter((l) => stored.includes(l.id) || stored.includes(l.label)).map((l) => l.id) : [];
+  return picked.length ? picked : all.map((l) => l.id);
+}
+/** Answer patch for one service; locations may be narrowed, never to zero while active. */
+export function serviceAnswerPatch(topic: "reservas" | "mesa", active: "sim" | "nao", answers: Answers, structure: BusinessStructure, locations?: string[]): Answers {
+  const k = serviceKeys(topic);
+  const picked = locations?.length ? locations : serviceLocations(topic, answers, structure);
+  return { [`${topic}.servico_ativo`]: active, [k.on]: active, [k.locs]: active === "sim" ? picked : [] };
+}
+/** Unanswered services count as "Não" once the lead continues. */
+export function completeServiceAnswers(answers: Answers, structure: BusinessStructure): Answers {
+  return Object.assign({}, ...(["reservas", "mesa"] as const).map((topic) =>
+    answers[`${topic}.servico_ativo`] == null ? serviceAnswerPatch(topic, serviceAnswer(topic, answers) ?? "nao", answers, structure) : {}));
+}
+/** Selected library modules always follow library order; the current-services screen precedes the first Reservas/QR Code module and financial slides close the deck. */
 export function discoveryDeck(deck: string[], modules: { id: string; title: string; sort?: number }[]): string[] {
   const selected = new Set(deck);
-  const library = [...modules].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
-  return [...library.filter((m) => selected.has(m.id)).map((m) => m.id),
-    ...["intro", "calculadora", "estrategia", "lucro", "plano", "fim"].filter((id) => selected.has(id))];
+  const library = [...modules].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).filter((m) => selected.has(m.id));
+  const ids = library.map((m) => m.id);
+  const first = library.findIndex((m) => { const t = moduleTopic(m); return t === "reservas" || t === "mesa"; });
+  if (first >= 0) ids.splice(first, 0, SERVICES_SLIDE);
+  return [...ids, ...["intro", "calculadora", "estrategia", "lucro", "plano", "fim"].filter((id) => selected.has(id))];
 }

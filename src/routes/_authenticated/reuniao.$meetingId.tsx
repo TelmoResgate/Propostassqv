@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { MeetingLogo } from "@/components/MeetingLogo";
 import { Button } from "@/components/ui/button";
 import { SubscriptionConfigurator } from "@/components/pricing/SubscriptionConfigurator";
-import { discoveryCalc, discoveryDeck, hiddenSlides, moduleTopic } from "@/lib/journey";
+import { discoveryCalc, discoveryDeck, hiddenSlides } from "@/lib/journey";
 import { ConsultantServiceQuestions } from "@/components/presentation/ServiceQuestions";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { linkExpired, linkExpiry, presentationPath } from "@/lib/presentation-link";
@@ -105,6 +105,7 @@ function Control() {
   const data: DeckData = {
     restaurant: lead.restaurant, needs: lead.needs,
     answers: lead.discovery_answers as Answers,
+    structure: (lead.business_structure ?? {}) as BusinessStructure,
     modules: modules.filter((x) => deck.includes(x.id)),
     calc,
     plan, plans: plans.filter((p) => p.validated), commercialConditions: settings.commercial_conditions,
@@ -115,9 +116,7 @@ function Control() {
   const publicUrl = publicPath ? `${window.location.origin}${publicPath}` : "";
   const expired = linkExpired(m.token_expires_at);
   const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : modules.find((x) => x.id === id)?.title ?? id);
-  const available = [...modules.filter((x) => x.active).map((x) => x.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => !deck.includes(id));
-  const currentModule = modules.find((x) => x.id === cur);
-  const currentTopic = currentModule ? moduleTopic(currentModule) : null;
+  const available = [...modules.filter((x) => x.active).map((x) => x.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => id !== "servicos" && !deck.includes(id));
 
   const configureSubscription = (c: Calc) => {
     const b = computeConfiguredBudget(c, plan ?? { id: "", monthly: null, setup_fee: null }, catalog);
@@ -218,8 +217,8 @@ function Control() {
         </Card>
         <div className="min-w-0">
           <div className="min-h-[600px] rounded-3xl border border-border bg-background/70 p-5 sm:p-8">
-            {cur && <Slide id={cur} data={data} onCalc={onCalc} />}
-            <ConsultantServiceQuestions leadId={lead.id} topic={cur === "plano" ? "both" : currentTopic === "reservas" || currentTopic === "mesa" ? currentTopic : null} />
+            {cur && cur !== "servicos" && <Slide id={cur} data={data} onCalc={onCalc} />}
+            <ConsultantServiceQuestions leadId={lead.id} topic={cur === "servicos" ? "screen" : cur === "plano" ? "both" : null} />
           </div>
           <div className="mt-4 flex items-center justify-between">
             <button disabled={idx === 0} className={btn.ghost} onClick={() => save({ current_index: idx - 1 })}><ArrowLeft className="h-4 w-4" /> Anterior</button>

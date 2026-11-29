@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Answers, BusinessStructure } from "./discovery";
+import { consultantOnlyAnswer } from "./journey";
 
 /** Debounced writes are serialized so an older request cannot overwrite a newer draft. */
 export function usePublicDiscovery(token: string, initial: { answers: Answers; structure: BusinessStructure } | null) {
@@ -21,7 +22,7 @@ export function usePublicDiscovery(token: string, initial: { answers: Answers; s
     const revision = version.current;
     if (!value) return Promise.resolve(false);
     const job = queue.current.then(async () => {
-      const { error } = await supabase.rpc("save_public_discovery", { _token: token, _answers: value.answers as never, _structure: value.structure as never });
+      const { error } = await supabase.rpc("save_public_discovery", { _token: token, _answers: Object.fromEntries(Object.entries(value.answers).filter(([key]) => !consultantOnlyAnswer(key))) as never, _structure: value.structure as never });
       if (revision === version.current) {
         setStatus(error ? "error" : "saved");
         if (!error) setSavedAt(new Date().toISOString());

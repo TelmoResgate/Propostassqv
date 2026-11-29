@@ -106,6 +106,7 @@ export const SPECIAL_SLIDES = {
   estrategia: "Estratégia e poupança SQV",
   lucro: "Lucro do canal próprio",
   plano: "Plano recomendado",
+  servicos: "Serviços atuais",
   fim: "Conclusão e adesão",
 } as const;
 export type SpecialSlide = keyof typeof SPECIAL_SLIDES;
@@ -325,21 +326,32 @@ export function computeDeliverySimulatorFee(value: Pick<Partial<Calc>, "nifs" | 
   return { groups, monthlyTotal: r2(groups.reduce((sum, g) => sum + g.total, 0)) };
 }
 
-/** Compare the current service with its own SQV allocation, not delivery or the full proposal. */
+export type ServiceBasis = "por_restaurante_fisico" | "total_negocio";
+/** TheFork charges per booking, so its amount is the whole business; every other service is quoted per physical restaurant. */
+export function serviceCostBasis(topic: "reservas" | "mesa", answers: Record<string, unknown>): ServiceBasis {
+  const stored = answers[`${topic}.base_valor`];
+  if (stored === "por_restaurante_fisico" || stored === "total_negocio") return stored;
+  return topic === "reservas" && /^\s*the\s*fork\s*$/i.test(String(answers["reservas.servico_atual"] ?? "")) ? "total_negocio" : "por_restaurante_fisico";
+}
+
+/** Compare the current service with its own SQV allocation, not delivery or the full proposal. Only physical restaurants count. */
 export function compareServiceCost(topic: "reservas" | "mesa", answers: Record<string, unknown>, value: Partial<Calc>, plan: { id: string; monthly: number | null; setup_fee: number | null }, extras: { id: string; price: number | null; name: string; unit: string | null }[], plans: { id: string; monthly: number | null }[]) {
-  const current = answers[`${topic}.custo_atual`];
-  if (answers[`${topic}.servico_ativo`] !== "sim" || typeof current !== "number" || !Number.isFinite(current) || current < 0) return null;
+  const indicated = answers[`${topic}.custo_atual`];
+  if (answers[`${topic}.servico_ativo`] !== "sim" || typeof indicated !== "number" || !Number.isFinite(indicated) || indicated < 0) return null;
+  const r2 = (v: number) => Math.round(v * 100) / 100;
   const b = computeConfiguredBudget(value, plan, extras);
   const included = plan.id === "S3" || plan.id === "S1";
-  if (topic === "mesa" && !b.groups.some((g) => g.qr > 0)) return null;
-  if (topic === "reservas" && !included && !b.groups.some((g) => g.reservations > 0)) return null;
+  const count = b.groups.reduce((sum, g) => sum + (topic === "mesa" ? g.qr : g.reservations), 0);
+  if (count < 1) return null;
   const s2 = plans.find((p) => p.id === "S2")?.monthly;
   if (topic === "reservas" && plan.id === "S3" && s2 == null) return null;
   const embedded = plan.id === "S3" ? Math.max(0, (plan.monthly ?? 0) - (s2 ?? 0)) : plan.id === "S1" ? plan.monthly ?? 0 : 0;
   // The base plan remains payable per NIF even if reservations at its first location are unused.
-  const monthly = Math.round(b.groups.reduce((sum, g) => sum + (topic === "mesa" ? g.qrCost : g.reservationCost + (included ? embedded : 0)), 0) * 100) / 100;
-  const service = typeof answers[`${topic}.servico_atual`] === "string" ? String(answers[`${topic}.servico_atual`]) : "";
-  return { current, monthly, difference: Math.round((current - monthly) * 100) / 100, service, bundledWebsite: topic === "reservas" && plan.id === "S1", visible: answers[`${topic}.mostrar_comparacao`] !== "nao" };
+  const monthly = r2(b.groups.reduce((sum, g) => sum + (topic === "mesa" ? g.qrCost : g.reservationCost + (included ? embedded : 0)), 0));
+  const basis = serviceCostBasis(topic, answers);
+  const current = r2(basis === "total_negocio" ? indicated : indicated * count);
+  const service = typeof answers[`${topic}.servico_atual`] === "string" ? String(answers[`${topic}.servico_atual`]).trim() : "";
+  return { indicated, basis, count, current, perRestaurant: r2(current / count), monthly, difference: r2(current - monthly), service, bundledWebsite: topic === "reservas" && plan.id === "S1", visible: answers[`${topic}.mostrar_comparacao`] !== "nao" };
 }
 
 /** One migration scenario using the diagnostic inputs (single source of truth). */

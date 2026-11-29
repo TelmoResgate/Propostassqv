@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { RecommendationBanner, Welcome, type LeadInfo } from "@/components/presentation/Welcome";
-import { hiddenSlides, recommendPlan, discoveryCalc, discoveryDeck, moduleTopic, topicAnswer } from "@/lib/journey";
+import { hiddenSlides, recommendPlan, discoveryCalc, discoveryDeck, moduleTopic, topicAnswer, consultantOnlyAnswer } from "@/lib/journey";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { runBackground } from "@/lib/telemetry";
 import { PresentationViewer } from "@/components/presentation/PresentationViewer";
 import { DiscoveryGate } from "@/components/presentation/DiscoveryGate";
+import { CurrentServices } from "@/components/presentation/ServiceQuestions";
 import { QuoteEditor } from "@/components/presentation/QuoteEditor";
 import { usePublicDiscovery } from "@/lib/usePublicDiscovery";
 import { computeConfiguredBudget, normalizeCalc, type Calc } from "@/lib/sqv";
@@ -78,8 +79,8 @@ export function PublicPresentation({ token }: { token: string }) {
   const originalNifs = normalizeCalc((q.data["calc"] as Partial<Calc>) ?? {}).nifs.length;
   const setupTotal = typeof q.data["setup_total"] === "number" ? Math.round(q.data["setup_total"] / originalNifs * calc.nifs.length * 100) / 100 : null;
   const storedAnswers = (q.data["answers"] as Answers) ?? {};
-  const displayAnswers = { ...ans };
-  for (const topic of ["reservas", "mesa"]) { const key = `${topic}.mostrar_comparacao`; if (storedAnswers[key] != null) displayAnswers[key] = storedAnswers[key]; }
+  // Consultant-only choices always come from the saved meeting, never from this viewer's draft.
+  const displayAnswers: Answers = Object.fromEntries([...Object.entries(ans).filter(([key]) => !consultantOnlyAnswer(key)), ...Object.entries(storedAnswers).filter(([key]) => consultantOnlyAnswer(key))]);
   const payload = { ...q.data, setup_total: setupTotal, structure: st, answers: displayAnswers,
     modules: discoveryDeck((q.data["modules"] as string[]) ?? [], modules),
     module_content: modules.filter((m) => !hidden.includes(m.id)),
@@ -91,7 +92,10 @@ export function PublicPresentation({ token }: { token: string }) {
     gate={(id) => {
       const m = modules.find((m) => m.id === id);
       const topic = m ? moduleTopic(m) : null;
-      if (closed || !topic || topicAnswer(topic, ans) != null) return null;
+      if (closed || !topic) return null;
+      // Reservas and QR Code are answered together on the current-services screen before either module.
+      if (topic !== "multi") return ans[`${topic}.servico_ativo`] == null ? <div className="py-8"><CurrentServices answers={ans} structure={st} onChange={(patch) => persist(patch, st)} onContinue={() => { track("answer", id, { servicos: "respondido" }); void flush(); }} /></div> : null;
+      if (topicAnswer(topic, ans) != null) return null;
       return <DiscoveryGate key={id} topic={topic} structure={st} answers={ans} onDraft={(a, s) => persist(a, s)} onAnswer={(a, s) => { track("answer", id, a); persist(a, s); void flush(); }} />;
     }}
     banner={(id) => id === "plano" ? <RecommendationBanner rec={rec} plans={plans} /> : null} onTrack={track} onJoin={() => { track("join", null); void runBackground(supabase.rpc("log_public_join_click", { _token: token })); }} /></>;

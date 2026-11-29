@@ -1,8 +1,7 @@
 import { AlertTriangle, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
 import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc } from "@/lib/sqv";
-import type { Answers } from "@/lib/discovery";
-import { moduleTopic } from "@/lib/journey";
-import { ServiceQuestions } from "./ServiceQuestions";
+import type { Answers, BusinessStructure } from "@/lib/discovery";
+import { CurrentServices } from "./ServiceQuestions";
 import { ServiceComparison } from "./ServiceComparison";
 import { Button } from "@/components/ui/button";
 import type { Media } from "@/lib/queries";
@@ -18,6 +17,7 @@ export type DeckData = {
   restaurant: string | null;
   needs: string[];
   answers?: Answers;
+  structure?: BusinessStructure;
   modules: DeckModule[];
   calc: Calc;
   plan: DeckPlan | null;
@@ -40,9 +40,10 @@ function embed(url: string) {
   return null;
 }
 
-export function Slide({ id, data, onJoin, onCalc, onAnswers }: {
+export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext }: {
   id: string; data: DeckData; onJoin?: (() => void) | undefined; onCalc?: ((c: Calc) => void) | undefined;
   onAnswers?: ((patch: Answers) => void) | undefined;
+  onNext?: (() => void) | undefined;
 }) {
   const name = data.restaurant || "o seu restaurante";
   return (
@@ -52,8 +53,9 @@ export function Slide({ id, data, onJoin, onCalc, onAnswers }: {
         : id === "estrategia" ? <StrategySlide calc={data.calc} onCalc={onCalc} />
         : id === "lucro" ? <ProfitSlide calc={data.calc} onCalc={onCalc} />
         : id === "plano" ? <PlanSlide answers={data.answers ?? {}} plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} />
+        : id === "servicos" ? <CurrentServices answers={data.answers ?? {}} structure={data.structure ?? {}} onChange={onAnswers} onContinue={onNext} />
         : id === "fim" ? <Closing data={data} name={name} onJoin={onJoin} />
-        : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} answers={data.answers ?? {}} onAnswers={onAnswers} />}
+        : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} />}
     </div>
   );
 }
@@ -80,12 +82,11 @@ function Intro({ name, needs }: { name: string; needs: string[] }) {
   );
 }
 
-function ModuleSlide({ m, name, demoUrl, answers, onAnswers }: { m?: DeckModule | undefined; name: string; demoUrl: string | null; answers: Answers; onAnswers?: ((patch: Answers) => void) | undefined }) {
+function ModuleSlide({ m, name, demoUrl }: { m?: DeckModule | undefined; name: string; demoUrl: string | null }) {
   if (!m) return <p className="text-muted-foreground">Módulo indisponível.</p>;
   const media = asMedia(m.media);
   const links = asMedia(m.links);
   const visual = media.find((x) => x.type !== "link");
-  const topic = moduleTopic(m);
   return (
     <div className="grid h-full items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
       <div>
@@ -111,7 +112,6 @@ function ModuleSlide({ m, name, demoUrl, answers, onAnswers }: { m?: DeckModule 
         </div>
       </div>
       <div className="relative">
-        {onAnswers && (topic === "reservas" || topic === "mesa") && <ServiceQuestions topic={topic} answers={answers} onChange={onAnswers} />}
         {visual ? <MediaView m={visual} /> : (
           <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-border bg-[image:var(--gradient-panel)] p-8">
             <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-primary/20 blur-3xl" />

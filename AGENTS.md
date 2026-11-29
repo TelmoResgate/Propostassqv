@@ -46,4 +46,6 @@ use the editor.
 - Reuse the business editor for physical names/addresses and per-location virtual-brand names; keep charges in the shared calculator so editing never duplicates pricing logic.
 - Validate logo uploads centrally and isolate each consultant's files by their authenticated user folder; sharing requires a permitted public logos bucket.
 - Compute the strategy delivery fee independently in `sqv.ts`; preserve the stored full proposal monthly amount and use service allocations only in their own comparisons.
-- Keep current-service answers under canonical topic keys in discovery JSON and reuse ServiceQuestions across public modules and consultant planning so token autosave remains the single public save path.
+- Keep current-service answers under canonical topic keys in discovery JSON and reuse the CurrentServices screen for the public link and the consultant so token autosave remains the single public save path; module slides carry no questions.
+- Derive the current-services slide in `discoveryDeck` before the first Reservas/QR Code module instead of storing it; one on/off answer per service drives module skipping, budget locations and comparisons.
+- Resolve how a current-service amount is read (per physical restaurant or whole business) in `serviceCostBasis` in `sqv.ts`; a stored basis overrides the provider default so consultant corrections persist.

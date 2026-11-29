@@ -53,6 +53,6 @@ describe("descoberta progressiva", () => {
     expect(c.qrLocations).toEqual([]);
   });
   it("segue a ordem da Biblioteca, preservando as exclusões explícitas do comercial", () => {
-    expect(discoveryDeck(["plano", "mod_multi", "mod_res", "fim"], modules)).toEqual(["mod_res", "mod_multi", "plano", "fim"]);
+    expect(discoveryDeck(["plano", "mod_multi", "mod_res", "fim"], modules)).toEqual(["servicos", "mod_res", "mod_multi", "plano", "fim"]);
   });
 });
