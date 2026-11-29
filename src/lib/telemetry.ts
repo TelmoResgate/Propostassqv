@@ -1,6 +1,16 @@
 export type PresentationEvent = { session_id: string; type: string; slide: string | null; data: Record<string, unknown> | null; created_at: string };
 export type Heat = "quente" | "interessada" | "fria";
 
+/** Consume lazy requests immediately and handle both API errors and network failures. */
+export async function runBackground(request: PromiseLike<{ error: unknown }>): Promise<void> {
+  try {
+    const { error } = await request;
+    if (error) console.error("Não foi possível guardar o evento.");
+  } catch {
+    console.error("Não foi possível enviar o pedido.");
+  }
+}
+
 export function summarize(events: PresentationEvent[], deckSize = 0, now = Date.now()) {
   const sessions = new Set(events.filter((e) => e.type === "open").map((e) => e.session_id));
   const slideTime: Record<string, number> = {};

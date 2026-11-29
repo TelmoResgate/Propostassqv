@@ -32,3 +32,5 @@ use the editor.
 - Keep calculator defaults, limits and financial formulas in `src/lib/sqv.ts`; both consultant and public slides must use them so saved meetings calculate consistently.
 - Persist calculator scenarios in the meeting JSON; derive subscription totals from plan and additional-store catalog prices when the consultant selects them.
 - Public slide navigation is local to each viewer and never writes to the meeting; polling updates content without overriding the viewer's selected slide.
+- Consume fire-and-forget data requests through `runBackground` so lazy thenables execute and failures are handled.
+- Unit marketplace prices follow the menu price until explicitly edited; persist the independence flag with the calculator JSON to preserve saved scenarios.

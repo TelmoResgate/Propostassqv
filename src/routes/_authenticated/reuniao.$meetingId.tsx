@@ -8,6 +8,7 @@ import { extrasQ, leadQ, logActivity, meetingQ, modulesQ, plansQ, settingsQ, typ
 import { Slide, type DeckData } from "@/components/presentation/Slide";
 import { SPECIAL_SLIDES, computeBudget, eur, findStoreExtra, isSpecial, normalizeCalc, type Calc } from "@/lib/sqv";
 import { btn, Card } from "@/components/kit";
+import { runBackground } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/reuniao/$meetingId")({
@@ -66,7 +67,7 @@ function Control() {
   const cur = deck[idx];
   useEffect(() => {
     if (!m || !cur || logged.current.has(cur)) return;
-    if (cur === "plano") { logged.current.add(cur); void logActivity(m.lead_id, "proposta_apresentada", `Plano ${m.selected_plan} apresentado`, m.id); void supabase.from("leads").update({ status: "proposta" }).eq("id", m.lead_id); }
+    if (cur === "plano") { logged.current.add(cur); void logActivity(m.lead_id, "proposta_apresentada", `Plano ${m.selected_plan} apresentado`, m.id); void runBackground(supabase.from("leads").update({ status: "proposta" }).eq("id", m.lead_id)); }
   }, [cur, m]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -164,7 +165,12 @@ function Control() {
           <Link to="/leads/$leadId" params={{ leadId: lead.id }} className="text-sm text-muted-foreground hover:text-foreground">← {lead.contact_name || "Lead"}</Link>
           <h1 className="font-display text-2xl font-bold">{lead.restaurant || "Reunião"}</h1>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs text-muted-foreground">Modo da apresentação
+            <select aria-label="Modo da apresentação" className="ml-2 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground" value={m.presentation_mode} onChange={(e) => void save({ presentation_mode: e.target.value })}>
+              <option value="cold">Cold — Qualificação</option><option value="seguimento">Seguimento — Confirmação</option>
+            </select>
+          </label>
           <button className={btn.ghost} onClick={() => void requestShare("copy")}><Copy className="h-4 w-4" /> Copiar ligação</button>
           <button className={btn.ghost} onClick={sendLink}><Link2 className="h-4 w-4" /> Copiar link de adesão</button>
           <button className={`${btn.primary} uppercase tracking-wide`} onClick={() => void requestShare("open")}><MonitorPlay className="h-4 w-4" /> Abrir modo apresentação</button>

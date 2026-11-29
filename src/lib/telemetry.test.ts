@@ -1,6 +1,23 @@
-import { describe, expect, it } from "vitest";
-import { leadHeat, summarize } from "./telemetry";
+import { describe, expect, it, vi } from "vitest";
+import { leadHeat, summarize, runBackground } from "./telemetry";
 const base = { opens: 1, joins: 0, seenPct: 0.2, videos: 0, lastAt: 0, now: 0 };
+it.each(["open", "slide", "link", "join", "discovery"])("executa pedidos lazy de %s", async () => {
+  let calls = 0;
+  const lazy = { then: <TResult1 = { error: unknown }, TResult2 = never>(resolve?: ((value: { error: unknown }) => TResult1 | PromiseLike<TResult1>) | null, reject?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null) => {
+    calls++;
+    return Promise.resolve({ error: null }).then(resolve, reject);
+  } };
+  await runBackground(lazy);
+  expect(calls).toBe(1);
+});
+it("trata erros de API e falhas de rede sem rejeição não tratada", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await runBackground(Promise.resolve({ error: { message: "denied" } }));
+    await runBackground(Promise.reject(new Error("offline")));
+    expect(log).toHaveBeenCalledTimes(2);
+  } finally { log.mockRestore(); }
+});
 describe("leadHeat", () => {
   it("clique em Aderir é quente", () => expect(leadHeat({ ...base, joins: 1 })).toBe("quente"));
   it("3 aberturas é quente", () => expect(leadHeat({ ...base, opens: 3 })).toBe("quente"));

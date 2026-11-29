@@ -1,5 +1,6 @@
 import { AlertTriangle, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
 import { computeBudget, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc } from "@/lib/sqv";
+import { Button } from "@/components/ui/button";
 import type { Media } from "@/lib/queries";
 
 export type DeckModule = {
@@ -393,31 +394,43 @@ function MarkupBlock({ calc, onCalc }: { calc: Calc; onCalc?: ((c: Calc) => void
   const m = computeMarkup(calc);
   const on = (k: NumField) => (onCalc ? (v: number) => onCalc(normalizeCalc({ ...calc, [k]: v })) : undefined);
   const pc = (n: number) => `${n.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}%`;
+  const channels = [
+    { name: "Carta / SQV", price: m.sale, net: m.sale, profit: m.profit, margin: m.marginPct, markup: m.markupPct, loss: m.ownLoss },
+    { name: "Marketplaces", price: m.platformSale, net: m.platformNet, profit: m.platformProfit, margin: m.platformMarginPct, markup: m.platformMarkupPct, loss: m.platformLoss },
+  ];
   return (
-    <div className="rounded-3xl border border-border bg-card/60 p-6">
+    <section className="border-t border-border pt-8" aria-label="Margem x Markup">
       <Kicker>Margem x Markup</Kicker>
-      <h3 className="mt-2 font-display text-2xl font-bold">Está mesmo a ganhar o que pensa?</h3>
-      <p className="mt-2 text-sm text-muted-foreground">Comprar a 5 € e vender a 15 € não é "ganhar 200%". Sobre o que fatura, ganha 66,7%. É a margem que paga as contas.</p>
-      <div className="mt-6 grid gap-6 @min-[760px]:grid-cols-2">
-        <div className="space-y-5">
-          <NumberField label="Preço de compra do produto" suffix="€" value={m.cost} min={0} max={Math.max(50, m.cost)} step={0.1} onChange={on("costPrice")} />
-          <NumberField label="Preço de venda do produto" suffix="€" value={m.sale} min={0} max={Math.max(100, m.sale)} step={0.1} onChange={on("salePrice")} />
-        </div>
-        <div className="grid grid-cols-3 gap-3">
-          <Stat label="Lucro bruto" value={eur(m.profit)} />
-          <Stat label="Margem" value={pc(m.marginPct)} />
-          <Stat label="Markup" value={`${pc(m.markupPct)} (${m.multiple.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}×)`} />
-        </div>
+      <h3 className="mt-2 font-display text-2xl font-bold">Rentabilidade por produto</h3>
+      <div className="mt-6 grid gap-5 @min-[760px]:grid-cols-3">
+        <NumberField label="Preço de compra (Food Cost)" suffix="€" value={m.cost} min={0} max={Math.max(50, m.cost)} step={0.1} onChange={on("costPrice")} />
+        <NumberField label="Preço na carta / SQV" suffix="€" value={m.sale} min={0} max={Math.max(100, m.sale)} step={0.1} onChange={on("salePrice")} />
+        <NumberField label="Preço nos marketplaces" suffix="€" value={m.platformSale} min={0} max={Math.max(100, m.platformSale)} step={0.1}
+          onChange={onCalc ? (v) => onCalc(normalizeCalc({ ...calc, unitPlatformPrice: v, unitPlatformIndependent: true })) : undefined} />
       </div>
-      <div className={`mt-6 rounded-2xl border p-5 ${TONE[m.tone].box}`}>
-        <p className={`font-semibold ${TONE[m.tone].text}`}>{MARKUP_MSG[m.tone]}</p>
-        <div className="mt-3 grid gap-2 text-sm @min-[760px]:grid-cols-2">
-          <p>Canal próprio / carta / SQV: fica com <b>{eur(m.profit)}</b> por unidade ({pc(m.marginPct)}).</p>
-          <p>Plataformas ({pc(calc.commission)} comissão): recebe {eur(m.platformNet)} e fica com <b className={m.platformProfit <= 0 ? "text-destructive" : ""}>{eur(m.platformProfit)}</b> ({pc(m.platformMarginPct)}).</p>
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">O custo representa {pc(m.costPct)} do preço de venda. Referência saudável na restauração: até 30-32%. Valores sem IVA.</p>
+      <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label="Comissão dos marketplaces">
+        <span className="mr-2 text-sm text-muted-foreground">Comissão: {pc(calc.commission)}</span>
+        {[15, 20, 25, 30, 35].map((v) => <Button key={v} size="sm" variant={calc.commission === v ? "default" : "outline"} aria-pressed={calc.commission === v} disabled={!onCalc} onClick={() => onCalc?.(normalizeCalc({ ...calc, commission: v }))}>{v}%</Button>)}
       </div>
-    </div>
+      <div className="mt-6 grid gap-4 @min-[760px]:grid-cols-2">
+        {channels.map((ch) => <div key={ch.name} className="min-w-0 rounded-lg border border-border bg-card/60 p-5">
+          <h4 className="font-display text-lg font-bold">{ch.name}</h4>
+          <dl className="mt-4 space-y-2 text-sm">
+            {[["Preço de venda", eur(ch.price)], ["Recebido após comissão", eur(ch.net)], ["Custo do produto", eur(m.cost)], ["Lucro bruto unitário", eur(ch.profit)], ["Margem sobre o preço de venda", ch.price > 0 ? pc(ch.margin) : "—"], ["Markup sobre o custo", m.cost > 0 ? pc(ch.markup) : "—"]].map(([label, value]) =>
+              <div key={label} className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-border/50 pb-2"><dt className="text-muted-foreground">{label}</dt><dd className={`font-semibold ${label === "Lucro bruto unitário" && ch.loss ? "text-destructive" : ""}`}>{value}</dd></div>)}
+          </dl>
+          {ch.loss && <p role="alert" className="mt-4 flex items-center gap-2 font-semibold text-destructive"><AlertTriangle className="h-4 w-4 shrink-0" /> Prejuízo por unidade: {eur(-ch.profit)}</p>}
+        </div>)}
+      </div>
+      <div className="mt-5 flex flex-wrap items-baseline justify-between gap-2 border-y border-border py-4">
+        <p className="text-sm text-muted-foreground">Preço nos marketplaces para igualar o lucro da carta</p>
+        <p className="font-display text-2xl font-bold text-primary">{eur(m.equilibriumPrice)}</p>
+      </div>
+      <div className={`mt-5 rounded-lg border p-5 ${TONE[m.tone].box}`}>
+        <p className={`font-semibold ${TONE[m.tone].text}`}>{m.ownLoss ? "Prejuízo no canal próprio: o preço da carta não cobre o custo do produto." : MARKUP_MSG[m.tone]}</p>
+        <p className="mt-2 text-xs text-muted-foreground">Valores sem IVA. Lucro bruto após ingredientes e comissão; exclui embalagens, entregas, pagamentos e custos fixos. Margem calculada sobre o preço de venda; markup sobre o custo. Preço de equilíbrio indicativo, antes do arredondamento.</p>
+      </div>
+    </section>
   );
 }
 

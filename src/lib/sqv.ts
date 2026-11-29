@@ -145,7 +145,7 @@ export type Calc = {
   /** SQV sale price as % of the menu price (promotions apply on top of it). */
   sqvPrice: number;
   fixedCosts: number; avgTicket: number; foodCost: number; openDays: number; extraOrders: number; upsell: number;
-  costPrice: number; salePrice: number;
+  costPrice: number; salePrice: number; unitPlatformPrice: number; unitPlatformIndependent: boolean;
   structureConfirmed: boolean;
 };
 
@@ -155,7 +155,7 @@ export const CALC_DEFAULTS: Calc = {
   menuTicket: 20, platformTicket: 20, lossCommission: 30, orders: 0, orderTicket: 20,
   nifs: [1], structureConfirmed: false,
   sqvPrice: 100, fixedCosts: 9000, avgTicket: 15, foodCost: 30, openDays: 26, extraOrders: 10, upsell: 1,
-  costPrice: 5, salePrice: 15,
+  costPrice: 5, salePrice: 15, unitPlatformPrice: 15, unitPlatformIndependent: false,
 };
 export const CALC_LIMITS = {
   revenue: [0, Number.MAX_SAFE_INTEGER], commission: [0, 99], transfer: [0, 100],
@@ -164,7 +164,7 @@ export const CALC_LIMITS = {
   lossCommission: [0, 40], orders: [0, 100000], orderTicket: [0, 1000],
   sqvPrice: [80, 150], fixedCosts: [0, 1000000], avgTicket: [1, 500], foodCost: [0, 90],
   openDays: [1, 31], extraOrders: [0, 1000], upsell: [0, 50],
-  costPrice: [0, 1000], salePrice: [0, 2000],
+  costPrice: [0, 1000], salePrice: [0, 2000], unitPlatformPrice: [0, 200000],
 } as const;
 type NumKey = keyof typeof CALC_LIMITS;
 
@@ -182,6 +182,8 @@ export function normalizeCalc(value: Partial<Calc> = {}): Calc {
     : [1 + result.additionalStores];
   result.additionalStores = result.nifs.reduce((a, n) => a + n - 1, 0);
   result.structureConfirmed = value.structureConfirmed === true;
+  result.unitPlatformIndependent = value.unitPlatformIndependent === true;
+  if (!result.unitPlatformIndependent) result.unitPlatformPrice = result.salePrice;
   return result;
 }
 
@@ -328,12 +330,17 @@ export function computeMarkup(value: Partial<Calc>) {
   const marginPct = sale > 0 ? (profit / sale) * 100 : 0;
   const markupPct = cost > 0 ? (profit / cost) * 100 : 0;
   const costPct = sale > 0 ? (cost / sale) * 100 : 0;
-  const platformNet = sale * (1 - c.commission / 100);
+  const platformSale = c.unitPlatformPrice;
+  const platformNet = platformSale * (1 - c.commission / 100);
   const platformProfit = platformNet - cost;
-  const platformMarginPct = sale > 0 ? (platformProfit / sale) * 100 : 0;
+  // Margin is a percentage of the price charged to the customer, before commission.
+  const platformMarginPct = platformSale > 0 ? (platformProfit / platformSale) * 100 : 0;
+  const platformMarkupPct = cost > 0 ? (platformProfit / cost) * 100 : 0;
+  const equilibriumPrice = sale / (1 - c.commission / 100);
   // Healthy restaurant cost of goods: up to 32% of the sale price.
   const tone: Tone = profit <= 0 || platformProfit <= 0 ? "bad" : costPct <= 32 ? "good" : costPct <= 40 ? "fair" : "warn";
-  return { cost, sale, profit, marginPct, markupPct, multiple: cost > 0 ? sale / cost : 0, costPct, platformNet, platformProfit, platformMarginPct, tone };
+  return { cost, sale, profit, marginPct, markupPct, multiple: cost > 0 ? sale / cost : 0, costPct, platformSale, platformNet, platformProfit, platformMarginPct, platformMarkupPct, equilibriumPrice,
+    ownLoss: profit < 0, platformLoss: platformProfit < 0, tone };
 }
 
 export const eur = (n: number | null | undefined, digits = 2) =>

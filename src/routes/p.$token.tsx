@@ -5,6 +5,7 @@ import { hiddenSlides, recommendPlan, RES_KEY } from "@/lib/journey";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { runBackground } from "@/lib/telemetry";
 import { PresentationViewer } from "@/components/presentation/PresentationViewer";
 
 export const Route = createFileRoute("/p/$token")({
@@ -36,7 +37,7 @@ function Public() {
   });
   const session = useMemo(() => crypto.randomUUID(), []);
   const track = (type: string, slide: string | null, data: Record<string, unknown> = {}) => {
-    void supabase.rpc("track_presentation_event", { _token: token, _session: session, _type: type, _slide: slide ?? "", _data: data as never });
+    void runBackground(supabase.rpc("track_presentation_event", { _token: token, _session: session, _type: type, _slide: slide ?? "", _data: data as never }));
   };
   const loaded = !!q.data;
   useEffect(() => { if (loaded) track("open", null, { device: window.innerWidth < 768 ? "telemóvel" : "computador" }); }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -53,7 +54,7 @@ function Public() {
   const persist = (a: Answers, s: BusinessStructure | null) => {
     setAnswers((x) => ({ ...(x ?? {}), ...a }));
     if (s) setStructure(s);
-    void supabase.rpc("save_public_discovery", { _token: token, _answers: a as never, _structure: (s ?? {}) as never });
+    void runBackground(supabase.rpc("save_public_discovery", { _token: token, _answers: a as never, _structure: (s ?? {}) as never }));
   };
   if (q.isLoading) return <div className="grid min-h-screen place-items-center text-muted-foreground">A carregar…</div>;
   if (q.isError) return <div className="grid min-h-screen place-items-center text-muted-foreground">Não foi possível carregar a apresentação. Tente novamente.</div>;
@@ -66,5 +67,5 @@ function Public() {
   const plans = (q.data["plans"] as { id: string; name: string; monthly: number | null }[]) ?? [];
   return <PresentationViewer key={token} payload={q.data} hidden={hiddenSlides(ans)}
     gate={(id) => id === "reservas" && mode === "cold" && ans[RES_KEY] == null ? <ReservasGate structure={st} onAnswer={(a) => { track("answer", "reservas", a); persist(a, null); }} /> : null}
-    banner={(id) => id === "plano" ? <RecommendationBanner rec={recommendPlan(ans, st)} plans={plans} /> : null} onTrack={track} onJoin={() => { track("join", null); void supabase.rpc("log_public_join_click", { _token: token }); }} />;
+    banner={(id) => id === "plano" ? <RecommendationBanner rec={recommendPlan(ans, st)} plans={plans} /> : null} onTrack={track} onJoin={() => { track("join", null); void runBackground(supabase.rpc("log_public_join_click", { _token: token })); }} />;
 }

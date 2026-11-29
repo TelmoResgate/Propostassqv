@@ -150,6 +150,46 @@ describe("margem x markup", () => {
   it("prejuízo nas plataformas fica vermelho", () => {
     expect(computeMarkup({ costPrice: 12, salePrice: 15, commission: 30 }).tone).toBe("bad");
   });
+  it("preço marketplace começa igual à carta e acompanha alterações até ser editado", () => {
+    expect(normalizeCalc({ salePrice: 18 }).unitPlatformPrice).toBe(18);
+    const saved = normalizeCalc({ salePrice: 15, unitPlatformPrice: 22, unitPlatformIndependent: true });
+    expect(normalizeCalc({ ...saved, salePrice: 18 }).unitPlatformPrice).toBe(22);
+  });
+  it("sem comissão e preços iguais os canais têm paridade", () => {
+    const m = computeMarkup({ costPrice: 5, salePrice: 15, commission: 0 });
+    expect(m.platformProfit).toBe(m.profit);
+    expect(m.platformMarginPct).toBe(m.marginPct);
+    expect(m.platformMarkupPct).toBe(m.markupPct);
+  });
+  it("15€ na carta e comissão 25% exigem 20€ para equilíbrio exato", () => {
+    const m = computeMarkup({ costPrice: 5, salePrice: 15, commission: 25, unitPlatformPrice: 20, unitPlatformIndependent: true });
+    expect(m.equilibriumPrice).toBe(20);
+    expect(m.platformProfit).toBe(10);
+    expect(m.platformMarginPct).toBe(50);
+    expect(m.platformMarkupPct).toBe(200);
+  });
+  it.each([15, 20, 25, 30, 35])("equilíbrio preserva lucro com comissão %s%%", (commission) => {
+    const base = computeMarkup({ salePrice: 15, costPrice: 5, commission });
+    const m = computeMarkup({ salePrice: 15, costPrice: 5, commission, unitPlatformPrice: base.equilibriumPrice, unitPlatformIndependent: true });
+    expect(m.platformProfit).toBeCloseTo(10, 10);
+  });
+  it("alerta vermelho quando qualquer canal tem lucro negativo", () => {
+    const m = computeMarkup({ costPrice: 16, salePrice: 15, commission: 30 });
+    expect(m.ownLoss).toBe(true);
+    expect(m.platformLoss).toBe(true);
+    expect(m.marginPct).toBeLessThan(0);
+    expect(m.platformMarginPct).toBeLessThan(0);
+    expect(m.tone).toBe("bad");
+  });
+  it.each([[4.8, "good"], [6, "fair"], [7, "warn"], [12, "bad"]] as const)("mantém diagnóstico em quatro patamares: custo %s", (costPrice, tone) => {
+    expect(computeMarkup({ costPrice, salePrice: 15, commission: 30 }).tone).toBe(tone);
+  });
+  it("preço e custo zero não produzem percentagens infinitas", () => {
+    const m = computeMarkup({ costPrice: 0, salePrice: 0 });
+    expect(m.marginPct).toBe(0);
+    expect(m.platformMarkupPct).toBe(0);
+    expect(m.equilibriumPrice).toBe(0);
+  });
 });
 
 import { adherenceByMonth, confirmedAt, type AdherenceActivity, type AdherenceLead } from "./sqv";
