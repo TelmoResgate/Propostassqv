@@ -5,6 +5,7 @@
 - [x] Permitir navegação independente da lead e verificar reunião real.- [x] Preço de Venda SQV (desconto incide sobre ele) e poupança do cliente com ticket real.
 - [x] Novo slide "Lucro do canal próprio" (ponto de equilíbrio e pedidos a mais) após a calculadora.
 - [x] Métrica norte no dashboard: adesões confirmadas este mês vs. mês passado.
-- [ ] Ativar telemetria e gravação pública; verificar visitas e eventos no Radar.
-- [ ] Completar simulador Margem x Markup com preços independentes e testes.
-- [ ] Acrescentar logótipo na lead e modo da apresentação na reunião.
+- [x] Ativar telemetria e gravação pública; envio real e leitura no Radar validados com conta temporária e conteúdo simulado.
+- [x] Completar simulador Margem x Markup com preços independentes e testes.
+- [x] Acrescentar logótipo na lead e modo da apresentação na reunião.
+- [ ] Validar criação de reunião e link público sem simulações — bloqueado pela ausência de configurações comerciais e módulos no remix.
