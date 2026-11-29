@@ -8,6 +8,14 @@ const payload = { modules: ["intro", "calculadora", "plano", "fim"], current_ind
 const current = () => screen.getByTestId("slide").textContent;
 
 describe("navegação independente da lead", () => {
+  it("reabrir recupera o diapositivo local sem escrever na reunião", () => {
+    sessionStorage.setItem("slide-test", "plano");
+    render(<PresentationViewer payload={payload} storageKey="slide-test" />);
+    expect(current()).toBe("plano");
+    fireEvent.click(screen.getByRole("button", { name: "Diapositivo seguinte" }));
+    expect(sessionStorage.getItem("slide-test")).toBe("fim");
+    sessionStorage.removeItem("slide-test");
+  });
   it("setas e teclado respeitam os limites", () => {
     render(<PresentationViewer payload={payload} />);
     expect(screen.getByRole("button", { name: "Diapositivo anterior" })).toBeDisabled();

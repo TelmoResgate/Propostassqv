@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Play, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Play, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity, modulesQ, plansQ, extrasQ } from "@/lib/queries";
@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { linkExpiry } from "@/lib/presentation-link";
 import { discoveryCalc, discoveryDeck } from "@/lib/journey";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
+import { Button } from "@/components/ui/button";
+import { LogoField } from "@/components/LogoField";
 
 export const Route = createFileRoute("/_authenticated/preparar/$leadId")({
   validateSearch: (s: Record<string, unknown>) => ({ step: Math.max(0, Math.min(4, Number(s["step"]) || 0)) }),
@@ -58,7 +60,7 @@ function Wizard() {
               <Field label="Nome do contacto"><TextInput value={lead.contact_name} onChange={(v) => update("contact_name", v)} autoFocus /></Field>
               <Field label="Cargo / função"><TextInput value={lead.contact_role} onChange={(v) => update("contact_role", v)} placeholder="Ex.: Proprietário" /></Field>
               <Field label="Restaurante ou grupo"><TextInput value={lead.restaurant} onChange={(v) => update("restaurant", v)} /></Field>
-              <Field label="Logótipo do restaurante (URL)"><TextInput type="url" placeholder="https://" value={lead.logo_url} onChange={(v) => update("logo_url", v || null)} /></Field>
+              <LogoField value={lead.logo_url} onChange={(v) => update("logo_url", v)} />
               <Field label="Localização"><TextInput value={lead.location} onChange={(v) => update("location", v)} placeholder="Ex.: Cascais" /></Field>
               <Field label="Nº de estabelecimentos"><TextInput type="number" min={1} value={lead.num_locations} onChange={(v) => update("num_locations", Number(v) || 1)} /></Field>
               <Field label="Website"><TextInput value={lead.website} onChange={(v) => update("website", v)} placeholder="https://" /></Field>
@@ -78,6 +80,7 @@ function Wizard() {
         )}
         {step === 2 && (
           <Q title="O que o restaurante quer melhorar?" sub="Pode escolher várias necessidades.">
+            <Button variant="outline" size="sm" className="mb-4" onClick={() => update("needs", lead.needs.length === NEEDS.length ? [] : NEEDS.map((n) => n.id))}>{lead.needs.length === NEEDS.length ? "Limpar seleção" : "Selecionar todos"}</Button>
             <div className="grid gap-3 md:grid-cols-3">
               {NEEDS.map((n) => {
                 const on = lead.needs.includes(n.id);
@@ -157,15 +160,20 @@ function Roteiro({ leadId }: { leadId: string }) {
 
   if (!lead || !deck) return <p className="text-muted-foreground">A gerar recomendação…</p>;
   const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : modules.find((m) => m.id === id)?.title ?? id);
-  const move = (i: number, d: number) => { const n = [...deck]; const [x] = n.splice(i, 1); if (x == null) return; n.splice(i + d, 0, x); setDeck(n); };
   const available = [...modules.filter((m) => m.active).map((m) => m.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => !deck.includes(id));
   const selPlan = plans.find((p) => p.id === plan);
+  const previewCalc = discoveryCalc(normalizeCalc({ nifs: [Math.max(1, lead.num_locations ?? 1)] }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers);
+  if (!deck.some((id) => /reservas/i.test(modules.find((m) => m.id === id)?.title ?? id))) previewCalc.reservationLocations = [];
+  if (!deck.some((id) => /QR\s*Code/i.test(modules.find((m) => m.id === id)?.title ?? id))) previewCalc.qrLocations = [];
+  const previewBudget = selPlan?.validated ? computeConfiguredBudget(previewCalc, selPlan, extras.filter((e) => e.validated)) : null;
 
   const start = async () => {
     setBusy(true);
     const p = plans.find((x) => x.id === plan);
     const expires = linkExpiry();
     const scenario = discoveryCalc(normalizeCalc({ revenue: Number(lead.monthly_revenue) || 0, commission: Number(lead.avg_commission ?? 30), transfer: Number(lead.transfer_pct ?? 40), nifs: [Math.max(1, lead.num_locations ?? 1)], menuTicket: Number(lead.avg_ticket) || 20, platformTicket: Number(lead.avg_ticket) || 20, lossCommission: Math.min(40, Number(lead.avg_commission ?? 30)), orders: Number(lead.avg_orders) || 0, orderTicket: Number(lead.avg_ticket) || 20 }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers);
+    scenario.qrLocations = previewCalc.qrLocations;
+    scenario.reservationLocations = previewCalc.reservationLocations;
     if (p?.validated) scenario.monthly = computeConfiguredBudget(scenario, p, extras.filter((e) => e.validated)).monthlyTotal;
     const { data, error } = await supabase.from("meetings").insert({
       lead_id: leadId, modules: deck, selected_plan: plan,
@@ -201,18 +209,18 @@ function Roteiro({ leadId }: { leadId: string }) {
               </button>
             ))}
           </div>
+          {previewBudget && <p className="mt-4 text-sm font-semibold text-primary">Investimento mensal: {eur(previewBudget.monthlyTotal)} + IVA · Adesão: {eur(previewBudget.setupTotal)}</p>}
           {selPlan && !selPlan.validated && <p className="mt-3 text-xs text-destructive">Os preços deste plano estão por validar e não serão mostrados à lead.</p>}
         </Card>
       </div>
       <Card>
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Roteiro da apresentação ({deck.length})</p>
+        <Button variant="outline" size="sm" className="mt-3" onClick={() => setDeck(modules.filter((m) => m.active).every((m) => deck.includes(m.id)) ? ["calculadora", "estrategia", "lucro", "plano", "fim"] : recommendModules([], [], 1, modules))}>{modules.filter((m) => m.active).every((m) => deck.includes(m.id)) ? "Limpar seleção" : "Selecionar todos"}</Button>
         <ol className="mt-4 space-y-2">
           {deck.map((id, i) => (
             <li key={id} className="flex items-center gap-3 rounded-xl border border-border bg-background/40 px-3 py-2.5">
               <span className="w-6 text-center font-display font-bold text-primary">{i + 1}</span>
               <span className="flex-1 text-sm font-medium">{title(id)}</span>
-              <button disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1 text-muted-foreground hover:text-foreground disabled:opacity-30" aria-label="Subir"><ArrowUp className="h-4 w-4" /></button>
-              <button disabled={i === deck.length - 1} onClick={() => move(i, 1)} className="rounded p-1 text-muted-foreground hover:text-foreground disabled:opacity-30" aria-label="Descer"><ArrowDown className="h-4 w-4" /></button>
               <button onClick={() => setDeck(deck.filter((x) => x !== id))} className="rounded p-1 text-muted-foreground hover:text-destructive" aria-label="Remover"><X className="h-4 w-4" /></button>
             </li>
           ))}
@@ -222,7 +230,7 @@ function Roteiro({ leadId }: { leadId: string }) {
             <p className="text-xs text-muted-foreground">Adicionar:</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {available.map((id) => (
-                <button key={id} onClick={() => setDeck(deck.includes("fim") ? [...deck.slice(0, -1), id, "fim"].filter((v, i, a) => a.indexOf(v) === i) : [...deck, id])} className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-xs hover:border-primary hover:text-primary">
+                <button key={id} onClick={() => setDeck(discoveryDeck([...deck, id], modules))} className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-xs hover:border-primary hover:text-primary">
                   <Plus className="h-3 w-3" /> {title(id)}
                 </button>
               ))}

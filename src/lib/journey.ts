@@ -58,13 +58,10 @@ export function discoveryCalc(value: Partial<Calc>, structure: BusinessStructure
     qrLocations: picked(QR_LOCS, QR_KEY, c.qrLocations), reservationLocations: picked(RES_LOCS, RES_KEY, c.reservationLocations),
   });
 }
-/** Include available discovery topics even when the consultant did not yet know these needs. */
-export function discoveryDeck(deck: string[], modules: { id: string; title: string }[]): string[] {
-  const result = [...deck];
-  for (const m of modules) {
-    if (!moduleTopic(m) || result.includes(m.id)) continue;
-    const at = result.indexOf("plano");
-    result.splice(at < 0 ? result.length : at, 0, m.id);
-  }
-  return result;
+/** Selected library modules always follow library order; financial slides follow them. */
+export function discoveryDeck(deck: string[], modules: { id: string; title: string; sort?: number }[]): string[] {
+  const selected = new Set(deck);
+  const library = [...modules].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+  return [...library.filter((m) => selected.has(m.id)).map((m) => m.id),
+    ...["intro", "calculadora", "estrategia", "lucro", "plano", "fim"].filter((id) => selected.has(id))];
 }

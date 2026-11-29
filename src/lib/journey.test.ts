@@ -52,7 +52,7 @@ describe("descoberta progressiva", () => {
     expect(c.reservationLocations).toEqual(["0:1"]);
     expect(c.qrLocations).toEqual([]);
   });
-  it("as perguntas são incluídas antes dos preços mesmo sem necessidades iniciais", () => {
-    expect(discoveryDeck(["intro", "plano", "fim"], modules)).toEqual(["intro", "mod_res", "mod_qr", "mod_multi", "plano", "fim"]);
+  it("segue a ordem da Biblioteca, preservando as exclusões explícitas do comercial", () => {
+    expect(discoveryDeck(["plano", "mod_multi", "mod_res", "fim"], modules)).toEqual(["mod_res", "mod_multi", "plano", "fim"]);
   });
 });

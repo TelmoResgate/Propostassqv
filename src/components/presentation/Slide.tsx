@@ -506,22 +506,22 @@ function GroupBudget({ plan, reason, extras, calc, setupTotal }: { plan: DeckPla
         <div className="grid gap-4 sm:grid-cols-2">
           {b.groups.map((g) => (
             <div key={g.nif} className="rounded-3xl border border-primary/50 bg-card p-6 shadow-[var(--shadow-glow)]">
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{multi ? `NIF ${g.nif}` : "Empresa"} · {g.locations} {g.locations > 1 ? "localizações / marcas" : "localização"}</p>
-              <p className="mt-2 font-display text-4xl font-bold">{eur(g.perLocation)} <span className="text-sm font-normal text-muted-foreground">/ mês{g.locations > 1 ? " por localização" : ""}</span></p>
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">NIF {g.nif} · {g.locations} {g.locations > 1 ? "restaurantes físicos" : "restaurante físico"}</p>
+              <p className="mt-2 break-words font-display text-3xl font-bold">{eur(g.total)} <span className="text-sm font-normal text-muted-foreground">/ mês</span></p>
               <p className="mt-2 text-xs text-muted-foreground">Total {multi ? `NIF ${g.nif}` : ""}: {eur(g.total)}/mês · {g.locations} {g.locations > 1 ? "restaurantes incluídos" : "restaurante incluído"}</p>
-              <dl className="mt-4 space-y-1 text-sm"><div className="flex justify-between gap-2"><dt>Plano + localizações</dt><dd>{eur(g.base)}</dd></div>{g.brands > 0 && <div className="flex justify-between gap-2"><dt>{g.brands} marcas virtuais</dt><dd>{eur(g.brandCost)}</dd></div>}{g.qr > 0 && <div className="flex justify-between gap-2"><dt>QR Code · {g.qr} locais</dt><dd>{eur(g.qrCost)}</dd></div>}{g.reservations > 0 && <div className="flex justify-between gap-2"><dt>Reservas · {g.reservations} locais</dt><dd>{eur(g.reservationCost)}</dd></div>}</dl>
+              <dl className="mt-4 space-y-1 text-sm"><div className="flex flex-wrap justify-between gap-2"><dt>Plano + restaurantes físicos</dt><dd>{eur(g.base)}</dd></div>{g.brands > 0 && <div className="flex flex-wrap justify-between gap-2"><dt>{g.brands === 1 ? "Marca virtual" : "Marcas virtuais"} ({g.brands})</dt><dd>{eur(g.brandCost)}</dd></div>}{g.qr > 0 && <div className="flex flex-wrap justify-between gap-2"><dt>QR Code · {g.qr} {g.qr === 1 ? "restaurante" : "restaurantes"}</dt><dd>{eur(g.qrCost)}</dd></div>}{g.reservations > 0 && <div className="flex flex-wrap justify-between gap-2"><dt>Reservas · {g.reservations} {g.reservations === 1 ? "restaurante" : "restaurantes"}</dt><dd>{eur(g.reservationCost)}</dd></div>}</dl>
             </div>
           ))}
         </div>
         <div className="rounded-3xl border border-border bg-card/80 p-6">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Resumo global{multi ? " do grupo" : ""}</p>
           <dl className="mt-3 space-y-2 text-sm">
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Adesão única</dt><dd className="font-semibold">{eur(b.setupTotal)}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Investimento mensal global</dt><dd className="font-semibold">{eur(b.monthlyTotal)} / mês (+ IVA)</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Custo médio por localização</dt><dd className="font-display text-lg font-bold text-primary">{eur(b.averagePerLocation)} / mês</dd></div>
+            <div className="flex flex-wrap justify-between gap-3"><dt className="text-muted-foreground">Taxa de Adesão única</dt><dd className="font-semibold">{eur(b.setupTotal)}</dd></div>
+            <div className="flex flex-wrap justify-between gap-3"><dt className="text-muted-foreground">Investimento mensal global</dt><dd className="font-semibold">{eur(b.monthlyTotal)} / mês (+ IVA)</dd></div>
+            <div className="flex flex-wrap justify-between gap-3"><dt className="text-muted-foreground">Custo médio por localização física</dt><dd className="font-display text-lg font-bold text-primary">{eur(b.averagePerLocation)} / mês</dd></div>
           </dl>
           {b.missingPrices.length > 0 && <p role="alert" className="mt-3 text-sm text-destructive">Orçamento incompleto: preços por confirmar para {b.missingPrices.join(", ")}.</p>}
-          <p className="mt-3 text-xs text-muted-foreground">{b.locations} localizações no total · menos de {eur(Math.ceil((b.averagePerLocation / 30) * 100) / 100)} por dia por restaurante. Valores sem IVA.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Inclui {b.storefronts} localizações{b.brands > 0 ? "/marcas virtuais" : " físicas"} no total{b.brands > 0 ? ` (${b.locations} físicas + ${b.brands} ${b.brands === 1 ? "marca virtual" : "marcas virtuais"})` : ""} · fica por menos de {eur(b.dailyPerStorefront)} por dia por restaurante{b.brands > 0 ? "/marca" : ""}. Valores sem IVA.</p>
         </div>
       </div>
     </div>

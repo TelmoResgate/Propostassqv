@@ -11,6 +11,14 @@ const extras = [
 ];
 const s3 = { id: "S3", monthly: 129.9, setup_fee: 399.9 };
 describe("regras comerciais por localização física", () => {
+  it("419,20€ com dois físicos e uma marca contribui para ambas as médias", () => {
+    const b = computeConfiguredBudget({ nifs: [1, 1], virtualBrands: [[1], [0]] }, { ...s3, monthly: 202.15 }, extras);
+    expect(b.monthlyTotal).toBe(419.2);
+    expect(b.setupTotal).toBe(799.8);
+    expect(b.averagePerLocation).toBe(209.6);
+    expect(b.storefronts).toBe(3);
+    expect(b.dailyPerStorefront).toBe(4.66);
+  });
   it("S3 Lisboa e Porto: 224,50€ mensais e uma adesão de 399,90€", () => {
     const b = computeConfiguredBudget({ nifs: [2], qrLocations: ["0:0", "0:1"], reservationLocations: ["0:0", "0:1"] }, s3, extras);
     expect(b.monthlyTotal).toBe(224.5);

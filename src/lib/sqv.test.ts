@@ -68,16 +68,23 @@ describe("calculadora", () => {
 });
 
 describe("módulos", () => {
+  it("ordena todos os ativos por sort, excluindo apenas os inativos por defeito", () => {
+    expect(recommendModules([], [], 1, [
+      { id: "loja", needs: [], sort: 3, active: true },
+      { id: "inativo", needs: [], sort: 2, active: false },
+      { id: "mundo", needs: [], sort: 1, active: true },
+    ])).toEqual(["mundo", "loja", "calculadora", "estrategia", "lucro", "plano", "fim"]);
+  });
   const mods = [
     { id: "comissoes", needs: ["comissoes"], sort: 1, active: true },
     { id: "reservas", needs: ["reservas"], sort: 7, active: true },
   ];
-  it("começa no intro e termina na conclusão", () => {
+  it("inclui toda a Biblioteca antes do orçamento independentemente das necessidades", () => {
     const d = recommendModules(["comissoes"], [], 1, mods);
-    expect(d[0]).toBe("intro");
+    expect(d[0]).toBe("comissoes");
     expect(d.at(-1)).toBe("fim");
     expect(d).toContain("calculadora");
-    expect(d).not.toContain("reservas");
+    expect(d).toContain("reservas");
   });
 });
 

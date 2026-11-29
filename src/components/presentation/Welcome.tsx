@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Check, Minus, Plus } from "lucide-react";
+import { Check } from "lucide-react";
+import { BusinessEditor } from "./BusinessEditor";
 import { Button } from "@/components/ui/button";
 import { type Recommendation } from "@/lib/journey";
 import type { Answers, BusinessStructure, StructureNif } from "@/lib/discovery";
@@ -18,25 +19,16 @@ function Brand({ restaurant, logo }: { restaurant: string | null; logo: string |
   );
 }
 
-function Stepper({ value, onChange, min = 1 }: { value: number; onChange: (n: number) => void; min?: number }) {
-  return (
-    <div className="flex items-center gap-2">
-      <Button variant="outline" size="icon" aria-label="Menos" onClick={() => onChange(Math.max(min, value - 1))}><Minus /></Button>
-      <span className="w-8 text-center font-display text-xl font-bold">{value}</span>
-      <Button variant="outline" size="icon" aria-label="Mais" onClick={() => onChange(Math.min(50, value + 1))}><Plus /></Button>
-    </div>
-  );
-}
-
 const defaultNifs = (s: BusinessStructure, fallback: number): StructureNif[] =>
   s.nifs?.length ? s.nifs : [{ name: "NIF 1", locations: Math.max(1, fallback) }];
 
 /** Opening screen of the shared link: cold discovery or follow-up confirmation. */
-export function Welcome({ mode, restaurant, logo, info, structure, onDone }: {
+export function Welcome({ mode, restaurant, logo, info, structure, onDone, onDraft }: {
   mode: "cold" | "seguimento"; restaurant: string | null; logo: string | null; info: LeadInfo; structure: BusinessStructure;
   onDone: (structure: BusinessStructure | null, answers: Answers) => void;
+  onDraft?: (structure: BusinessStructure) => void;
 }) {
-  const [step, setStep] = useState<"confirm" | "count" | "nifs">(mode === "seguimento" ? "confirm" : "count");
+  const [step, setStep] = useState<"confirm" | "count" | "nifs">(structure.welcomeStep ?? (mode === "seguimento" ? "confirm" : "count"));
   const [nifs, setNifs] = useState<StructureNif[]>(defaultNifs(structure, info.num_locations ?? 1));
   const [orders] = useState<string>(info.avg_orders ? String(info.avg_orders) : "");
   const [ticket] = useState<string>(info.avg_ticket ? String(info.avg_ticket) : "");
@@ -71,25 +63,15 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone }: {
             <p className="font-display text-xl font-bold">Vamos configurar a apresentação à medida do seu negócio</p>
             <p className="mt-4 text-sm text-muted-foreground">Quantos restaurantes físicos tem?</p>
             <div className="mt-4 flex flex-wrap gap-3">
-              <Button onClick={() => finish({ kind: "single", nifs: [{ name: "NIF 1", locations: 1 }] })}>Só 1</Button>
-              <Button variant="outline" onClick={() => { if (total < 2) setNifs([{ name: "NIF 1", locations: 2 }]); setStep("nifs"); }}>2 ou mais</Button>
+              <Button onClick={() => { const next = [{ ...nifs[0], name: nifs[0]?.name ?? "NIF 1", locations: 1 }]; setNifs(next); setStep("nifs"); onDraft?.({ ...structure, kind: "single", nifs: next, welcomeStep: "nifs" }); }}>Só 1</Button>
+              <Button variant="outline" onClick={() => { const next = total < 2 ? [{ name: "NIF 1", locations: 2 }] : nifs; setNifs(next); setStep("nifs"); onDraft?.({ ...structure, nifs: next, welcomeStep: "nifs" }); }}>2 ou mais</Button>
               <Button variant="ghost" onClick={() => onDone(null, {})}>Saltar</Button>
             </div>
           </>}
           {step === "nifs" && <>
             <p className="font-display text-xl font-bold">Como está organizado o seu negócio?</p>
             <p className="mt-1 text-sm text-muted-foreground">Indique quantos restaurantes físicos tem em cada NIF (empresa).</p>
-            <div className="mt-4 space-y-3">
-              {nifs.map((n, i) => (
-                <div key={i} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/50 p-3">
-                  <input aria-label={`Nome do NIF ${i + 1}`} className="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm" value={n.name}
-                    onChange={(e) => setNifs(nifs.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
-                  <Stepper value={n.locations} onChange={(v) => setNifs(nifs.map((x, j) => j === i ? { ...x, locations: v } : x))} />
-                  {nifs.length > 1 && <Button variant="ghost" size="sm" onClick={() => setNifs(nifs.filter((_, j) => j !== i))}>Remover</Button>}
-                </div>
-              ))}
-              <Button variant="outline" size="sm" disabled={nifs.length >= 50} onClick={() => setNifs([...nifs, { name: `NIF ${nifs.length + 1}`, locations: 1 }])}><Plus /> Adicionar NIF</Button>
-            </div>
+            <div className="mt-4"><BusinessEditor structure={{ ...structure, nifs, welcomeStep: "nifs" }} onChange={(s) => { setNifs(s.nifs ?? []); onDraft?.(s); }} /></div>
             <div className="mt-6 flex flex-wrap gap-3">
               <Button onClick={() => finish({ kind: total > 1 ? "group" : "single", nifs })}>Continuar → Ver proposta</Button>
               <Button variant="ghost" onClick={() => onDone(null, {})}>Saltar</Button>

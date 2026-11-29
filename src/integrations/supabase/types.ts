@@ -462,6 +462,7 @@ export type Database = {
     }
     Functions: {
       get_public_presentation: { Args: { _token: string }; Returns: Json }
+      get_public_quote_state: { Args: { _token: string }; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

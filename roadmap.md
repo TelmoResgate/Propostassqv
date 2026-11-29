@@ -1,4 +1,9 @@
 # Melhorias SQV Sales Studio
+- [x] Seguir a ordem completa da Biblioteca com seleção total por defeito no planeamento — 16 módulos e 5 diapositivos finais verificados numa reunião real.
+- [ ] Permitir upload e remoção de logótipos.
+  - Bloqueado: ficheiros públicos continuam desativados no workspace, mesmo após confirmação; controlos e regras de upload preparados.
+- [x] Guardar automaticamente e confirmar respostas editáveis da lead, incluindo nomes e moradas — edição de dois para três restaurantes, nomes de marcas e estado validado recuperados após reabrir.
+- [x] Corrigir resumo e médias com investimento de marcas virtuais incluído — 121 testes e proposta real sem sobreposição em telemóvel/tablet.
 - [x] Simplificar início para restaurantes físicos/NIF e descobrir marcas virtuais por restaurante antes de Multi.
 - [x] Perguntar por reservas e QR Code no momento relevante e saltar módulos recusados — proposta real validada com um e dois restaurantes.
 - [x] Atualizar reservas por localização, orçamento e descontos exclusivamente internos — 224,50€/mês validado, códigos excluídos da resposta pública, gravação pelo comercial e 113 testes verificados.

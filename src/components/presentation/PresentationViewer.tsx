@@ -7,15 +7,16 @@ import { SPECIAL_SLIDES, isSpecial, type Calc } from "@/lib/sqv";
 
 export type TrackFn = (type: "slide" | "video" | "link", slide: string | null, data?: Record<string, unknown>) => void;
 
-export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate, banner }: {
+export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate, banner, storageKey }: {
   payload: Record<string, unknown>; onJoin?: () => void; onTrack?: TrackFn;
   hidden?: string[]; gate?: (slide: string) => ReactNode | null; banner?: (slide: string) => ReactNode | null;
+  storageKey?: string;
 }) {
   const { data: shared, deck: fullDeck, index: consultantIndex } = deckFromPublic(payload);
   const deck = fullDeck.filter((d) => !hidden.includes(d));
   // The lead's own simulation lives only in this browser and never writes to the meeting.
   const [localCalc, setLocalCalc] = useState<Calc | null>(null);
-  const data = localCalc ? { ...shared, calc: { ...localCalc, nifs: shared.calc.nifs, monthly: shared.calc.monthly } } : shared;
+  const data = localCalc ? { ...shared, calc: { ...shared.calc, ...localCalc, nifs: shared.calc.nifs, virtualBrands: shared.calc.virtualBrands, qrLocations: shared.calc.qrLocations, reservationLocations: shared.calc.reservationLocations, monthly: shared.calc.monthly } } : shared;
   const [selected, setSelected] = useState<string | null>(null);
   const initial = Math.max(0, Math.min(consultantIndex, deck.length - 1));
   const selectedIndex = selected == null ? -1 : deck.indexOf(selected);
@@ -27,11 +28,15 @@ export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate
 
   // Capture the first slide once. Later consultant updates cannot take over this viewer.
   useEffect(() => {
+    if (selected == null && storageKey) {
+      const saved = sessionStorage.getItem(storageKey);
+      if (saved && fullDeck.includes(saved)) { setSelected(saved); return; }
+    }
     if (id && (selected == null || !deck.includes(selected))) setSelected(id);
-  }, [id, selected, deck]);
+  }, [id, selected, deck, fullDeck, storageKey]);
   const go = (next: number) => {
     const slide = deck[Math.max(0, Math.min(next, deck.length - 1))];
-    if (slide) setSelected(slide);
+    if (slide) { setSelected(slide); if (storageKey) sessionStorage.setItem(storageKey, slide); }
   };
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {

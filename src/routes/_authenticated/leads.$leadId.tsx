@@ -8,6 +8,7 @@ import { activitiesQ, logActivity } from "@/lib/queries";
 import { useLeadDraft } from "@/lib/useLeadDraft";
 import { LEAD_STATUSES, needLabel, statusLabel } from "@/lib/sqv";
 import { LeadRadar } from "@/components/lead/LeadRadar";
+import { LogoField } from "@/components/LogoField";
 import { btn, Card, Field, fmtDate, inputCls, TextInput } from "@/components/kit";
 
 export const Route = createFileRoute("/_authenticated/leads/$leadId")({
@@ -53,7 +54,7 @@ function LeadPage() {
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="Estado comercial"><select className={inputCls} value={lead.status} onChange={(e) => setStatus(e.target.value)}>{LEAD_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></Field>
               <Field label="Plano recomendado"><TextInput value={lead.recommended_plan} onChange={(v) => update("recommended_plan", v)} /></Field>
-              <Field label="Logótipo do restaurante (URL)"><TextInput type="url" placeholder="https://" value={lead.logo_url} onChange={(v) => update("logo_url", v || null)} /></Field>
+              <LogoField value={lead.logo_url} onChange={(v) => update("logo_url", v)} />
               <Field label="Contacto"><TextInput value={lead.contact_name} onChange={(v) => update("contact_name", v)} /></Field>
               <Field label="Cargo"><TextInput value={lead.contact_role} onChange={(v) => update("contact_role", v)} /></Field>
               <Field label="Email"><TextInput value={lead.email} onChange={(v) => update("email", v)} /></Field>

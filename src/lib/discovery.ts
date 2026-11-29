@@ -4,8 +4,8 @@ export type MappedField = "avg_commission" | "avg_orders" | "avg_ticket" | "num_
 export type Question = { id: string; text: string; type: QuestionType; options?: string[]; maps?: MappedField };
 export type AnswerValue = string | string[] | number;
 export type Answers = Record<string, AnswerValue>; // key: `${moduleId}.${questionId}`
-export type StructureNif = { name: string; locations: number; locationNames?: string[]; virtualBrands?: number[] };
-export type BusinessStructure = { kind?: "single" | "group"; nifs?: StructureNif[] };
+export type StructureNif = { name: string; locations: number; locationNames?: string[]; locationAddresses?: string[]; virtualBrands?: number[]; virtualBrandNames?: string[][] };
+export type BusinessStructure = { kind?: "single" | "group"; nifs?: StructureNif[]; responseStatus?: "draft" | "validated"; savedAt?: string; welcomeStep?: "confirm" | "count" | "nifs"; discoverySteps?: Record<string, "question" | "locations" | "brands"> };
 
 export const MAPPED_LABELS: Record<MappedField, string> = {
   avg_commission: "Comissão média (%)",

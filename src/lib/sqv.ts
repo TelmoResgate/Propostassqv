@@ -114,16 +114,12 @@ export const isSpecial = (id: string): id is SpecialSlide => id in SPECIAL_SLIDE
 type ModuleLite = { id: string; needs: string[]; sort: number; active: boolean };
 
 export function recommendModules(needs: string[], services: string[], numLocations: number, modules: ModuleLite[]): string[] {
-  const n = new Set(needs);
-  if (services.includes("reservas")) n.add("reservas");
-  if (services.includes("mesa")) n.add("qr_mesa");
-  if ((numLocations ?? 1) > 1) n.add("multi");
+  void needs; void services; void numLocations;
   const picked = modules
-    .filter((m) => m.active && m.needs.some((x) => n.has(x)))
+    .filter((m) => m.active)
     .sort((a, b) => a.sort - b.sort)
     .map((m) => m.id);
-  const hasCommission = picked.includes("comissoes") || n.has("comissoes");
-  return ["intro", ...picked, ...(hasCommission || n.has("encomendas_diretas") ? ["calculadora", "estrategia", "lucro"] : []), "plano", "fim"];
+  return [...picked, "calculadora", "estrategia", "lucro", "plano", "fim"];
 }
 
 const ORDER_NEEDS = ["comissoes", "encomendas_diretas", "app", "fidelizacao", "frequencia", "marketing", "gestao", "entregas"];
@@ -235,7 +231,11 @@ export function computeConfiguredBudget(value: Partial<Calc>, plan: { id: string
   });
   const monthlyTotal = r2(groups.reduce((a, g) => a + g.total, 0));
   const setupTotal = r2(base.setupTotal * (1 - c.setupDiscountPct / 100));
-  return { ...base, groups, monthlyTotal, setupTotal, averagePerLocation: r2(monthlyTotal / base.locations),
+  const brands = groups.reduce((a, g) => a + g.brands, 0);
+  const storefronts = base.locations + brands;
+  return { ...base, groups, monthlyTotal, setupTotal, brands, storefronts,
+    dailyPerStorefront: Math.ceil(monthlyTotal / storefronts / 30 * 100) / 100,
+    averagePerLocation: r2(monthlyTotal / base.locations),
     missingPrices: [base.additional + groups.reduce((a, g) => a + g.brands, 0) > 0 && !findStoreExtra(extras) ? "SQV Multi" : "",
       groups.some((g) => g.qr > 0) && !extras.some((e) => e.id === "mesa") ? "QR Code Mesa" : "",
       groups.some((g) => g.qr > 1) && !extras.some((e) => e.id === "qr_multi") ? "QR Code Multi" : "",

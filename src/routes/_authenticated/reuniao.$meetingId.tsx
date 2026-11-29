@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { MeetingLogo } from "@/components/MeetingLogo";
 import { Button } from "@/components/ui/button";
 import { SubscriptionConfigurator } from "@/components/pricing/SubscriptionConfigurator";
-import { discoveryCalc } from "@/lib/journey";
+import { discoveryCalc, discoveryDeck, hiddenSlides } from "@/lib/journey";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { linkExpired, linkExpiry, presentationPath } from "@/lib/presentation-link";
 
@@ -28,7 +28,7 @@ function Control() {
   const meetingData = useQuery(meetingQ(meetingId)).data;
   const [m, setM] = useState<Meeting | null>(null);
   useEffect(() => { if (meetingData && !m) setM(meetingData); }, [meetingData, m]);
-  const lead = useQuery({ ...leadQ(m?.lead_id ?? ""), enabled: !!m }).data;
+  const lead = useQuery({ ...leadQ(m?.lead_id ?? ""), enabled: !!m, refetchInterval: 1500 }).data;
   const modules = useQuery(modulesQ).data ?? [];
   const plans = useQuery(plansQ).data ?? [];
   const extras = useQuery(extrasQ).data ?? [];
@@ -70,8 +70,8 @@ function Control() {
   };
   const [confirmOpen, setConfirmOpen] = useState<null | "open" | "copy">(null);
 
-  const idx = m?.current_index ?? 0;
-  const deck = m?.modules ?? [];
+  const deck = discoveryDeck(m?.modules ?? [], modules).filter((id) => !hiddenSlides((lead?.discovery_answers ?? {}) as Answers, modules, (lead?.business_structure ?? {}) as BusinessStructure).includes(id));
+  const idx = Math.max(0, Math.min(m?.current_index ?? 0, deck.length - 1));
   const cur = deck[idx];
   useEffect(() => {
     if (!m || !cur || logged.current.has(cur)) return;
@@ -206,7 +206,7 @@ function Control() {
             <div className="mt-3 border-t border-border pt-3">
               <p className="px-2 text-xs text-muted-foreground">Surgiu outra necessidade? Mostrar já:</p>
               {available.map((id) => (
-                <button key={id} onClick={() => { const n = [...deck]; n.splice(idx + 1, 0, id); void save({ modules: n, current_index: idx + 1 }); }}
+                <button key={id} onClick={() => { const n = [...deck]; n.push(id); const ordered = discoveryDeck(n, modules); void save({ modules: ordered, current_index: ordered.indexOf(id) }); }}
                   className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/50 hover:text-primary"><Plus className="h-3 w-3" />{title(id)}</button>
               ))}
             </div>
@@ -232,6 +232,7 @@ function Control() {
               ))}
             </div>
             <NifEditor nifs={calc.nifs} onChange={setNifs} />
+            <p className="mt-3 text-xs text-muted-foreground">Respostas da lead: {(lead.business_structure as BusinessStructure).responseStatus === "validated" ? "Validado" : "Rascunho"}{lead.discovery_updated_at ? ` · Atualizadas às ${new Date(lead.discovery_updated_at).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}` : ""}</p>
             <SubscriptionConfigurator calc={calc} onChange={configureSubscription} />
             <Button variant="outline" size="sm" className="mt-3 w-full" onClick={async () => {
               const { data: fresh, error } = await supabase.from("leads").select("business_structure, discovery_answers").eq("id", lead.id).single();

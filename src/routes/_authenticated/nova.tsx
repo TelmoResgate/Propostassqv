@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { NEEDS } from "@/lib/sqv";
 import { logActivity } from "@/lib/queries";
 
 export const Route = createFileRoute("/_authenticated/nova")({
@@ -16,7 +17,7 @@ function Nova() {
     if (done.current) return;
     done.current = true;
     (async () => {
-      const { data, error } = await supabase.from("leads").insert({}).select("id").single();
+      const { data, error } = await supabase.from("leads").insert({ needs: NEEDS.map((n) => n.id) }).select("id").single();
       if (error || !data) { toast.error("Não foi possível criar a lead."); navigate({ to: "/dashboard" }); return; }
       await logActivity(data.id, "lead_criada", "Lead criada a partir de Nova Apresentação");
       navigate({ to: "/preparar/$leadId", params: { leadId: data.id }, search: { step: 0 }, replace: true });

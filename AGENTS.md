@@ -41,3 +41,7 @@ use the editor.
 - Keep physical locations separate from per-location virtual brands in discovery and calculator JSON; charge QR/reservations per physical location and Multi per additional storefront.
 - Resolve discovery topics from module titles as well as canonical IDs; admin-created modules have generated IDs and must still trigger gates and skip rules.
 - Exclude internal setup discount codes/percentages from public RPC payloads and sanitize commercial clauses at the boundary; public screens only receive the final setup amount.
+- Build default decks from all active library modules in sort order; normalize selected decks to the same order so planning and both viewers stay aligned.
+- Store editable public response metadata with business structure; serialize debounced token-authorized saves and lock edits only after confirmed adherence to prevent stale writes and unauthorized changes.
+- Reuse the business editor for physical names/addresses and per-location virtual-brand names; keep charges in the shared calculator so editing never duplicates pricing logic.
+- Validate logo uploads centrally and isolate each consultant's files by their authenticated user folder; sharing requires a permitted public logos bucket.

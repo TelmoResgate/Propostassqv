@@ -1,0 +1,3 @@
+CREATE POLICY "Consultants upload own logos" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id='logos' AND (storage.foldername(name))[1]=auth.uid()::text);
+CREATE POLICY "Consultants read own logos" ON storage.objects FOR SELECT TO authenticated USING (bucket_id='logos' AND (storage.foldername(name))[1]=auth.uid()::text);
+CREATE POLICY "Consultants remove own logos" ON storage.objects FOR DELETE TO authenticated USING (bucket_id='logos' AND (storage.foldername(name))[1]=auth.uid()::text);
