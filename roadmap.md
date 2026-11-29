@@ -1,4 +1,8 @@
 # Melhorias SQV Sales Studio
+- [x] Fase 1 — Formulário do negócio só com contagens por NIF (pontos de venda, físicos, marcas virtuais por restaurante), sem nomes nem moradas.
+- [x] Fase 2 — Rótulos e concordância da proposta final e do PDF; simulador só Delivery/Takeaway já estava ativo.
+- [ ] Fase 4 — Plano sugerido vs. escolhido: cartões S1/S2/S3 clicáveis, nota do S2 e aviso do S1.
+- [ ] Fase 5 — Planear Reunião: selecionar todos/limpar, respostas em nome da lead e estado das respostas.
 - [x] Destacar poupança real do cliente e receita por pedido no ecrã de Estratégia — 87 testes; proposta temporária validada como consultor e lead a 1280/761/390px, promoções e ausência de poupança verificadas, sem alterar cenários guardados.
 - [x] Retirar a morada do formulário da lead — só fica o nome de cada restaurante.
 - [x] Convite Google Meet com «Agendar uma reunião» no ecrã do orçamento — por abrir numa proposta real.

@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowRight, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
-import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc } from "@/lib/sqv";
+import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc, AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, countLabel, physicalLabel, storefrontNote } from "@/lib/sqv";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { CurrentServices } from "./ServiceQuestions";
 import { ServiceComparison } from "./ServiceComparison";
@@ -532,8 +532,8 @@ function ExpansionNote({ plan, extras }: { plan: DeckPlan; extras: DeckExtra[] }
   return (
     <div className="mt-4 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
       <p className="font-semibold text-foreground">Crescer mais tarde, na mesma app</p>
-      {store != null && <p className="mt-1">Nova loja no mesmo NIF: +{eur(store)}/mês por localização.</p>}
-      {plan.setup_fee != null && plan.monthly != null && <p className="mt-1">Novo NIF / empresa: adesão {eur(plan.setup_fee)} + {eur(plan.monthly)}/mês na 1.ª localização{store != null ? `, depois +${eur(store)}/mês por cada localização extra` : ""}. Backoffice e faturação separados.</p>}
+      {store != null && <p className="mt-1">Novo restaurante físico ou marca virtual no mesmo NIF: +{eur(store)}/mês cada.</p>}
+      {plan.setup_fee != null && plan.monthly != null && <p className="mt-1">Novo NIF / empresa: adesão {eur(plan.setup_fee)} + {eur(plan.monthly)}/mês no 1.º restaurante físico{store != null ? `, depois +${eur(store)}/mês por cada ponto de venda adicional` : ""}. Backoffice e faturação separados.</p>}
       <p className="mt-1">Valores sem IVA.</p>
     </div>
   );
@@ -559,22 +559,22 @@ function GroupBudget({ plan, reason, extras, calc, setupTotal }: { plan: DeckPla
         <div className="grid gap-4 sm:grid-cols-2">
           {b.groups.map((g) => (
             <div key={g.nif} className="rounded-3xl border border-primary/50 bg-card p-6 shadow-[var(--shadow-glow)]">
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">NIF {g.nif} · {g.locations} {g.locations > 1 ? "restaurantes físicos" : "restaurante físico"}</p>
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">NIF {g.nif} · {compositionLabel(g.locations, g.brands)}</p>
               <p className="mt-2 break-words font-display text-3xl font-bold">{eur(g.total)} <span className="text-sm font-normal text-muted-foreground">/ mês</span></p>
-              <p className="mt-2 text-xs text-muted-foreground">Total {multi ? `NIF ${g.nif}` : ""}: {eur(g.total)}/mês · {g.locations} {g.locations > 1 ? "restaurantes incluídos" : "restaurante incluído"}</p>
-              <dl className="mt-4 space-y-1 text-sm"><div className="flex flex-wrap justify-between gap-2"><dt>Plano + restaurantes físicos</dt><dd>{eur(g.base)}</dd></div>{g.brands > 0 && <div className="flex flex-wrap justify-between gap-2"><dt>{g.brands === 1 ? "Marca virtual" : "Marcas virtuais"} ({g.brands})</dt><dd>{eur(g.brandCost)}</dd></div>}{g.qr > 0 && <div className="flex flex-wrap justify-between gap-2"><dt>QR Code · {g.qr} {g.qr === 1 ? "restaurante" : "restaurantes"}</dt><dd>{eur(g.qrCost)}</dd></div>}{g.reservations > 0 && <div className="flex flex-wrap justify-between gap-2"><dt>Reservas · {g.reservations} {g.reservations === 1 ? "restaurante" : "restaurantes"}</dt><dd>{eur(g.reservationCost)}</dd></div>}</dl>
+              <p className="mt-2 text-xs text-muted-foreground">Total {multi ? `NIF ${g.nif}` : ""}: {eur(g.total)}/mês · {countLabel(g.locations + g.brands, "ponto de venda incluído", "pontos de venda incluídos")}</p>
+              <dl className="mt-4 space-y-1 text-sm"><div className="flex flex-wrap justify-between gap-2"><dt>Plano + restaurantes físicos</dt><dd>{eur(g.base)}</dd></div>{g.brands > 0 && <div className="flex flex-wrap justify-between gap-2"><dt>{brandRowLabel(g.brands)}</dt><dd>{eur(g.brandCost)}</dd></div>}{g.qr > 0 && <div className="flex flex-wrap justify-between gap-2"><dt>QR Code · {physicalLabel(g.qr)}</dt><dd>{eur(g.qrCost)}</dd></div>}{g.reservations > 0 && <div className="flex flex-wrap justify-between gap-2"><dt>Reservas · {physicalLabel(g.reservations)}</dt><dd>{eur(g.reservationCost)}</dd></div>}</dl>
             </div>
           ))}
         </div>
         <div className="rounded-3xl border border-border bg-card/80 p-6">
-          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Resumo global{multi ? " do grupo" : ""}</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{BUDGET_SUMMARY_TITLE}</p>
           <dl className="mt-3 space-y-2 text-sm">
             <div className="flex flex-wrap justify-between gap-3"><dt className="text-muted-foreground">Taxa de Adesão única</dt><dd className="font-semibold">{eur(b.setupTotal)}</dd></div>
             <div className="flex flex-wrap justify-between gap-3"><dt className="text-muted-foreground">Investimento mensal global</dt><dd className="font-semibold">{eur(b.monthlyTotal)} / mês (+ IVA)</dd></div>
-            <div className="flex flex-wrap justify-between gap-3"><dt className="text-muted-foreground">Custo médio por localização física</dt><dd className="font-display text-lg font-bold text-primary">{eur(b.averagePerLocation)} / mês</dd></div>
+            <div className="flex flex-wrap justify-between gap-3"><dt className="text-muted-foreground">{AVERAGE_LABEL}</dt><dd className="font-display text-lg font-bold text-primary">{eur(b.averagePerLocation)} / mês</dd></div>
           </dl>
           {b.missingPrices.length > 0 && <p role="alert" className="mt-3 text-sm text-destructive">Orçamento incompleto: preços por confirmar para {b.missingPrices.join(", ")}.</p>}
-          <p className="mt-3 text-xs text-muted-foreground">Inclui {b.storefronts} localizações{b.brands > 0 ? "/marcas virtuais" : " físicas"} no total{b.brands > 0 ? ` (${b.locations} físicas + ${b.brands} ${b.brands === 1 ? "marca virtual" : "marcas virtuais"})` : ""} · fica por menos de {eur(b.dailyPerStorefront)} por dia por restaurante{b.brands > 0 ? "/marca" : ""}. Valores sem IVA.</p>
+          <p className="mt-3 text-xs text-muted-foreground">{storefrontNote(b)}</p>
         </div>
       </div>
     </div>

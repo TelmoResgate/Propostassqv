@@ -7,7 +7,7 @@ export function QuoteEditor({ structure, answers, onChange, onClose, onConfirm }
   const locations = physicalLocations(structure);
   return <section className="mx-auto max-w-2xl px-5 py-8">
     <h1 className="mb-6 font-display text-3xl font-bold">O seu negócio</h1>
-    <BusinessEditor structure={structure} brands onChange={(s) => onChange({ [BRANDS_KEY]: "sim" }, s)} />
+    <BusinessEditor structure={structure} onChange={(s) => onChange({ [BRANDS_KEY]: "sim" }, s)} />
     {[{ title: "Reservas", topic: "reservas", key: RES_KEY, locs: RES_LOCS }, { title: "QR Code nas mesas", topic: "mesa", key: QR_KEY, locs: QR_LOCS }].map((service) => <fieldset key={service.key} className="mt-6 space-y-3 border-t border-border pt-5">
       <legend className="font-semibold">{service.title}</legend>
       {locations.map((l) => {

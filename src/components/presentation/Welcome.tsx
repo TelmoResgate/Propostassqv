@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 import { BusinessEditor } from "./BusinessEditor";
 import { Button } from "@/components/ui/button";
-import { type Recommendation } from "@/lib/journey";
-import type { Answers, BusinessStructure, StructureNif } from "@/lib/discovery";
-import { eur } from "@/lib/sqv";
+import { BRANDS_KEY, type Recommendation } from "@/lib/journey";
+import { nifComposition, SIMPLEST_STRUCTURE, type Answers, type BusinessStructure, type StructureNif } from "@/lib/discovery";
+import { compositionLabel, eur, physicalLabel } from "@/lib/sqv";
 
 export type LeadInfo = { services?: string[]; channels?: string[]; avg_orders?: number | null; avg_ticket?: number | null; num_locations?: number | null; location?: string | null };
 
@@ -28,16 +28,20 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone, onDra
   onDone: (structure: BusinessStructure | null, answers: Answers) => void;
   onDraft?: (structure: BusinessStructure) => void;
 }) {
-  const [step, setStep] = useState<"confirm" | "count" | "nifs">(structure.welcomeStep ?? (mode === "seguimento" ? "confirm" : "count"));
+  const [step, setStep] = useState<"confirm" | "nifs">(structure.welcomeStep === "confirm" || (!structure.welcomeStep && mode === "seguimento") ? "confirm" : "nifs");
   const [nifs, setNifs] = useState<StructureNif[]>(defaultNifs(structure, info.num_locations ?? 1));
   const [orders] = useState<string>(info.avg_orders ? String(info.avg_orders) : "");
   const [ticket] = useState<string>(info.avg_ticket ? String(info.avg_ticket) : "");
-  const total = nifs.reduce((a, n) => a + n.locations, 0);
+  const parts = nifs.map(nifComposition);
+  const physical = parts.reduce((a, c) => a + c.physical, 0);
+  const virtual = parts.reduce((a, c) => a + c.virtual, 0);
   const finish = (s: BusinessStructure) => {
     const answers: Answers = {};
     if (Number(orders) > 0) answers["comissoes.pedidos"] = Number(orders);
     if (Number(ticket) > 0) answers["estatisticas.ticket"] = Number(ticket);
-    answers["multi.localizacoes"] = (s.nifs ?? []).reduce((a, n) => a + n.locations, 0);
+    answers["multi.localizacoes"] = (s.nifs ?? []).reduce((a, n) => a + nifComposition(n).physical, 0);
+    // The composition already says which restaurants have virtual brands, so that question is not asked again later.
+    answers[BRANDS_KEY] = "sim";
     onDone(s, answers);
   };
   const channels = [...(info.services ?? []), ...(info.channels ?? [])].filter(Boolean);
@@ -50,7 +54,7 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone, onDra
           {step === "confirm" && <>
             <p className="font-display text-xl font-bold">Confirme os dados da nossa reunião</p>
             <dl className="mt-4 space-y-2 text-sm">
-              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Estrutura</dt><dd className="text-right">{total} {total === 1 ? "restaurante" : "restaurantes"} · {nifs.length} {nifs.length === 1 ? "NIF" : "NIFs"}{info.location ? ` (${info.location})` : ""}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Estrutura</dt><dd className="text-right">{compositionLabel(physical, virtual)} · {nifs.length} {nifs.length === 1 ? "NIF" : "NIFs"}{info.location ? ` (${info.location})` : ""}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Canais ativos</dt><dd className="text-right">{channels.join(" + ") || "—"}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Volume de referência</dt><dd className="text-right">{info.avg_orders ? `${Number(info.avg_orders).toLocaleString("pt-PT")} pedidos/mês` : "—"}{info.avg_ticket ? ` · Ticket médio ${eur(Number(info.avg_ticket))}` : ""}</dd></div>
             </dl>
@@ -59,22 +63,13 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone, onDra
               <Button variant="outline" onClick={() => setStep("nifs")}>Ajustar dados</Button>
             </div>
           </>}
-          {step === "count" && <>
-            <p className="font-display text-xl font-bold">Vamos configurar a apresentação à medida do seu negócio</p>
-            <p className="mt-4 text-sm text-muted-foreground">Quantos restaurantes físicos tem?</p>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <Button onClick={() => { const next = [{ ...nifs[0], name: nifs[0]?.name ?? "NIF 1", locations: 1 }]; setNifs(next); setStep("nifs"); onDraft?.({ ...structure, kind: "single", nifs: next, welcomeStep: "nifs" }); }}>Só 1</Button>
-              <Button variant="outline" onClick={() => { const next = total < 2 ? [{ name: "NIF 1", locations: 2 }] : nifs; setNifs(next); setStep("nifs"); onDraft?.({ ...structure, nifs: next, welcomeStep: "nifs" }); }}>2 ou mais</Button>
-              <Button variant="ghost" onClick={() => onDone(null, {})}>Saltar</Button>
-            </div>
-          </>}
           {step === "nifs" && <>
             <p className="font-display text-xl font-bold">Como está organizado o seu negócio?</p>
-            <p className="mt-1 text-sm text-muted-foreground">Indique quantos restaurantes físicos tem em cada NIF (empresa).</p>
+            <p className="mt-1 text-sm text-muted-foreground">Indique quantos pontos de venda tem em cada NIF (empresa). Um ponto de venda é um restaurante físico ou uma marca virtual.</p>
             <div className="mt-4"><BusinessEditor structure={{ ...structure, nifs, welcomeStep: "nifs" }} onChange={(s) => { setNifs(s.nifs ?? []); onDraft?.(s); }} /></div>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button onClick={() => finish({ kind: total > 1 ? "group" : "single", nifs })}>Continuar → Ver proposta</Button>
-              <Button variant="ghost" onClick={() => onDone(null, {})}>Saltar</Button>
+              <Button onClick={() => finish({ kind: physical + virtual > 1 ? "group" : "single", nifs })}>Continuar → Ver proposta</Button>
+              <Button variant="ghost" onClick={() => finish(SIMPLEST_STRUCTURE)}>Saltar</Button>
             </div>
           </>}
         </div>
@@ -92,7 +87,7 @@ export function RecommendationBanner({ rec, plans }: { rec: Recommendation; plan
       {rec.kind === "compare" ? <>
         <p className="mt-2 font-semibold">Compare os planos disponíveis:</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">{plans.map((p) => <div key={p.id} className="rounded-xl bg-card p-3"><p className="font-display font-bold">{p.id} · {p.name}</p><p className="text-muted-foreground">{price(p.id)}</p></div>)}</div>
-      </> : <p className="mt-2 font-semibold">Plano sugerido: {rec.kind} · mensalidade base {price(rec.kind)}{rec.locations > 1 ? ` · ${rec.locations} localizações, adicionais no orçamento abaixo` : ""}</p>}
+      </> : <p className="mt-2 font-semibold">Plano sugerido: {rec.kind} · mensalidade base {price(rec.kind)}{rec.locations > 1 ? ` · ${physicalLabel(rec.locations)}, adicionais no orçamento abaixo` : ""}</p>}
     </div>
   );
 }

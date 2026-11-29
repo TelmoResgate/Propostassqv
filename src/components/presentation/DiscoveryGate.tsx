@@ -40,7 +40,7 @@ export function DiscoveryGate({ topic, structure, answers = {}, onAnswer, onDraf
       <Button onClick={() => topic === "multi" ? changeStep("brands") : multiple ? changeStep("locations") : onAnswer({ [key]: "sim", [locKey]: locations.map((l) => l.id) }, null)}>Sim</Button>
       <Button variant="outline" onClick={() => topic === "multi" ? finishBrands(false) : onAnswer({ [key]: "nao", [locKey]: [] }, null)}>Não</Button>
     </div> : step === "brands" ? <>
-      <div className="mt-6"><BusinessEditor structure={localStructure} brands onChange={(next) => { setLocalStructure(next); onDraft?.({}, next); }} /></div>
+      <div className="mt-6"><BusinessEditor structure={localStructure} onChange={(next) => { setLocalStructure(next); onDraft?.({}, next); }} /></div>
       <Button className="mt-6" disabled={!physicalLocations(localStructure).some((l) => l.brands > 0)} onClick={() => finishBrands(true)}>Continuar</Button>
     </> : <>
       <Button variant="link" className="mt-4 px-0" onClick={() => { const next = picked.length === locations.length ? [] : locations.map((l) => l.id); setPicked(next); onDraft?.({ [locKey]: next }, null); }}>{picked.length === locations.length ? "Limpar seleção" : "Selecionar todos"}</Button>

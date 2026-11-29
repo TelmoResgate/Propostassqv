@@ -1,7 +1,7 @@
 import logo from "@/assets/sqv-logo.png.asset.json";
 import type { BusinessStructure } from "@/lib/discovery";
 import { CONTACT_NAME, CONTACT_PHONE_LABEL, MEETING_URL, restaurantSlug } from "@/lib/presentation-link";
-import { computeConfiguredBudget, eur, publicConditions, type Calc } from "@/lib/sqv";
+import { AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, computeConfiguredBudget, eur, physicalLabel, publicConditions, storefrontNote, type Calc } from "@/lib/sqv";
 
 export type BudgetPdfInput = {
   restaurant: string | null;
@@ -13,7 +13,6 @@ export type BudgetPdfInput = {
 };
 
 type Row = [label: string, value: string];
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Budget-only content of the PDF, taken from the same calculation the budget slide shows. */
 export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, structure }: BudgetPdfInput) {
@@ -22,11 +21,11 @@ export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, str
   const groups = b.groups.map((g, i) => {
     const nif = structure?.nifs?.[i];
     const rows: Row[] = [["Plano + restaurantes físicos", eur(g.base)]];
-    if (g.brands > 0) rows.push([`${g.brands === 1 ? "Marca virtual" : "Marcas virtuais"} (${g.brands})`, eur(g.brandCost)]);
-    if (g.qr > 0) rows.push([`QR Code · ${plural(g.qr, "restaurante", "restaurantes")}`, eur(g.qrCost)]);
-    if (g.reservations > 0) rows.push([`Reservas · ${plural(g.reservations, "restaurante", "restaurantes")}`, g.reservationCost > 0 ? eur(g.reservationCost) : "Incluído no plano"]);
+    if (g.brands > 0) rows.push([brandRowLabel(g.brands), eur(g.brandCost)]);
+    if (g.qr > 0) rows.push([`QR Code · ${physicalLabel(g.qr)}`, eur(g.qrCost)]);
+    if (g.reservations > 0) rows.push([`Reservas · ${physicalLabel(g.reservations)}`, g.reservationCost > 0 ? eur(g.reservationCost) : "Incluído no plano"]);
     return {
-      title: `${nif?.name?.trim() || `NIF ${g.nif}`} · ${plural(g.locations, "restaurante físico", "restaurantes físicos")}`,
+      title: `${nif?.name?.trim() || `NIF ${g.nif}`} · ${compositionLabel(g.locations, g.brands)}`,
       names: (nif?.locationNames ?? []).slice(0, g.locations).map((n) => n.trim()).filter(Boolean).join(" · "),
       rows, total: `${eur(g.total)} / mês`,
     };
@@ -34,9 +33,9 @@ export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, str
   const summary: Row[] = [
     ["Taxa de Adesão única", eur(b.setupTotal)],
     ["Investimento mensal global", `${eur(b.monthlyTotal)} / mês (+ IVA)`],
-    ["Custo médio por localização física", `${eur(b.averagePerLocation)} / mês`],
+    [AVERAGE_LABEL, `${eur(b.averagePerLocation)} / mês`],
   ];
-  const note = `Inclui ${b.storefronts} localizações${b.brands > 0 ? `/marcas virtuais no total (${b.locations} físicas + ${plural(b.brands, "marca virtual", "marcas virtuais")})` : " físicas no total"} · fica por menos de ${eur(b.dailyPerStorefront)} por dia por restaurante${b.brands > 0 ? "/marca" : ""}. Valores sem IVA.`;
+  const note = storefrontNote(b);
   return {
     restaurant: restaurant?.trim() || "o seu restaurante",
     plan: `${plan.id} · ${plan.name}`,
@@ -117,7 +116,7 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
   need(summaryHeight + 6);
   doc.setFillColor(238, 244, 251); doc.roundedRect(left, y, width, summaryHeight, 2.5, 2.5, "F");
   let row = y + 8;
-  font(9, "bold", BLUE); text(d.groups.length > 1 ? "RESUMO GLOBAL DO GRUPO" : "RESUMO GLOBAL", left + 6, row); row += 8;
+  font(9, "bold", BLUE); text(BUDGET_SUMMARY_TITLE.toUpperCase(), left + 6, row); row += 8;
   for (const [label, value] of d.summary) { font(10.5, "normal"); text(label, left + 6, row); font(11.5, "bold"); text(value, right - 6, row, "right"); row += 7.5; }
   font(8.5, "normal", MUTED);
   for (const line of noteLines) { text(line, left + 6, row); row += 4.2; }

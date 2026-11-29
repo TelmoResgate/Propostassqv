@@ -457,3 +457,17 @@ export function randomToken() {
   crypto.getRandomValues(a);
   return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+/** Proposal wording: always "1 restaurante físico / 2 restaurantes físicos" and "1 marca virtual / 2 marcas virtuais". */
+export const countLabel = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const physicalLabel = (n: number) => countLabel(n, "restaurante físico", "restaurantes físicos");
+export const brandLabel = (n: number) => countLabel(n, "marca virtual", "marcas virtuais");
+export const compositionLabel = (physical: number, brands: number) => brands > 0 ? `${physicalLabel(physical)} + ${brandLabel(brands)}` : physicalLabel(physical);
+export const brandRowLabel = (brands: number) => `${brands === 1 ? "Marca virtual" : "Marcas virtuais"} (${brands})`;
+export const BUDGET_SUMMARY_TITLE = "Resumo do seu investimento";
+export const AVERAGE_LABEL = "Custo médio mensal por restaurante físico";
+/** Closing line of the budget summary, shared by the slide and the PDF. */
+export function storefrontNote(b: { storefronts: number; locations: number; brands: number; dailyPerStorefront: number }) {
+  const included = b.brands > 0 ? `${countLabel(b.storefronts, "ponto de venda", "pontos de venda")} (${compositionLabel(b.locations, b.brands)})` : physicalLabel(b.locations);
+  return `Inclui ${included} · fica por menos de ${eur(b.dailyPerStorefront)} por dia por restaurante${b.brands > 0 ? "/marca" : ""}. Valores sem IVA.`;
+}

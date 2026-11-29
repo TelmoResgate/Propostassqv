@@ -22,6 +22,13 @@ it("o PDF mostra o mesmo orçamento do ecrã: 419,20 € mensais e 139,73 € po
   expect(d.groups).toHaveLength(2);
   expect(flat(d.groups[0]?.rows)).toContain("Incluído no plano");
   expect(d.groups[0]?.names).toBe("Art Poke Bowl");
+  expect(d.groups.map((g) => g.title)).toEqual(["NIF 1 · 1 restaurante físico", "NIF 2 · 2 restaurantes físicos + 1 marca virtual"]);
+  expect(flat(d.groups[1]?.rows)).toContain("Marca virtual (1)");
+  expect(flat(d.groups[1]?.rows)).toContain("QR Code · 2 restaurantes físicos");
+  expect(flat(d.groups[1]?.rows)).toContain("Reservas · 1 restaurante físico");
+  expect(flat(d.summary)).toContain("Custo médio mensal por restaurante físico");
+  expect(flat(d.note)).toContain("4 pontos de venda (3 restaurantes físicos + 1 marca virtual)");
+  expect(flat(d)).not.toMatch(/\b1 (locais|marcas|restaurantes)\b|localizaç/);
 });
 
 it("o PDF usa a adesão final e nunca mostra descontos internos", () => {
