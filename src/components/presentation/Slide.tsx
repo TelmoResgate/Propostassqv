@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
-import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc, AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, countLabel, physicalLabel, storefrontNote } from "@/lib/sqv";
+import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc, hasOnlineStore, reservationUpgrade, AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, countLabel, physicalLabel, storefrontNote } from "@/lib/sqv";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
+import { PLAN_KEY } from "@/lib/journey";
 import { CurrentServices } from "./ServiceQuestions";
 import { ServiceComparison } from "./ServiceComparison";
 import { BudgetActions } from "./BudgetActions";
@@ -23,6 +24,10 @@ export type DeckData = {
   calc: Calc;
   plan: DeckPlan | null;
   plans?: DeckPlan[];
+  /** Plan suggested by the answers; the plan in force is `plan`. */
+  suggestedPlan?: string | null;
+  /** Restaurants where the lead wants reservations, even when the plan in force leaves them out. */
+  wantedReservations?: string[];
   commercialConditions?: string | null;
   setupTotal?: number | undefined;
   planReason: string | null;
@@ -51,9 +56,9 @@ export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext }: {
     <div key={id} className="@container animate-in fade-in slide-in-from-bottom-2 duration-500 h-full">
       {id === "intro" ? <Intro name={name} needs={data.needs} />
         : id === "calculadora" ? <Calculator calc={data.calc} onCalc={onCalc} />
-        : id === "estrategia" ? <StrategySlide calc={data.calc} onCalc={onCalc} />
+        : id === "estrategia" ? (hasOnlineStore(data.plan?.id) ? <StrategySlide calc={data.calc} onCalc={onCalc} /> : <NoStoreNotice plans={data.plans ?? []} onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined} />)
         : id === "lucro" ? <ProfitSlide calc={data.calc} onCalc={onCalc} />
-        : id === "plano" ? <PlanSlide answers={data.answers ?? {}} plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} restaurant={data.restaurant} structure={data.structure} />
+        : id === "plano" ? <PlanSlide suggested={data.suggestedPlan ?? data.plan?.id ?? null} wantedReservations={data.wantedReservations ?? []} onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined} answers={data.answers ?? {}} plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} restaurant={data.restaurant} structure={data.structure} />
         : id === "servicos" ? <CurrentServices answers={data.answers ?? {}} structure={data.structure ?? {}} onChange={onAnswers} onContinue={onNext} />
         : id === "fim" ? <Closing data={data} name={name} onJoin={onJoin} />
         : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} />}
@@ -490,17 +495,36 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0 rounded-2xl bg-muted/60 p-4"><p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 break-words font-display text-xl font-bold">{value}</p></div>;
 }
 
-function PlanSlide({ plan, plans, conditions, reason, extras, calc, setupTotal, answers, restaurant, structure }: { plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined; answers: Answers; restaurant: string | null; structure?: BusinessStructure | undefined }) {
+/** S1 has no online store or app, so the direct-sales simulator gives way to this notice. */
+function NoStoreNotice({ plans, onPlan }: { plans: DeckPlan[]; onPlan?: ((planId: string) => void) | undefined }) {
+  return <div className="flex h-full flex-col justify-center">
+    <Kicker>Estratégia e poupança SQV</Kicker>
+    <h2 className="mt-3 max-w-3xl font-display text-3xl font-bold sm:text-4xl">O plano S1 não inclui loja online.</h2>
+    <p className="mt-4 max-w-2xl text-lg text-muted-foreground">Caso pretenda ter Loja Online deverá escolher S2 ou S3.</p>
+    {onPlan && <div className="mt-8 flex flex-wrap gap-3">
+      {plans.filter((p) => hasOnlineStore(p.id)).map((p) => <Button key={p.id} size="lg" variant={p.id === "S3" ? "default" : "outline"} onClick={() => onPlan(p.id)}>Escolher {p.id}</Button>)}
+    </div>}
+  </div>;
+}
+
+function PlanSlide({ plan, plans, conditions, reason, extras, calc, setupTotal, answers, restaurant, structure, suggested, wantedReservations, onPlan }: { plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined; answers: Answers; restaurant: string | null; structure?: BusinessStructure | undefined; suggested: string | null; wantedReservations: string[]; onPlan?: ((planId: string) => void) | undefined }) {
   const group = !!plan;
+  const intro = onPlan ? `${suggested ? `Sugerimos o ${suggested} com base nas suas respostas. ` : ""}Escolha o plano que melhor se adapta a si: o orçamento atualiza automaticamente.` : reason;
+  // Only for a lead who uses a reservations service today: what the add-on would cost next to S3.
+  const upgrade = plan?.id === "S2" && answers["reservas.servico_ativo"] === "sim" ? reservationUpgrade(calc, wantedReservations, plans, extras) : null;
   return <div className="space-y-8">
     <header>
       <Kicker>Planos e preços</Kicker>
       <h2 className="mt-3 font-display text-3xl font-bold sm:text-4xl">Escolha o plano para o seu restaurante</h2>
-      {reason && <p className="mt-3 max-w-3xl text-sm text-muted-foreground">{reason}</p>}
+      {intro && <p className="mt-3 max-w-3xl text-sm text-muted-foreground">{intro}</p>}
     </header>
-    <PlanComparison plans={plans} recommendedId={plan?.id ?? null} conditions={conditions} />
+    <PlanComparison plans={plans} recommendedId={suggested} conditions={conditions} selectedId={plan?.id ?? null} onSelect={onPlan ? (p) => onPlan(p.id) : undefined} />
+    {upgrade && <div className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary pl-4 text-sm" role="note">
+      <p className="min-w-0">Com o S2 + Sistema de Reservas pagaria {eur(upgrade.withAddon)}/mês. Com o S3, que já inclui reservas, paga {eur(upgrade.bundled)}/mês: <span className="font-semibold text-success">poupa {eur(upgrade.saving)}/mês</span>.</p>
+      {onPlan && <Button size="sm" variant="outline" onClick={() => onPlan("S3")}>Mudar para S3</Button>}
+    </div>}
     {plan && <ServiceComparison answers={answers} calc={calc} plan={plan} extras={extras} plans={plans} />}
-    {group && plan && <section className="border-t border-border pt-8" aria-label="Orçamento por empresa"><GroupBudget plan={plan} reason={reason} extras={extras} calc={calc} setupTotal={setupTotal} /></section>}
+    {group && plan && <section className="border-t border-border pt-8" aria-label="Orçamento por empresa"><GroupBudget plan={plan} recommended={plan.id === suggested} reason={onPlan ? null : reason} extras={extras} calc={calc} setupTotal={setupTotal} /></section>}
     {plan && <BudgetActions restaurant={restaurant} plan={plan} extras={extras} calc={calc} setupTotal={setupTotal} structure={structure} />}
     {!group && extras.length > 0 && <section className="border-t border-border pt-6"><h3 className="font-display text-xl font-semibold">Serviços adicionais</h3><ExtraCatalog extras={extras} />{plan && <ExpansionNote plan={plan} extras={extras} />}</section>}
   </div>;
@@ -539,14 +563,14 @@ function ExpansionNote({ plan, extras }: { plan: DeckPlan; extras: DeckExtra[] }
   );
 }
 
-function GroupBudget({ plan, reason, extras, calc, setupTotal }: { plan: DeckPlan; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined }) {
+function GroupBudget({ plan, recommended, reason, extras, calc, setupTotal }: { plan: DeckPlan; recommended: boolean; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined }) {
   const computed = computeConfiguredBudget(calc, plan, extras);
   const b = { ...computed, setupTotal: setupTotal ?? computed.setupTotal };
   const multi = b.nifCount > 1;
   return (
     <div className="grid h-full items-start gap-8 lg:grid-cols-[0.9fr_1.1fr]">
       <div>
-        <Kicker>Plano recomendado · orçamento</Kicker>
+        <Kicker>{recommended ? "Plano recomendado" : "Plano escolhido"} · orçamento</Kicker>
         <h2 className="mt-3 font-display text-5xl font-bold tracking-tight">{plan.id} · {plan.name}</h2>
         {reason && <p className="mt-5 max-w-xl text-lg text-muted-foreground">{reason}</p>}
         <ul className="mt-6 space-y-3">
@@ -593,7 +617,7 @@ function Closing({ data, name, onJoin }: { data: DeckData; name: string; onJoin?
         <Box title="Desafios identificados" items={data.needs.map(needLabel)} />
         <Box title="Soluções apresentadas" items={solutions} />
         <div className="rounded-2xl border border-border bg-card/70 p-5">
-          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Plano recomendado</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{data.plan && data.suggestedPlan && data.plan.id !== data.suggestedPlan ? "Plano escolhido" : "Plano recomendado"}</p>
           {data.plan ? (<>
             <p className="mt-2 font-display text-2xl font-bold">{data.plan.id} · {data.plan.name}</p>
             <p className="mt-1 text-primary">{eur(budget?.monthlyTotal ?? data.plan.monthly)}/mês · adesão {eur(data.setupTotal ?? budget?.setupTotal ?? data.plan.setup_fee)}</p>

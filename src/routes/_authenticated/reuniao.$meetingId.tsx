@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { MeetingLogo } from "@/components/MeetingLogo";
 import { Button } from "@/components/ui/button";
 import { SubscriptionConfigurator } from "@/components/pricing/SubscriptionConfigurator";
-import { discoveryCalc, discoveryDeck, hiddenSlides } from "@/lib/journey";
+import { discoveryCalc, discoveryDeck, hiddenSlides, PLAN_KEY, planChoice } from "@/lib/journey";
 import { ConsultantServiceQuestions } from "@/components/presentation/ServiceQuestions";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { linkExpired, linkExpiry, presentationPath } from "@/lib/presentation-link";
@@ -102,14 +102,24 @@ function Control() {
     return save({ selected_plan: id, calc: { ...normalizeCalc({ ...calc, nifs }), structureConfirmed: confirmed, monthly: b.monthlyTotal },
       plan_reason: m.selected_plan === id ? m.plan_reason : `Plano ${id} — ${selected.name}, ajustado às necessidades identificadas.` });
   };
+  // The slide shows what the lead sees: their own plan choice, when they made one, over the meeting's plan.
+  const choice = planChoice((lead.discovery_answers ?? {}) as Answers, plan, plans.filter((p) => p.validated), calc, (lead.business_structure ?? {}) as BusinessStructure);
+  // Picking a plan here is the consultant's decision, so it replaces whatever the lead had chosen.
+  const pickPlan = async (id: string) => {
+    if (!(await selectSubscription(id))) return;
+    const { error } = await supabase.from("leads").update({ discovery_answers: { ...(lead.discovery_answers as Answers), [PLAN_KEY]: "" } }).eq("id", lead.id);
+    if (error) toast.error("Não foi possível repor a escolha da lead.");
+    else void qc.invalidateQueries({ queryKey: ["lead", lead.id] });
+  };
   const data: DeckData = {
     restaurant: lead.restaurant, needs: lead.needs,
     answers: lead.discovery_answers as Answers,
     structure: (lead.business_structure ?? {}) as BusinessStructure,
     modules: modules.filter((x) => deck.includes(x.id)),
-    calc,
-    plan, plans: plans.filter((p) => p.validated), commercialConditions: settings.commercial_conditions,
-    planReason: m.plan_reason, extras: extras.filter((e) => e.validated),
+    calc: choice.calc,
+    plan: choice.plan, plans: plans.filter((p) => p.validated), suggestedPlan: choice.suggestedId, wantedReservations: choice.wantedReservations,
+    commercialConditions: settings.commercial_conditions,
+    planReason: choice.ownChoice ? null : m.plan_reason, extras: extras.filter((e) => e.validated),
     registerUrl: settings.register_url, demoUrl: settings.demo_url,
   };
   const publicPath = m.public_token ? presentationPath(m.public_token, lead.restaurant) : null;
@@ -231,10 +241,12 @@ function Control() {
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plano</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {plans.map((p) => (
-                <button key={p.id} disabled={!p.validated || p.monthly == null} onClick={() => selectSubscription(p.id)}
+                <button key={p.id} disabled={!p.validated || p.monthly == null} onClick={() => void pickPlan(p.id)}
                   className={cn("rounded-lg border py-2 font-display font-bold", m.selected_plan === p.id ? "border-primary bg-primary/10 text-primary" : "border-border")}>{p.id}</button>
               ))}
             </div>
+            <p className="mt-3 text-xs text-muted-foreground">Sugerido pelas respostas: {choice.suggestedId ?? "—"}</p>
+            {choice.ownChoice && choice.plan && <p className="mt-2 rounded-lg border border-primary/40 bg-primary/10 p-3 text-xs font-semibold">A lead escolheu o {choice.plan.id}: é esse o orçamento que ela vê no diapositivo. Escolher um plano aqui substitui a escolha dela.</p>}
             <NifEditor nifs={calc.nifs} onChange={setNifs} />
             <p className="mt-3 text-xs text-muted-foreground">Respostas da lead: {(lead.business_structure as BusinessStructure).responseStatus === "validated" ? "Validado" : "Rascunho"}{lead.discovery_updated_at ? ` · Atualizadas às ${new Date(lead.discovery_updated_at).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}` : ""}</p>
             <SubscriptionConfigurator calc={calc} onChange={configureSubscription} />

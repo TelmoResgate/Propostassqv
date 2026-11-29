@@ -94,3 +94,24 @@ export function discoveryDeck(deck: string[], modules: { id: string; title: stri
   if (first >= 0) ids.splice(first, 0, SERVICES_SLIDE);
   return [...ids, ...["intro", "calculadora", "estrategia", "lucro", "plano", "fim"].filter((id) => selected.has(id))];
 }
+
+export const PLAN_KEY = "plano.escolhido";
+/** Meeting plan in force when the lead chose: a later change by the consultant voids the choice. */
+export const PLAN_BASE_KEY = "plano.base";
+export const planChoicePatch = (planId: string, meetingPlan: { id: string } | null): Answers => ({ [PLAN_KEY]: planId, [PLAN_BASE_KEY]: meetingPlan?.id ?? "" });
+/**
+ * The plan in force is the lead's own choice when there is one, otherwise the meeting's plan.
+ * The suggestion follows the answers and never moves with the choice. A lead who moves to S2
+ * on their own gets no reservations add-on in the budget; the wanted restaurants are returned apart.
+ */
+export function planChoice<P extends { id: string }>(answers: Answers, meetingPlan: P | null, plans: P[], calc: Calc, structure: BusinessStructure) {
+  const stored = answers[PLAN_KEY];
+  const current = answers[PLAN_BASE_KEY] === (meetingPlan?.id ?? "");
+  const chosen = current && typeof stored === "string" ? plans.find((p) => p.id === stored) : undefined;
+  const plan = chosen ?? meetingPlan;
+  const rec = recommendPlan(answers, structure);
+  const suggestedId = (rec.kind === "S2" || rec.kind === "S3") && plans.some((p) => p.id === rec.kind) ? rec.kind : meetingPlan?.id ?? null;
+  const ownChoice = !!chosen && chosen.id !== meetingPlan?.id;
+  return { plan, suggestedId, ownChoice, wantedReservations: calc.reservationLocations,
+    calc: ownChoice && chosen.id === "S2" ? { ...calc, reservationLocations: [] } : calc };
+}

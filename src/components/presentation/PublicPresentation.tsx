@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { RecommendationBanner, Welcome, type LeadInfo } from "@/components/presentation/Welcome";
-import { hiddenSlides, recommendPlan, discoveryCalc, discoveryDeck, moduleTopic, topicAnswer, consultantOnlyAnswer } from "@/lib/journey";
+import { hiddenSlides, recommendPlan, discoveryCalc, discoveryDeck, moduleTopic, PLAN_KEY, planChoice, planChoicePatch, topicAnswer, consultantOnlyAnswer } from "@/lib/journey";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,7 +10,7 @@ import { DiscoveryGate } from "@/components/presentation/DiscoveryGate";
 import { CurrentServices } from "@/components/presentation/ServiceQuestions";
 import { QuoteEditor } from "@/components/presentation/QuoteEditor";
 import { usePublicDiscovery } from "@/lib/usePublicDiscovery";
-import { computeConfiguredBudget, normalizeCalc, type Calc } from "@/lib/sqv";
+import { computeConfiguredBudget, normalizeCalc, setupForPlan, type Calc } from "@/lib/sqv";
 import type { DeckModule, DeckPlan, DeckExtra } from "@/components/presentation/Slide";
 
 import { Clock, MessageCircle } from "lucide-react";
@@ -71,24 +71,26 @@ export function PublicPresentation({ token }: { token: string }) {
   const modules = (q.data["module_content"] as DeckModule[]) ?? [];
   const plans = (q.data["plans"] as DeckPlan[]) ?? [];
   const rec = recommendPlan(ans, st);
-  const plan = (q.data["plan"] as DeckPlan | null) ?? null;
-  const calc = discoveryCalc(normalizeCalc((q.data["calc"] as Partial<Calc>) ?? {}), st, ans);
+  const meetingPlan = (q.data["plan"] as DeckPlan | null) ?? null;
+  // The lead's own plan choice travels with the answers; the meeting's plan is only the starting point.
+  const choice = planChoice(ans, meetingPlan, plans, discoveryCalc(normalizeCalc((q.data["calc"] as Partial<Calc>) ?? {}), st, ans), st);
+  const plan = choice.plan; const calc = choice.calc;
   const extras = (q.data["extras"] as DeckExtra[]) ?? [];
   const budget = plan ? computeConfiguredBudget(calc, plan, extras) : null;
   const hidden = hiddenSlides(ans, modules, st);
   const originalNifs = normalizeCalc((q.data["calc"] as Partial<Calc>) ?? {}).nifs.length;
-  const setupTotal = typeof q.data["setup_total"] === "number" ? Math.round(q.data["setup_total"] / originalNifs * calc.nifs.length * 100) / 100 : null;
+  const setupTotal = setupForPlan(q.data["setup_total"] as number | null, meetingPlan?.setup_fee, plan?.setup_fee, originalNifs, calc.nifs.length);
   const storedAnswers = (q.data["answers"] as Answers) ?? {};
   // Consultant-only choices always come from the saved meeting, never from this viewer's draft.
   const displayAnswers: Answers = Object.fromEntries([...Object.entries(ans).filter(([key]) => !consultantOnlyAnswer(key)), ...Object.entries(storedAnswers).filter(([key]) => consultantOnlyAnswer(key))]);
-  const payload = { ...q.data, setup_total: setupTotal, structure: st, answers: displayAnswers,
+  const payload = { ...q.data, plan, suggested_plan: choice.suggestedId, wanted_reservations: choice.wantedReservations, setup_total: setupTotal, structure: st, answers: displayAnswers,
     modules: discoveryDeck((q.data["modules"] as string[]) ?? [], modules),
     module_content: modules.filter((m) => !hidden.includes(m.id)),
     calc: { ...calc, monthly: budget?.monthlyTotal ?? calc.monthly },
-    plan_reason: rec.kind === "S2" || rec.kind === "S3" ? `As suas respostas sugerem o ${rec.kind}; o orçamento abaixo mantém o plano escolhido com o comercial.` : q.data["plan_reason"],
+    plan_reason: choice.ownChoice ? null : q.data["plan_reason"],
   };
   return <><div className="flex flex-wrap items-center justify-between gap-3 bg-background px-5 py-3">{saveMessage}{!closed && <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => setEditing(true)}>Editar respostas</Button><Button size="sm" disabled={status === "saving"} onClick={() => void confirm()}>Confirmar respostas</Button></div>}</div><PresentationViewer key={token} storageKey={`sqv-slide-${token}`} payload={payload} hidden={hidden}
-    onAnswers={closed ? undefined : (patch) => persist(patch, st)}
+    onAnswers={closed ? undefined : (patch) => persist(typeof patch[PLAN_KEY] === "string" ? { ...patch, ...planChoicePatch(patch[PLAN_KEY], meetingPlan) } : patch, st)}
     gate={(id) => {
       const m = modules.find((m) => m.id === id);
       const topic = m ? moduleTopic(m) : null;

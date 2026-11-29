@@ -11,9 +11,12 @@ export type PricingPlan = {
 };
 export type PricingExtra = { id: string; name: string; price: number | null; unit: string | null; description: string | null };
 
-export function PlanComparison({ plans, recommendedId, action, conditions }: {
+export function PlanComparison({ plans, recommendedId, action, conditions, selectedId, onSelect }: {
   plans: PricingPlan[];
   recommendedId?: string | null;
+  /** With onSelect the cards become a single choice; the recommended mark stays where it is. */
+  selectedId?: string | null;
+  onSelect?: ((plan: PricingPlan) => void) | undefined;
   action?: ((plan: PricingPlan) => ReactNode) | null;
   conditions?: string | null;
 }) {
@@ -30,7 +33,10 @@ export function PlanComparison({ plans, recommendedId, action, conditions }: {
     <div className="grid items-stretch gap-4 @2xl:grid-cols-3">
       {plans.map((plan) => {
         const recommended = plan.id === recommendedId;
-        return <article key={plan.id} aria-label={`Plano ${plan.id}`} className={cn("flex min-w-0 flex-col rounded-lg border bg-card p-5", recommended ? "border-primary ring-1 ring-primary" : "border-border")}>
+        const selected = plan.id === selectedId;
+        const highlighted = selectedId != null ? selected : recommended;
+        return <article key={plan.id} aria-label={`Plano ${plan.id}`} onClick={onSelect && !selected ? () => onSelect(plan) : undefined}
+          className={cn("flex min-w-0 flex-col rounded-lg border bg-card p-5 transition-colors", highlighted ? "border-primary ring-1 ring-primary" : "border-border", onSelect && !selected && "cursor-pointer hover:border-primary/60")}>
           <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
             <span className="font-display text-sm font-bold text-primary">{plan.id}</span>
             {recommended && <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary"><Sparkles className="h-3 w-3" /> Recomendado</span>}
@@ -46,6 +52,8 @@ export function PlanComparison({ plans, recommendedId, action, conditions }: {
           </ul>
           {publicConditions(plan.conditions) && <p className="mt-5 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">{publicConditions(plan.conditions)}</p>}
           {action && <div className="mt-5">{action(plan)}</div>}
+          {onSelect ? <Button className="mt-5 w-full" variant={selected ? "default" : "outline"} aria-pressed={selected}>{selected ? <><Check /> Selecionado</> : `Escolher ${plan.id}`}</Button>
+            : selected && <p className="mt-5 flex items-center gap-1 text-sm font-semibold text-primary"><Check className="h-4 w-4" /> Selecionado</p>}
         </article>;
       })}
     </div>

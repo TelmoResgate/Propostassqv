@@ -244,6 +244,28 @@ export function computeConfiguredBudget(value: Partial<Calc>, plan: { id: string
       (groups.some((g) => g.reservations > 1) || (["S1", "S3"].includes(plan.id) && c.reservationLocations.some((id) => !id.endsWith(":0")))) && !extras.some((e) => e.id === "reservas_multi") ? "Reservas Multi" : ""].filter(Boolean) };
 }
 
+type CatalogPlan = { id: string; monthly: number | null; setup_fee: number | null };
+type CatalogExtra = { id: string; price: number | null; name: string; unit: string | null };
+/** Plans that sell online: S1 is website + reservations only, so the direct-sales simulator does not apply to it. */
+export const hasOnlineStore = (planId: string | null | undefined) => planId !== "S1";
+
+/** Reservations as an S2 add-on versus S3, which bundles them at the first restaurant; both totals come from the catalog. */
+export function reservationUpgrade(value: Partial<Calc>, reservationLocations: string[], plans: CatalogPlan[], extras: CatalogExtra[]) {
+  const s2 = plans.find((p) => p.id === "S2"); const s3 = plans.find((p) => p.id === "S3");
+  if (!s2 || !s3 || s2.monthly == null || s3.monthly == null || !reservationLocations.length) return null;
+  const c = { ...normalizeCalc(value), reservationLocations };
+  const withAddon = computeConfiguredBudget(c, s2, extras).monthlyTotal;
+  const bundled = computeConfiguredBudget(c, s3, extras).monthlyTotal;
+  const saving = Math.round((withAddon - bundled) * 100) / 100;
+  return saving > 0 ? { withAddon, bundled, saving } : null;
+}
+
+/** The public link only receives the final setup amount of the meeting's plan; another plan keeps the same proportion of its own setup fee. */
+export function setupForPlan(meetingSetup: number | null | undefined, meetingFee: number | null | undefined, planFee: number | null | undefined, meetingNifs: number, nifs: number): number | null {
+  if (typeof meetingSetup !== "number" || !meetingFee || planFee == null || meetingNifs < 1) return null;
+  return Math.round(meetingSetup / meetingNifs * nifs * (planFee / meetingFee) * 100) / 100;
+}
+
 /** Remove internal commercial clauses while retaining public quarterly discounts and menu promotions. */
 export function publicConditions(text: string | null | undefined): string {
   return (text ?? "").split(/(?<=[.;\n])\s*|\s*[·|]\s*/).filter((part) => !/descont.*(?:autoriz|máxim|maxim)|TR(?:10|20|30|50)\b|c[oó]dig.*descont/i.test(part)).join(" ").trim();

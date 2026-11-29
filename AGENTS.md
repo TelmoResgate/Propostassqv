@@ -43,8 +43,8 @@ use the editor.
 - Exclude internal setup discount codes/percentages from public RPC payloads and sanitize commercial clauses at the boundary; public screens only receive the final setup amount.
 - Build default decks from all active library modules in sort order; normalize selected decks to the same order so planning and both viewers stay aligned.
 - Store editable public response metadata with business structure; serialize debounced token-authorized saves and lock edits only after confirmed adherence to prevent stale writes and unauthorized changes.
-- The business editor collects counts only (points of sale, physical restaurants, virtual brands per restaurant) through the composition helpers in `src/lib/discovery.ts`; no names or addresses, and charges stay in the shared calculator.
-- Keep proposal wording and pluralization (physical restaurants, virtual brands, summary labels) in the label helpers of `src/lib/sqv.ts` so the budget slide and the PDF never diverge.
+- The business editor collects counts only (points of sale, physical restaurants, virtual brands) via the composition helpers in `src/lib/discovery.ts`; charges stay in the shared calculator.
+- Keep proposal wording and pluralization in the label helpers of `src/lib/sqv.ts` so the budget slide and the PDF never diverge.
 - Validate logo uploads centrally and isolate each consultant's files by their authenticated user folder; sharing requires a permitted public logos bucket.
 - Compute the strategy delivery fee independently in `sqv.ts`; preserve the stored full proposal monthly amount and use service allocations only in their own comparisons.
 - Keep current-service answers under canonical topic keys in discovery JSON and reuse the CurrentServices screen for the public link and the consultant so token autosave remains the single public save path; module slides carry no questions.
@@ -53,3 +53,4 @@ use the editor.
 - Generate the budget PDF in the browser from `budgetDocument` in `src/lib/budget-pdf.ts`, which reuses the shared budget calculation and the official SQV logo asset; load the PDF library only on click so server rendering never evaluates it.
 - Keep the consultant's contact details and meeting-booking URL as constants in `src/lib/presentation-link.ts`; the budget slide and the PDF read them from there.
 - Gate strategy benefit claims in the presentation using shared calculator results; never claim customer savings or preserved receipts when the current scenario contradicts them.
+- Resolve the plan in force with `planChoice` in `src/lib/journey.ts` for both viewers: the lead's choice lives in the discovery answers (token autosave) and is void once the consultant changes the meeting plan; per-plan rules stay in `sqv.ts`.
