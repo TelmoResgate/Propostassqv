@@ -18,7 +18,6 @@ export function BusinessEditor({ structure, onChange, brands = false }: { struct
       {Array.from({ length: n.locations }, (_, j) => <div key={j} className="space-y-2 pl-3 border-l border-border">
         <p className="text-sm font-semibold">Restaurante {j + 1}</p>
         <Input aria-label={`Nome do restaurante ${i + 1}:${j + 1}`} placeholder="Nome do restaurante" value={n.locationNames?.[j] ?? ""} onChange={(e) => update(i, { locationNames: Array.from({ length: n.locations }, (_, k) => k === j ? e.target.value : n.locationNames?.[k] ?? "") })} />
-        <Input aria-label={`Morada do restaurante ${i + 1}:${j + 1}`} placeholder="Morada" value={n.locationAddresses?.[j] ?? ""} onChange={(e) => update(i, { locationAddresses: Array.from({ length: n.locations }, (_, k) => k === j ? e.target.value : n.locationAddresses?.[k] ?? "") })} />
         {brands && <>
           <label className="flex items-center justify-between gap-3 text-sm">Marcas virtuais
             <Input className="w-20" type="number" min={0} max={50} aria-label={`Marcas virtuais ${i + 1}:${j + 1}`} value={n.virtualBrands?.[j] ?? 0} onChange={(e) => update(i, { virtualBrands: Array.from({ length: n.locations }, (_, k) => k === j ? Math.max(0, Math.min(50, Number(e.target.value) || 0)) : n.virtualBrands?.[k] ?? 0) })} />

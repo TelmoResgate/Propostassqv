@@ -1,4 +1,7 @@
 # Melhorias SQV Sales Studio
+- [x] Retirar a morada do formulário da lead — só fica o nome de cada restaurante.
+- [x] Convite Google Meet com «Agendar uma reunião» no ecrã do orçamento — por abrir numa proposta real.
+- [x] PDF só com o orçamento final e logótipo oficial SQV — PDF de exemplo gerado no navegador e revisto.
 - [x] Ecrã único «Serviços atuais» antes de Reservas e QR Code, com módulos sem perguntas e salto automático — validado numa proposta temporária, incluindo reabertura e telemóvel.
 - [x] Interpretar o valor pago por restaurante físico ou total do negócio (TheFork) e mostrar a base na comparação — 119,70 € e 650 € confirmados; correção da base pelo comercial preservada.
 - [x] Isolar mensalidade de delivery/takeaway no simulador, mantendo os totais da proposta — reunião de referência: 231,40€ delivery, proposta 419,20€, benefício -1,90€.

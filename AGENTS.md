@@ -49,3 +49,5 @@ use the editor.
 - Keep current-service answers under canonical topic keys in discovery JSON and reuse the CurrentServices screen for the public link and the consultant so token autosave remains the single public save path; module slides carry no questions.
 - Derive the current-services slide in `discoveryDeck` before the first Reservas/QR Code module instead of storing it; one on/off answer per service drives module skipping, budget locations and comparisons.
 - Resolve how a current-service amount is read (per physical restaurant or whole business) in `serviceCostBasis` in `sqv.ts`; a stored basis overrides the provider default so consultant corrections persist.
+- Generate the budget PDF in the browser from `budgetDocument` in `src/lib/budget-pdf.ts`, which reuses the shared budget calculation and the official SQV logo asset; load the PDF library only on click so server rendering never evaluates it.
+- Keep the consultant's contact details and meeting-booking URL as constants in `src/lib/presentation-link.ts`; the budget slide and the PDF read them from there.

@@ -3,6 +3,7 @@ import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, comp
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { CurrentServices } from "./ServiceQuestions";
 import { ServiceComparison } from "./ServiceComparison";
+import { BudgetActions } from "./BudgetActions";
 import { Button } from "@/components/ui/button";
 import type { Media } from "@/lib/queries";
 import { ExtraCatalog, PlanComparison, type PricingPlan } from "@/components/pricing/PlanComparison";
@@ -52,7 +53,7 @@ export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext }: {
         : id === "calculadora" ? <Calculator calc={data.calc} onCalc={onCalc} />
         : id === "estrategia" ? <StrategySlide calc={data.calc} onCalc={onCalc} />
         : id === "lucro" ? <ProfitSlide calc={data.calc} onCalc={onCalc} />
-        : id === "plano" ? <PlanSlide answers={data.answers ?? {}} plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} />
+        : id === "plano" ? <PlanSlide answers={data.answers ?? {}} plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} restaurant={data.restaurant} structure={data.structure} />
         : id === "servicos" ? <CurrentServices answers={data.answers ?? {}} structure={data.structure ?? {}} onChange={onAnswers} onContinue={onNext} />
         : id === "fim" ? <Closing data={data} name={name} onJoin={onJoin} />
         : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} />}
@@ -450,7 +451,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0 rounded-2xl bg-muted/60 p-4"><p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 break-words font-display text-xl font-bold">{value}</p></div>;
 }
 
-function PlanSlide({ plan, plans, conditions, reason, extras, calc, setupTotal, answers }: { plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined; answers: Answers }) {
+function PlanSlide({ plan, plans, conditions, reason, extras, calc, setupTotal, answers, restaurant, structure }: { plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined; answers: Answers; restaurant: string | null; structure?: BusinessStructure | undefined }) {
   const group = !!plan;
   return <div className="space-y-8">
     <header>
@@ -461,6 +462,7 @@ function PlanSlide({ plan, plans, conditions, reason, extras, calc, setupTotal, 
     <PlanComparison plans={plans} recommendedId={plan?.id ?? null} conditions={conditions} />
     {plan && <ServiceComparison answers={answers} calc={calc} plan={plan} extras={extras} plans={plans} />}
     {group && plan && <section className="border-t border-border pt-8" aria-label="Orçamento por empresa"><GroupBudget plan={plan} reason={reason} extras={extras} calc={calc} setupTotal={setupTotal} /></section>}
+    {plan && <BudgetActions restaurant={restaurant} plan={plan} extras={extras} calc={calc} setupTotal={setupTotal} structure={structure} />}
     {!group && extras.length > 0 && <section className="border-t border-border pt-6"><h3 className="font-display text-xl font-semibold">Serviços adicionais</h3><ExtraCatalog extras={extras} />{plan && <ExpansionNote plan={plan} extras={extras} />}</section>}
   </div>;
 }

@@ -1,5 +1,9 @@
 export const LINK_DAYS = 7;
 export const REACTIVATION_PHONE = "351916491770";
+export const CONTACT_NAME = "Telmo Resgate";
+export const CONTACT_PHONE_LABEL = "916 491 770";
+/** Consultant's public booking page for a Google Meet presentation. */
+export const MEETING_URL = "https://calendar.app.google/F7ZtiUgBWBYGk5q68";
 
 export function restaurantSlug(name: string | null | undefined) {
   return (name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
