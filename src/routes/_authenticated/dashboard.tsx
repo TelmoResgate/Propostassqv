@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CalendarCheck, FileText, Link2, Plus, Trophy, Users } from "lucide-react";
+import { ArrowRight, CalendarCheck, FileText, Link2, Plus, Trophy, Users, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { leadsQ, meetingsQ } from "@/lib/queries";
-import { statusLabel } from "@/lib/sqv";
+import { adherenceByMonth, statusLabel } from "@/lib/sqv";
 import { btn, Card, fmtDate, PageHeader, StatusPill } from "@/components/kit";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -16,18 +16,24 @@ function Dashboard() {
   const meetings = useQuery(meetingsQ).data ?? [];
   const acts = useQuery({
     queryKey: ["activity-types"],
-    queryFn: async () => (await supabase.from("activities").select("type, meeting_id")).data ?? [],
+    queryFn: async () => (await supabase.from("activities").select("type, meeting_id, lead_id, description, created_at")).data ?? [],
   }).data ?? [];
   const distinct = (types: string[]) => new Set(acts.filter((a) => types.includes(a.type)).map((a) => a.meeting_id)).size;
   const today = new Date().toISOString().slice(0, 10);
+  const adherence = adherenceByMonth(leads, acts);
   const followUp = leads.filter((l) => (l.next_action_date && l.next_action_date <= today) || ["acompanhamento", "link_enviado", "proposta"].includes(l.status)).slice(0, 6);
 
-  const stats = [
+  const stats: { label: string; value: number; icon: LucideIcon; sub?: string }[] = [
     { label: "Leads registadas", value: leads.length, icon: Users },
     { label: "Reuniões realizadas", value: meetings.filter((m) => m.status !== "rascunho").length, icon: CalendarCheck },
     { label: "Propostas apresentadas", value: distinct(["proposta_apresentada"]), icon: FileText },
     { label: "Links de adesão enviados", value: distinct(["link_enviado", "clique_adesao"]), icon: Link2 },
-    { label: "Adesões confirmadas", value: leads.filter((l) => l.status === "confirmada").length, icon: Trophy },
+    {
+      label: "Adesões confirmadas este mês",
+      value: adherence.thisMonth,
+      icon: Trophy,
+      sub: `Mês passado: ${adherence.lastMonth} · Total: ${adherence.total}`,
+    },
   ];
 
   return (
@@ -40,6 +46,7 @@ function Dashboard() {
             <s.icon className="h-5 w-5 text-primary" />
             <p className="mt-4 font-display text-4xl font-bold">{s.value}</p>
             <p className="mt-1 text-sm text-muted-foreground">{s.label}</p>
+            {s.sub && <p className="mt-1 text-xs text-muted-foreground/80">{s.sub}</p>}
           </Card>
         ))}
       </div>

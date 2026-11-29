@@ -151,3 +151,51 @@ describe("margem x markup", () => {
     expect(computeMarkup({ costPrice: 12, salePrice: 15, commission: 30 }).tone).toBe("bad");
   });
 });
+
+import { adherenceByMonth, confirmedAt, type AdherenceActivity, type AdherenceLead } from "./sqv";
+
+const NOW = new Date("2026-11-29T12:00:00");
+const lead = (id: string, status: string, updated_at: string): AdherenceLead => ({ id, status, updated_at });
+const estado = (lead_id: string, label: string, created_at: string): AdherenceActivity => ({
+  lead_id, type: "estado", description: `Estado alterado para ${label}`, created_at,
+});
+
+describe("adesões confirmadas por mês", () => {
+  it("confirmação registada a 10 de novembro conta neste mês", () => {
+    const leads = [lead("a", "confirmada", "2026-11-10T09:00:00")];
+    const acts = [estado("a", "Adesão Confirmada", "2026-11-10T09:00:00")];
+    expect(adherenceByMonth(leads, acts, NOW)).toEqual({ thisMonth: 1, lastMonth: 0, total: 1 });
+  });
+  it("confirmada em outubro mas editada em novembro conta no mês passado", () => {
+    const leads = [lead("b", "confirmada", "2026-11-20T09:00:00")];
+    const acts = [estado("b", "Adesão Confirmada", "2026-10-05T09:00:00")];
+    expect(adherenceByMonth(leads, acts, NOW)).toEqual({ thisMonth: 0, lastMonth: 1, total: 1 });
+  });
+  it("sem registo de mudança de estado usa a última edição da lead", () => {
+    const leads = [lead("c", "confirmada", "2026-11-02T09:00:00")];
+    expect(adherenceByMonth(leads, [], NOW)).toEqual({ thisMonth: 1, lastMonth: 0, total: 1 });
+  });
+  it("lead ainda não confirmada não conta", () => {
+    const leads = [lead("d", "proposta", "2026-11-02T09:00:00")];
+    expect(adherenceByMonth(leads, [], NOW)).toEqual({ thisMonth: 0, lastMonth: 0, total: 0 });
+    expect(confirmedAt(lead("d", "proposta", "2026-11-02T09:00:00"), [])).toBeNull();
+  });
+  it("reconfirmação usa a mudança de estado mais recente", () => {
+    const leads = [lead("e", "confirmada", "2026-11-02T09:00:00")];
+    const acts = [
+      estado("e", "Adesão Confirmada", "2026-10-01T09:00:00"),
+      estado("e", "Não Avançou", "2026-10-20T09:00:00"),
+      estado("e", "Adesão Confirmada", "2026-11-03T09:00:00"),
+    ];
+    expect(confirmedAt(leads[0]!, acts)).toBe("2026-11-03T09:00:00");
+    expect(adherenceByMonth(leads, acts, NOW)).toEqual({ thisMonth: 1, lastMonth: 0, total: 1 });
+  });
+  it("mês transfronteiriço: dezembro compara com novembro", () => {
+    const leads = [
+      lead("f", "confirmada", "2026-12-02T09:00:00"),
+      lead("g", "confirmada", "2026-11-28T09:00:00"),
+    ];
+    const acts = [estado("f", "Adesão Confirmada", "2026-12-02T09:00:00"), estado("g", "Adesão Confirmada", "2026-11-28T09:00:00")];
+    expect(adherenceByMonth(leads, acts, new Date("2026-12-15T12:00:00"))).toEqual({ thisMonth: 1, lastMonth: 1, total: 2 });
+  });
+});

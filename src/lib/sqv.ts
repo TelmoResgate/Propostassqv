@@ -48,6 +48,51 @@ export const LEAD_STATUSES = [
 ];
 export const statusLabel = (id: string) => LEAD_STATUSES.find((s) => s.id === id)?.label ?? id;
 
+export const CONFIRMED_STATUS = "confirmada";
+
+/** A lead row narrowed to what the adherence metric needs. */
+export type AdherenceLead = { id: string; status: string; updated_at: string };
+/** An activity row narrowed to what the adherence metric needs. */
+export type AdherenceActivity = { lead_id: string | null; type: string; description: string | null; created_at: string };
+
+/**
+ * When a lead's membership was confirmed.
+ * The status change is recorded as an activity, so that moment wins over `updated_at`,
+ * which moves on every later edit to the lead.
+ */
+export function confirmedAt(lead: AdherenceLead, activities: AdherenceActivity[]): string | null {
+  if (lead.status !== CONFIRMED_STATUS) return null;
+  const marker = `Estado alterado para ${statusLabel(CONFIRMED_STATUS)}`;
+  const moments = activities
+    .filter((a) => a.lead_id === lead.id && a.type === "estado" && a.description === marker)
+    .map((a) => a.created_at)
+    .sort();
+  return moments[moments.length - 1] ?? lead.updated_at;
+}
+
+/** Confirmed memberships this month, last month and all time — the north-star metric. */
+export function adherenceByMonth(
+  leads: AdherenceLead[],
+  activities: AdherenceActivity[],
+  now: Date = new Date(),
+): { thisMonth: number; lastMonth: number; total: number } {
+  const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const current = key(now);
+  const previous = key(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  let thisMonth = 0;
+  let lastMonth = 0;
+  let total = 0;
+  for (const lead of leads) {
+    const at = confirmedAt(lead, activities);
+    if (!at) continue;
+    total += 1;
+    const month = key(new Date(at));
+    if (month === current) thisMonth += 1;
+    else if (month === previous) lastMonth += 1;
+  }
+  return { thisMonth, lastMonth, total };
+}
+
 // Fixed slides that wrap the library modules in every deck.
 export const SPECIAL_SLIDES = {
   intro: "Desafios do restaurante",
