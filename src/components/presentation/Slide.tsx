@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
 import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc } from "@/lib/sqv";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { CurrentServices } from "./ServiceQuestions";
@@ -279,6 +279,12 @@ function ScenarioCard({ title, sub, s, highlight }: { title: string; sub: string
   );
 }
 
+// Presentation-only gates; prices and receipts always come from the shared calculator.
+export function strategyBenefitState(r: ReturnType<typeof computeStrategy>) {
+  const restaurantGain = r.netPerOrderSqv - r.netPerOrderPlatform;
+  return { showSaving: r.vsCurrent.eur > 0, showGain: restaurantGain > 0.005, restaurantGain, keepsRevenue: restaurantGain >= -0.005 };
+}
+
 function StrategySlide({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc) => void) | undefined }) {
   const calc = normalizeCalc(value);
   const set = (k: NumField) => (onCalc ? (v: number) => onCalc(normalizeCalc({ ...calc, [k]: v })) : undefined);
@@ -286,10 +292,7 @@ function StrategySlide({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc
   const delivery = computeDeliverySimulatorFee(calc);
   const s = r.strat;
   const changed = calc.sqvPrice !== 100 || calc.discount > 0;
-  const saving = (v: { eur: number; pct: number }, ref: string) => v.eur > 0.005
-    ? { tone: (v.pct >= 10 ? "good" : "fair") as Tone, text: `O cliente poupa ${eur(v.eur)} (${pctFmt(v.pct)}) face ao ${ref}.` }
-    : Math.abs(v.eur) <= 0.005 ? { tone: "warn" as Tone, text: `O cliente paga o mesmo que no ${ref}.` }
-    : { tone: "bad" as Tone, text: `O cliente paga mais ${eur(-v.eur)} (${pctFmt(v.pct)}) do que no ${ref}.` };
+  const benefit = strategyBenefitState(r);
   return (
     <div className="grid h-full items-start gap-8 @min-[760px]:grid-cols-2">
       <div className="@min-[760px]:col-span-2">
@@ -325,24 +328,60 @@ function StrategySlide({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">Estimativas antes de food cost e outros custos operacionais — não é lucro líquido. O valor na carta das encomendas é aproximado pela relação entre o preço do produto nas plataformas e na carta. As comissões evitadas já estão incluídas na diferença de receita. Valores sem IVA.</p>
       </div>
-      <section className="border-t border-border pt-6 @min-[760px]:col-span-2">
-        <h3 className="font-display text-2xl font-bold">Quanto poupa o cliente ao encomendar diretamente?</h3>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 @min-[760px]:grid-cols-4">
-          <ToneStat label="Preço na carta" value={eur(r.menu)} tone="fair" />
-          <ToneStat label="Preço atual nas plataformas" value={eur(r.current)} tone={r.current > r.final ? "warn" : "fair"} />
-          <ToneStat label="Preço recomendado nas plataformas" value={eur(r.recommended)} tone={r.recommended > r.final ? "warn" : "fair"} />
-          <ToneStat label="Preço final SQV" value={eur(r.final)} tone={r.tones.final} sub={`Para o restaurante: ${r.restaurantTone === "good" ? "mantém a receita" : r.restaurantTone === "fair" ? "acima das plataformas" : "receita reduzida"}`} />
+      <section aria-label="Comparação por pedido" className="border-t border-border pt-6 @min-[760px]:col-span-2">
+        <h3 className="font-display text-2xl font-bold">
+          {benefit.showSaving
+            ? benefit.keepsRevenue ? "O seu cliente paga menos. Você não perde receita." : "O seu cliente paga menos. Avalie a receita por pedido."
+            : "Receba diretamente, sem comissões por pedido."}
+        </h3>
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-stretch gap-3 @min-[520px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col rounded-lg border border-border bg-muted/30 p-4 @min-[520px]:p-5">
+            <h4 className="text-sm font-semibold text-muted-foreground">Nas plataformas</h4>
+            <p className="mt-3 font-display text-2xl font-bold @min-[520px]:text-3xl">{eur(r.current)}</p>
+            <p className="text-xs text-muted-foreground">Preço para o cliente</p>
+            <div className="mt-auto pt-5 text-sm">
+              <p className="text-muted-foreground">Restaurante recebe</p>
+              <p className="text-xl font-bold">{eur(r.netPerOrderPlatform)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Após {pctFmt(calc.lossCommission)} de comissão</p>
+            </div>
+          </div>
+          <ArrowRight aria-hidden="true" className="hidden h-6 w-6 self-center text-muted-foreground @min-[520px]:block" />
+          <div className={`flex min-w-0 flex-col rounded-lg border p-4 @min-[520px]:p-5 ${benefit.showSaving || benefit.showGain ? "border-success/60 bg-success/5" : "border-border bg-card"}`}>
+            <h4 className="text-sm font-semibold">No seu canal próprio</h4>
+            <div className="mt-3">
+              {benefit.showSaving && <del className="text-sm text-muted-foreground">{eur(r.current)}</del>}
+              <p className={`font-display text-3xl font-bold @min-[520px]:text-4xl ${benefit.showSaving ? "text-success" : "text-foreground"}`}>{eur(r.final)}</p>
+            </div>
+            <p className="text-xs text-muted-foreground">Preço final SQV{calc.discount > 0 ? ` · promoção de ${calc.discount}%` : ""}</p>
+            <div className="mt-auto pt-5 text-sm">
+              <p className="text-muted-foreground">Restaurante recebe</p>
+              <p className={`text-xl font-bold ${benefit.showGain ? "text-success" : "text-foreground"}`}>{eur(r.netPerOrderSqv)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Sem comissão por pedido</p>
+            </div>
+          </div>
         </div>
-        <div className="mt-4 space-y-1 font-semibold">
-          {[saving(r.vsCurrent, "preço atual nas plataformas"), saving(r.vsRecommended, "preço necessário nas plataformas para compensar a comissão")].map((m) => (
-            <p key={m.text} className={TONE[m.tone].text}>{m.text}</p>
-          ))}
+        <div aria-live="polite" aria-atomic="true" className="mt-5 space-y-3">
+          {benefit.showSaving && <div className="border-l-4 border-success pl-4">
+            <p className="text-sm font-semibold text-success">Cliente poupa por pedido</p>
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-display text-4xl font-bold text-success"><span>{eur(r.vsCurrent.eur)}</span><span className="text-2xl">({pctFmt(r.vsCurrent.pct)})</span></p>
+          </div>}
+          {benefit.showGain && <p className="flex items-start gap-2 text-lg font-semibold text-success"><TrendingUp aria-hidden="true" className="mt-1 h-5 w-5 shrink-0" /> Você recebe +{eur(benefit.restaurantGain)} por pedido</p>}
+          {!benefit.keepsRevenue && <p className="text-sm text-caution">Neste cenário, recebe menos {eur(-benefit.restaurantGain)} por pedido do que nas plataformas. Reveja o preço ou a promoção.</p>}
+          {benefit.showSaving && <p className="text-sm italic text-muted-foreground">“Encomende diretamente e poupe {eur(r.vsCurrent.eur)} em cada pedido.”</p>}
         </div>
+        <details className="mt-5 border-t border-border pt-3">
+          <summary className="cursor-pointer text-sm font-medium text-muted-foreground">Ver detalhe técnico</summary>
+          <dl className="mt-3 grid gap-3 text-sm @min-[520px]:grid-cols-2">
+            <div><dt className="text-muted-foreground">Preço na carta</dt><dd className="font-semibold">{eur(r.menu)}</dd></div>
+            <div><dt className="text-muted-foreground">Preço recomendado nas plataformas para compensar a comissão</dt><dd className="font-semibold">{eur(r.recommended)}</dd></div>
+          </dl>
+        </details>
+        <p className="mt-3 text-xs text-muted-foreground">Valores sem IVA. Receita por pedido antes dos restantes custos operacionais.</p>
       </section>
       <section className="border-t border-border pt-6 @min-[760px]:col-span-2">
         <h3 className="font-display text-2xl font-bold">Dicas estratégicas</h3>
         <div className="mt-3 grid gap-3 @min-[760px]:grid-cols-2">
-          {r.tips.map((t) => <p key={t.text} className={`rounded-2xl border p-4 text-sm ${TONE[t.tone].box}`}>{t.text}</p>)}
+          {r.tips.map((t, i) => <p key={t.text} className={`rounded-2xl border p-4 text-sm ${TONE[t.tone].box}`}>{i === 0 && !benefit.showSaving && t.tone === "good" ? "O canal próprio evita a comissão por pedido. Compare a receita recebida em cada canal antes dos restantes custos operacionais." : t.text}</p>)}
         </div>
       </section>
     </div>

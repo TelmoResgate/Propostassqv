@@ -51,3 +51,4 @@ use the editor.
 - Resolve how a current-service amount is read (per physical restaurant or whole business) in `serviceCostBasis` in `sqv.ts`; a stored basis overrides the provider default so consultant corrections persist.
 - Generate the budget PDF in the browser from `budgetDocument` in `src/lib/budget-pdf.ts`, which reuses the shared budget calculation and the official SQV logo asset; load the PDF library only on click so server rendering never evaluates it.
 - Keep the consultant's contact details and meeting-booking URL as constants in `src/lib/presentation-link.ts`; the budget slide and the PDF read them from there.
+- Gate strategy benefit claims in the presentation using shared calculator results; never claim customer savings or preserved receipts when the current scenario contradicts them.

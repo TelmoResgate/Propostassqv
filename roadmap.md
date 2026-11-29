@@ -1,4 +1,5 @@
 # Melhorias SQV Sales Studio
+- [x] Destacar poupança real do cliente e receita por pedido no ecrã de Estratégia — 87 testes; proposta temporária validada como consultor e lead a 1280/761/390px, promoções e ausência de poupança verificadas, sem alterar cenários guardados.
 - [x] Retirar a morada do formulário da lead — só fica o nome de cada restaurante.
 - [x] Convite Google Meet com «Agendar uma reunião» no ecrã do orçamento — por abrir numa proposta real.
 - [x] PDF só com o orçamento final e logótipo oficial SQV — PDF de exemplo gerado no navegador e revisto.
