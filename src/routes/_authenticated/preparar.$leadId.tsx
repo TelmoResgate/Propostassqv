@@ -11,6 +11,7 @@ import {
 } from "@/lib/sqv";
 import { btn, Card, Chips, Field, inputCls, TextInput, toggle } from "@/components/kit";
 import { cn } from "@/lib/utils";
+import { linkExpiry } from "@/lib/presentation-link";
 
 export const Route = createFileRoute("/_authenticated/preparar/$leadId")({
   validateSearch: (s: Record<string, unknown>) => ({ step: Math.max(0, Math.min(4, Number(s["step"]) || 0)) }),
@@ -55,6 +56,7 @@ function Wizard() {
               <Field label="Nome do contacto"><TextInput value={lead.contact_name} onChange={(v) => update("contact_name", v)} autoFocus /></Field>
               <Field label="Cargo / função"><TextInput value={lead.contact_role} onChange={(v) => update("contact_role", v)} placeholder="Ex.: Proprietário" /></Field>
               <Field label="Restaurante ou grupo"><TextInput value={lead.restaurant} onChange={(v) => update("restaurant", v)} /></Field>
+              <Field label="Logótipo do restaurante (URL)"><TextInput type="url" placeholder="https://" value={lead.logo_url} onChange={(v) => update("logo_url", v || null)} /></Field>
               <Field label="Localização"><TextInput value={lead.location} onChange={(v) => update("location", v)} placeholder="Ex.: Cascais" /></Field>
               <Field label="Nº de estabelecimentos"><TextInput type="number" min={1} value={lead.num_locations} onChange={(v) => update("num_locations", Number(v) || 1)} /></Field>
               <Field label="Website"><TextInput value={lead.website} onChange={(v) => update("website", v)} placeholder="https://" /></Field>
@@ -159,7 +161,7 @@ function Roteiro({ leadId }: { leadId: string }) {
   const start = async () => {
     setBusy(true);
     const p = plans.find((x) => x.id === plan);
-    const expires = new Date(Date.now() + 7 * 864e5).toISOString();
+    const expires = linkExpiry();
     const { data, error } = await supabase.from("meetings").insert({
       lead_id: leadId, modules: deck, selected_plan: plan,
       plan_reason: plan === rec?.plan ? rec?.reason : `Plano ${plan} selecionado pelo consultor.`,

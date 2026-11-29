@@ -23,6 +23,7 @@ import { Route as AuthenticatedLeadsIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedLeadsLeadIdRouteImport } from './routes/_authenticated/leads.$leadId'
 import { Route as AuthenticatedPrepararLeadIdRouteImport } from './routes/_authenticated/preparar.$leadId'
 import { Route as AuthenticatedReuniaoMeetingIdRouteImport } from './routes/_authenticated/reuniao.$meetingId'
+import { Route as PTokenRestaurantRouteImport } from './routes/p.$token_.$restaurant'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -97,6 +98,11 @@ const AuthenticatedReuniaoMeetingIdRoute =
     path: '/reuniao/$meetingId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const PTokenRestaurantRoute = PTokenRestaurantRouteImport.update({
+  id: '/p/$token_/$restaurant',
+  path: '/p/$token/$restaurant',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -111,6 +117,7 @@ export interface FileRoutesByFullPath {
   '/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
   '/preparar/$leadId': typeof AuthenticatedPrepararLeadIdRoute
   '/reuniao/$meetingId': typeof AuthenticatedReuniaoMeetingIdRoute
+  '/p/$token/$restaurant': typeof PTokenRestaurantRoute
   '/leads/': typeof AuthenticatedLeadsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -126,6 +133,7 @@ export interface FileRoutesByTo {
   '/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
   '/preparar/$leadId': typeof AuthenticatedPrepararLeadIdRoute
   '/reuniao/$meetingId': typeof AuthenticatedReuniaoMeetingIdRoute
+  '/p/$token/$restaurant': typeof PTokenRestaurantRoute
   '/leads': typeof AuthenticatedLeadsIndexRoute
 }
 export interface FileRoutesById {
@@ -143,6 +151,7 @@ export interface FileRoutesById {
   '/_authenticated/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
   '/_authenticated/preparar/$leadId': typeof AuthenticatedPrepararLeadIdRoute
   '/_authenticated/reuniao/$meetingId': typeof AuthenticatedReuniaoMeetingIdRoute
+  '/p/$token_/$restaurant': typeof PTokenRestaurantRoute
   '/_authenticated/leads/': typeof AuthenticatedLeadsIndexRoute
 }
 export interface FileRouteTypes {
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
     | '/leads/$leadId'
     | '/preparar/$leadId'
     | '/reuniao/$meetingId'
+    | '/p/$token/$restaurant'
     | '/leads/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -175,6 +185,7 @@ export interface FileRouteTypes {
     | '/leads/$leadId'
     | '/preparar/$leadId'
     | '/reuniao/$meetingId'
+    | '/p/$token/$restaurant'
     | '/leads'
   id:
     | '__root__'
@@ -191,6 +202,7 @@ export interface FileRouteTypes {
     | '/_authenticated/leads/$leadId'
     | '/_authenticated/preparar/$leadId'
     | '/_authenticated/reuniao/$meetingId'
+    | '/p/$token_/$restaurant'
     | '/_authenticated/leads/'
   fileRoutesById: FileRoutesById
 }
@@ -199,6 +211,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   PTokenRoute: typeof PTokenRoute
+  PTokenRestaurantRoute: typeof PTokenRestaurantRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -301,6 +314,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReuniaoMeetingIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/p/$token_/$restaurant': {
+      id: '/p/$token_/$restaurant'
+      path: '/p/$token/$restaurant'
+      fullPath: '/p/$token/$restaurant'
+      preLoaderRoute: typeof PTokenRestaurantRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -338,6 +358,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   PTokenRoute: PTokenRoute,
+  PTokenRestaurantRoute: PTokenRestaurantRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

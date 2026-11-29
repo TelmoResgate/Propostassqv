@@ -34,3 +34,5 @@ use the editor.
 - Public slide navigation is local to each viewer and never writes to the meeting; polling updates content without overriding the viewer's selected slide.
 - Consume fire-and-forget data requests through `runBackground` so lazy thenables execute and failures are handled.
 - Unit marketplace prices follow the menu price until explicitly edited; persist the independence flag with the calculator JSON to preserve saved scenarios.
+- Share presentation URLs with the existing private token followed by a restaurant slug; both public URL forms use PublicPresentation so existing links remain valid without weakening token security.
+- Keep presentation-link lifetime and WhatsApp URL logic in src/lib/presentation-link.ts; conclusion starts a fresh lifetime and expired links require explicit consultant reactivation.

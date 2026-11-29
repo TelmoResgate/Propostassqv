@@ -10,6 +10,9 @@ import { SPECIAL_SLIDES, computeBudget, eur, findStoreExtra, isSpecial, normaliz
 import { btn, Card } from "@/components/kit";
 import { runBackground } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
+import { MeetingLogo } from "@/components/MeetingLogo";
+import { Button } from "@/components/ui/button";
+import { linkExpired, linkExpiry, presentationPath } from "@/lib/presentation-link";
 
 export const Route = createFileRoute("/_authenticated/reuniao/$meetingId")({
   head: () => ({ meta: [{ title: "Reunião — SQV Sales Studio" }, { name: "description", content: "Controlo da reunião e calculadora de rentabilidade SQV." }, { property: "og:title", content: "Reunião — SQV Sales Studio" }, { property: "og:description", content: "Controlo da reunião e calculadora de rentabilidade SQV." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -79,7 +82,8 @@ function Control() {
     return () => window.removeEventListener("keydown", h);
   });
 
-  if (!m || !lead || !settings) return <p className="text-muted-foreground">A carregar…</p>;
+  if (!m || !lead) return <p className="text-muted-foreground">A carregar…</p>;
+  if (!settings) return <div><h1 className="mb-4 font-display text-2xl font-bold">{lead.restaurant || "Reunião"}</h1><MeetingLogo leadId={lead.id} /><p className="text-muted-foreground">As configurações comerciais ainda não estão disponíveis.</p></div>;
   const plan = plans.find((p) => p.id === m.selected_plan && p.validated) ?? null;
   const calc = normalizeCalc(m.calc as Partial<Calc>);
   const storeExtra = findStoreExtra(extras.filter((e) => e.validated));
@@ -98,17 +102,21 @@ function Control() {
     plan, planReason: m.plan_reason, extras: extras.filter((e) => e.validated),
     registerUrl: settings.register_url, demoUrl: settings.demo_url,
   };
-  const publicUrl = `${window.location.origin}/p/${m.public_token}`;
+  const publicPath = m.public_token ? presentationPath(m.public_token, lead.restaurant) : null;
+  const publicUrl = publicPath ? `${window.location.origin}${publicPath}` : "";
+  const expired = linkExpired(m.token_expires_at);
   const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : modules.find((x) => x.id === id)?.title ?? id);
   const available = [...modules.filter((x) => x.active).map((x) => x.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => !deck.includes(id));
 
   const setNifs = (nifs: number[]) => plan ? void selectSubscription(plan.id, nifs, false) : void save({ calc: { ...normalizeCalc({ ...calc, nifs }), structureConfirmed: false } });
   const copyLink = async () => {
+    if (!publicPath || expired) { toast.error("Reative a ligação antes de partilhar."); return; }
     if (!(await flush())) return;
     await navigator.clipboard.writeText(publicUrl);
     toast.success("Simulação guardada e ligação copiada.");
   };
   const requestShare = async (kind: "open" | "copy") => {
+    if (!publicPath || expired) { toast.error("Reative a ligação antes de partilhar."); return; }
     if (!calc.structureConfirmed && plan) { setConfirmOpen(kind); return; }
     if (kind === "open") await openPresent(); else await copyLink();
   };
@@ -117,16 +125,12 @@ function Control() {
     setConfirmOpen(null);
     if (!plan || !(await selectSubscription(plan.id, calc.nifs, true))) return;
     if (kind === "copy") { await navigator.clipboard.writeText(publicUrl); toast.success("Orçamento confirmado e ligação copiada."); }
-    else if (kind === "open") window.open(`/p/${m.public_token}`, "sqv-present", "noopener");
+    else if (kind === "open" && publicPath) window.open(publicPath, "sqv-present", "noopener");
   };
   const openPresent = async () => {
+    if (!publicPath || expired) { toast.error("Reative a ligação antes de abrir."); return; }
     if (!(await flush())) return;
-    let token = m.public_token;
-    if (!m.token_expires_at || new Date(m.token_expires_at) < new Date()) {
-      await save({ token_expires_at: new Date(Date.now() + 7 * 864e5).toISOString() });
-    }
-    window.open(`/p/${token}`, "sqv-present", "noopener");
-    token = token ?? "";
+    window.open(publicPath, "sqv-present", "noopener");
   };
   const sendLink = async () => {
     await navigator.clipboard.writeText(settings.register_url);
@@ -135,9 +139,9 @@ function Control() {
     toast.success("Link de adesão copiado.");
   };
   const finish = async () => {
-    await save({ status: "concluida" });
+    if (!(await flush()) || !(await save({ status: "concluida", token_expires_at: linkExpiry() }))) return;
     await logActivity(m.lead_id, "reuniao_concluida", "Reunião concluída", m.id);
-    toast.success("Reunião concluída e guardada.");
+    toast.success("Reunião concluída. Ligação válida durante 7 dias.");
   };
 
   return (
@@ -177,6 +181,7 @@ function Control() {
           {m.status !== "concluida" && <button className={btn.ghost} onClick={finish}>Concluir reunião</button>}
         </div>
       </div>
+      <MeetingLogo leadId={lead.id} />
       <div className="grid gap-5 xl:grid-cols-[220px_minmax(0,1fr)] 2xl:grid-cols-[250px_minmax(0,1fr)_280px]">
         <Card className="p-3">
           <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Roteiro</p>
@@ -231,8 +236,11 @@ function Control() {
           </Card>
           <Card className="p-4 text-sm">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Ligação da lead</p>
-            <a href={publicUrl} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-1 break-all text-primary">{publicUrl.slice(0, 48)}… <ExternalLink className="h-3 w-3 shrink-0" /></a>
+            {publicPath && <a href={publicUrl} target="_blank" rel="noreferrer" className="mt-2 flex items-start gap-1 text-primary"><span className="min-w-0 break-all">{publicUrl}</span><ExternalLink className="h-3 w-3 shrink-0" /></a>}
             <p className="mt-2 text-xs text-muted-foreground">Só leitura, expira {m.token_expires_at ? new Date(m.token_expires_at).toLocaleDateString("pt-PT") : "—"}.</p>
+            {expired && m.public_token && <Button className="mt-3" variant="outline" onClick={async () => {
+              if (await save({ token_expires_at: linkExpiry() })) toast.success("Ligação reativada durante 7 dias.");
+            }}>Reativar ligação por 7 dias</Button>}
             {m.join_clicked_at && <p className="mt-2 text-xs text-primary">A lead carregou em “Iniciar adesão” (adesão por confirmar).</p>}
           </Card>
         </div>
