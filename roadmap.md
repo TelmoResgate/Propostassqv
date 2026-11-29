@@ -9,6 +9,6 @@
 - [x] Completar simulador Margem x Markup com preços independentes e testes.
 - [x] Acrescentar logótipo na lead e modo da apresentação na reunião.
 - [ ] Validar criação de reunião e link público sem simulações — bloqueado pela ausência de configurações comerciais e módulos no remix.
-- [ ] Disponibilizar logótipo na preparação e na reunião.
-- [ ] Personalizar final da ligação com restaurante, preservar links existentes e contar 7 dias após conclusão.
-- [ ] Mostrar contacto e WhatsApp para pedir reativação, com reativação explícita pelo consultor.
+- [x] Disponibilizar logótipo na preparação e na reunião; gravação e leitura após recarregar validadas na preparação com a conta do utilizador.
+- [x] Personalizar final da ligação com restaurante, preservar links existentes e contar 7 dias após conclusão; ambos os formatos públicos e regras de validade testados.
+- [x] Mostrar contacto e WhatsApp para pedir reativação, com reativação explícita pelo consultor; ecrã público validado em computador e telemóvel.
