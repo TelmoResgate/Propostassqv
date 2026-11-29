@@ -1,0 +1,24 @@
+export const LINK_DAYS = 7;
+export const REACTIVATION_PHONE = "351916491770";
+
+export function restaurantSlug(name: string | null | undefined) {
+  return (name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 100).replace(/-$/, "") || "restaurante";
+}
+
+export function presentationPath(token: string, restaurant: string | null | undefined) {
+  return `/p/${encodeURIComponent(token)}/${restaurantSlug(restaurant)}`;
+}
+
+export function linkExpiry(now = new Date()) {
+  return new Date(now.getTime() + LINK_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+
+export function linkExpired(expires: string | null, now = new Date()) {
+  return !expires || !Number.isFinite(Date.parse(expires)) || Date.parse(expires) <= now.getTime();
+}
+
+export function reactivationUrl(link: string) {
+  const text = `Olá Telmo Resgate, gostaria de pedir a reativação do link da reunião: ${link}`;
+  return `https://wa.me/${REACTIVATION_PHONE}?text=${encodeURIComponent(text)}`;
+}
