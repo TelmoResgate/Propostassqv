@@ -2,15 +2,13 @@ import { AlertTriangle, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target,
 import { computeBudget, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc } from "@/lib/sqv";
 import { Button } from "@/components/ui/button";
 import type { Media } from "@/lib/queries";
+import { ExtraCatalog, PlanComparison, type PricingPlan } from "@/components/pricing/PlanComparison";
 
 export type DeckModule = {
   id: string; kicker: string | null; title: string; description: string | null;
   benefits: string[]; media: unknown; links: unknown;
 };
-export type DeckPlan = {
-  id: string; name: string; setup_fee: number | null; monthly: number | null; quarterly: number | null;
-  quarterly_note: string | null; features: string[]; conditions: string | null;
-};
+export type DeckPlan = PricingPlan;
 export type DeckExtra = { id: string; name: string; price: number | null; unit: string | null; description: string | null };
 export type DeckData = {
   restaurant: string | null;
@@ -18,6 +16,8 @@ export type DeckData = {
   modules: DeckModule[];
   calc: Calc;
   plan: DeckPlan | null;
+  plans?: DeckPlan[];
+  commercialConditions?: string | null;
   planReason: string | null;
   extras: DeckExtra[];
   registerUrl: string;
@@ -44,7 +44,7 @@ export function Slide({ id, data, onJoin, onCalc }: {
         : id === "calculadora" ? <Calculator calc={data.calc} onCalc={onCalc} />
         : id === "estrategia" ? <StrategySlide calc={data.calc} onCalc={onCalc} />
         : id === "lucro" ? <ProfitSlide calc={data.calc} onCalc={onCalc} />
-        : id === "plano" ? <PlanSlide plan={data.plan} reason={data.planReason} extras={data.extras} calc={data.calc} />
+        : id === "plano" ? <PlanSlide plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} />
         : id === "fim" ? <Closing data={data} name={name} onJoin={onJoin} />
         : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} />}
     </div>
@@ -438,33 +438,18 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0 rounded-2xl bg-muted/60 p-4"><p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-1 break-words font-display text-xl font-bold">{value}</p></div>;
 }
 
-function PlanSlide({ plan, reason, extras, calc }: { plan: DeckPlan | null; reason: string | null; extras: DeckExtra[]; calc: Calc }) {
-  if (plan && (calc.nifs.length > 1 || calc.nifs[0]! > 1)) return <GroupBudget plan={plan} reason={reason} extras={extras} calc={calc} />;
-  if (!plan) return <div className="flex h-full items-center"><p className="text-xl text-muted-foreground">O plano será apresentado pelo consultor.</p></div>;
-  return (
-    <div className="grid h-full items-center gap-10 lg:grid-cols-[1fr_1.1fr]">
-      <div>
-        <Kicker>Plano recomendado</Kicker>
-        <h2 className="mt-3 font-display text-5xl font-bold tracking-tight">{plan.id} · {plan.name}</h2>
-        {reason && <p className="mt-5 max-w-xl text-lg text-muted-foreground">{reason}</p>}
-        <ExtrasBlock extras={extras} plan={plan} />
-      </div>
-      <div className="rounded-3xl border border-primary/50 bg-card p-8 shadow-[var(--shadow-glow)]">
-        <div className="flex items-end gap-2">
-          <span className="font-display text-6xl font-bold">{eur(plan.monthly)}</span><span className="pb-2 text-muted-foreground">/mês</span>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2 text-sm">
-          {plan.quarterly != null && <span className="rounded-full bg-primary/15 px-3 py-1 font-medium text-primary">Trimestral {eur(plan.quarterly)} {plan.quarterly_note ? `(${plan.quarterly_note})` : ""}</span>}
-          {plan.setup_fee != null && <span className="rounded-full bg-muted px-3 py-1">Adesão única {eur(plan.setup_fee)}</span>}
-        </div>
-        <ul className="mt-6 space-y-3">
-          {plan.features.map((f) => <li key={f} className="flex gap-3"><Check className="mt-0.5 h-5 w-5 shrink-0 text-primary" />{f}</li>)}
-          <li className="flex gap-3"><Check className="mt-0.5 h-5 w-5 shrink-0 text-primary" />0% por pedido e por reserva</li>
-        </ul>
-        {plan.conditions && <p className="mt-6 border-t border-border pt-4 text-sm text-muted-foreground">{plan.conditions}</p>}
-      </div>
-    </div>
-  );
+function PlanSlide({ plan, plans, conditions, reason, extras, calc }: { plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc }) {
+  const group = !!plan && (calc.nifs.length > 1 || (calc.nifs[0] ?? 1) > 1);
+  return <div className="space-y-8">
+    <header>
+      <Kicker>Planos e preços</Kicker>
+      <h2 className="mt-3 font-display text-3xl font-bold sm:text-4xl">Escolha o plano para o seu restaurante</h2>
+      {reason && <p className="mt-3 max-w-3xl text-sm text-muted-foreground">{reason}</p>}
+    </header>
+    <PlanComparison plans={plans} recommendedId={plan?.id ?? null} conditions={conditions} />
+    {group && plan && <section className="border-t border-border pt-8" aria-label="Orçamento por empresa"><GroupBudget plan={plan} reason={reason} extras={extras} calc={calc} /></section>}
+    {!group && extras.length > 0 && <section className="border-t border-border pt-6"><h3 className="font-display text-xl font-semibold">Serviços adicionais</h3><ExtraCatalog extras={extras} />{plan && <ExpansionNote plan={plan} extras={extras} />}</section>}
+  </div>;
 }
 
 const EXTRA_UNITS: Record<string, string> = { mesa: "/mês", multi: "/mês por loja adicional", qr_multi: "/mês por morada adicional", fotos: "pagamento único" };

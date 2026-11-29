@@ -1,5 +1,11 @@
 // Domain constants and pure rules for SQV Sales Studio.
 
+export type BillingPeriod = "monthly" | "quarterly";
+/** Display the validated catalog amount; never recalculate rounded quarterly prices. */
+export function billingPrice(plan: { monthly: number | null; quarterly: number | null }, period: BillingPeriod): number | null {
+  return period === "quarterly" ? plan.quarterly : plan.monthly;
+}
+
 export const SERVICES = [
   { id: "delivery", label: "Delivery" },
   { id: "takeaway", label: "Takeaway" },

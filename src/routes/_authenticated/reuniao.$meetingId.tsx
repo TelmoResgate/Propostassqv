@@ -99,7 +99,8 @@ function Control() {
     restaurant: lead.restaurant, needs: lead.needs,
     modules: modules.filter((x) => deck.includes(x.id)),
     calc,
-    plan, planReason: m.plan_reason, extras: extras.filter((e) => e.validated),
+    plan, plans: plans.filter((p) => p.validated), commercialConditions: settings.commercial_conditions,
+    planReason: m.plan_reason, extras: extras.filter((e) => e.validated),
     registerUrl: settings.register_url, demoUrl: settings.demo_url,
   };
   const publicPath = m.public_token ? presentationPath(m.public_token, lead.restaurant) : null;

@@ -36,3 +36,5 @@ use the editor.
 - Unit marketplace prices follow the menu price until explicitly edited; persist the independence flag with the calculator JSON to preserve saved scenarios.
 - Share presentation URLs with the existing private token followed by a restaurant slug; both public URL forms use PublicPresentation so existing links remain valid without weakening token security.
 - Keep presentation-link lifetime and WhatsApp URL logic in src/lib/presentation-link.ts; conclusion starts a fresh lifetime and expired links require explicit consultant reactivation.
+- Use the shared PlanComparison and ExtraCatalog for pricing previews and slides, reading validated catalog data rather than hardcoded prices; this keeps public and consultant pricing aligned.
+- Treat billing-period selection as local display state; show stored quarterly amounts and preserve the meeting's monthly calculator and multi-NIF budget.

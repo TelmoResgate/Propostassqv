@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795919679934,
+      "tag": "0000_public_presentation_full_pricing_catalog",
+      "breakpoints": true
+    }
+  ]
 }

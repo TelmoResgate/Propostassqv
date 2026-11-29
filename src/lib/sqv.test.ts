@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { computeScenario, computeStrategy, CALC_DEFAULTS, computeBudget, computeLoss, computeProfit, computeSavings, normalizeCalc, planMonthly, recommendModules, recommendPlan } from "./sqv";
+import { billingPrice, computeScenario, computeStrategy, CALC_DEFAULTS, computeBudget, computeLoss, computeProfit, computeSavings, normalizeCalc, planMonthly, recommendModules, recommendPlan } from "./sqv";
+
+describe("preços mensais e trimestrais do catálogo", () => {
+  it.each([
+    ["S1", 56.2, 160.17],
+    ["S2", 100.8, 287.28],
+    ["S3", 129.9, 370.22],
+  ])("%s mostra os valores guardados sem recalcular o trimestre", (_id, monthly, quarterly) => {
+    const plan = { monthly, quarterly };
+    expect(billingPrice(plan, "monthly")).toBe(monthly);
+    expect(billingPrice(plan, "quarterly")).toBe(quarterly);
+    expect(plan.monthly).toBe(monthly);
+  });
+  it("não inventa preço trimestral quando não está definido", () => {
+    expect(billingPrice({ monthly: 56.2, quarterly: null }, "quarterly")).toBeNull();
+  });
+});
 
 describe("recomendação de plano", () => {
   it("delivery/takeaway → S2", () => expect(recommendPlan(["comissoes"], ["delivery"]).plan).toBe("S2"));

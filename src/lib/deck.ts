@@ -12,6 +12,8 @@ export function deckFromPublic(p: Record<string, unknown>): { data: DeckData; de
       modules: (p["module_content"] as DeckData["modules"]) ?? [],
       calc: normalizeCalc((p["calc"] as Partial<Calc>) ?? {}),
       plan: (p["plan"] as DeckData["plan"]) ?? null,
+      plans: (p["plans"] as DeckData["plans"]) ?? [],
+      commercialConditions: (p["commercial_conditions"] as string) ?? null,
       planReason: (p["plan_reason"] as string) ?? null,
       extras: (p["extras"] as DeckData["extras"]) ?? [],
       registerUrl: (p["register_url"] as string) ?? "https://sistemaquevende.pt/?c=pysmqeh",

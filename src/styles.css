@@ -123,6 +123,23 @@
 
 .font-display { font-family: var(--font-display); }
 
+/* The catalog remains usable on phones without changing the managed auth layout. */
+@media (max-width: 767px) {
+  body:has([data-pricing-page]) > div:has(> aside) { flex-direction: column; }
+  body:has([data-pricing-page]) aside {
+    position: static;
+    width: 100%;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  body:has([data-pricing-page]) aside > a:nth-child(2),
+  body:has([data-pricing-page]) aside > div:last-child { display: none; }
+  body:has([data-pricing-page]) aside nav { display: flex; overflow-x: auto; margin-top: 0.5rem; gap: 0.25rem; }
+  body:has([data-pricing-page]) aside nav a { flex-shrink: 0; white-space: nowrap; }
+  body:has([data-pricing-page]) main:has([data-pricing-page]) { padding: 1.5rem 1rem; width: 100%; }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
