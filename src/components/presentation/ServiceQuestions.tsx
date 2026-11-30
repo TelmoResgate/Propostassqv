@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { leadQ } from "@/lib/queries";
 import { supabase } from "@/integrations/supabase/client";
-import { completeServiceAnswers, physicalLocations, serviceAnswer, serviceAnswerPatch, serviceLocations } from "@/lib/journey";
+import { completeServiceAnswers, moduleInterest, moduleInterestPatch, physicalLocations, serviceAnswer, serviceAnswerPatch, serviceLocations } from "@/lib/journey";
 import { serviceCostBasis } from "@/lib/sqv";
 
 export type ServiceTopic = "reservas" | "mesa";
@@ -18,6 +18,8 @@ export function ServiceQuestions({ topic, answers, structure = {}, onChange, con
   const key = (field: string) => `${topic}.${field}`;
   const name = topic === "reservas" ? "Reservas" : "QR Code";
   const active = serviceAnswer(topic, answers);
+  const interest = moduleInterest(topic, answers);
+  const interestQuestion = topic === "reservas" ? "Quer ver os benefícios de ter um sistema de reservas?" : "Quer ver o que ganha ao usar menus em QR Code nas mesas do seu restaurante?";
   const locations = physicalLocations(structure);
   const picked = serviceLocations(topic, answers, structure);
   const provider = String(answers[key("servico_atual")] ?? "");
@@ -37,6 +39,10 @@ export function ServiceQuestions({ topic, answers, structure = {}, onChange, con
   return <section className="space-y-4 border-t border-border pt-5" aria-label={`Serviço atual de ${name}`}>
     <p className="font-semibold">{topic === "reservas" ? "Já usa algum serviço digital para reservas?" : "Já usa algum serviço de QR Code / menu digital?"}</p>
     <div className="flex gap-2" role="group" aria-label={`Já utiliza um serviço de ${name}?`}>{(["nao", "sim"] as const).map((value) => <Button key={value} variant={active === value ? "default" : "outline"} size="sm" aria-pressed={active === value} disabled={!onChange} onClick={() => onChange?.(serviceAnswerPatch(topic, value, answers, structure))}>{value === "sim" ? "Sim" : "Não"}</Button>)}</div>
+    {active === "nao" && <div className="space-y-3 border-l-2 border-border pl-4">
+      <p className="text-sm font-medium">{interestQuestion}</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={interestQuestion}>{(["nao", "sim"] as const).map((value) => <Button key={value} variant={interest === value ? "default" : "outline"} size="sm" aria-pressed={interest === value} disabled={!onChange} onClick={() => onChange?.(moduleInterestPatch(topic, value))}>{value === "sim" ? "Sim, quero ver" : "Não"}</Button>)}</div>
+    </div>}
     {active === "sim" && <div className="grid gap-4 sm:grid-cols-2">
       <div>{topic === "reservas" ? <>
         <label className="block text-sm">Qual serviço de reservas?<select aria-label="Serviço de reservas" className={fieldClass} value={selection} disabled={!onChange} onChange={(e) => setProvider(e.target.value, e.target.value === "Outro" ? "" : e.target.value)}><option value="">Selecionar</option>{[...PROVIDERS, "Outro"].map((p) => <option key={p}>{p}</option>)}</select></label>

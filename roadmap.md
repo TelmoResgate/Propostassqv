@@ -1,4 +1,6 @@
 # Melhorias SQV Sales Studio
+- [x] Ecrã «Que serviços digitais usa hoje?»: ramo «Não» com «Quer ver…?», «Quero incluir / Não quero incluir» no fim dos módulos de Reservas e QR Code, linha «não incluído» no resumo, nota do S3 e painel do comercial — 192 testes; proposta de teste aberta como lead (1280/761/390px, gravação e reabertura) e como comercial, depois apagada.
+- [x] Lead que quer incluir Reservas e escolhe o S2 passa para o S3, com a mais-valia mensal indicada (20,80 € com um restaurante).
 - [x] Ecrã «Os seus números» antes de «Decida com números»: 4 campos opcionais com «Não sei», cálculo 2 de 3, aviso acima de 10%, etiqueta de origem e «Editar os meus números» nos simuladores, painel do comercial com estimativa vs. lead e data — 182 testes; proposta de teste aberta como lead (1280/761/390px, gravação e reabertura) e como comercial, depois apagada.
 - [x] Formulário dos pontos de venda: total calculado pela composição, sem nomes nem moradas — confirmado na mesma proposta de teste (3 físicos + 1 marca = 4).
 - [x] Fase 1 — Formulário do negócio só com contagens por NIF (pontos de venda, físicos, marcas virtuais por restaurante), sem nomes nem moradas.

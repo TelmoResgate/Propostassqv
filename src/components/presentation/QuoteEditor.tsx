@@ -13,7 +13,7 @@ export function QuoteEditor({ structure, answers, onChange, onClose, onConfirm }
       {locations.map((l) => {
         const values = answers[service.locs];
         const picked = Array.isArray(values) ? values : answers[service.key] === "sim" ? locations.map((x) => x.id) : [];
-        return <label key={l.id} className="flex items-center gap-3 text-sm"><input type="checkbox" checked={picked.includes(l.id)} onChange={() => { const next = picked.includes(l.id) ? picked.filter((id) => id !== l.id) : [...picked, l.id]; onChange({ [service.key]: next.length ? "sim" : "nao", [`${service.topic}.servico_ativo`]: next.length ? "sim" : "nao", [service.locs]: next }, structure); }} />{l.label}</label>;
+        return <label key={l.id} className="flex items-center gap-3 text-sm"><input type="checkbox" checked={picked.includes(l.id)} onChange={() => { const next = picked.includes(l.id) ? picked.filter((id) => id !== l.id) : [...picked, l.id]; onChange({ [service.key]: next.length ? "sim" : "nao", [`${service.topic}.incluir_em`]: new Date().toISOString(), [service.locs]: next }, structure); }} />{l.label}</label>;
       })}
     </fieldset>)}
     <div className="mt-8 flex flex-wrap gap-3"><Button onClick={onConfirm}>Confirmar respostas</Button><Button variant="outline" onClick={onClose}>Voltar à proposta</Button></div>

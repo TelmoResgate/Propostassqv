@@ -96,7 +96,7 @@ export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate
         <p className="flex items-center gap-2 break-words text-sm text-muted-foreground">{typeof payload["logo_url"] === "string" && payload["logo_url"] ? <img src={payload["logo_url"] as string} alt="" className="h-8 max-w-[96px] rounded object-contain" /> : null}{data.restaurant}</p>
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-6 sm:px-12">
-        {id ? (currentGate ?? <>{banner?.(id)}<Slide id={id} data={data} onJoin={onJoin} onCalc={setLocalCalc} onAnswers={answer} onNext={() => go(index + 1)} onEditNumbers={onAnswers && deck.includes(NUMBERS_SLIDE) ? () => go(deck.indexOf(NUMBERS_SLIDE)) : undefined} /></>) : <p className="text-muted-foreground">Esta apresentação ainda não tem diapositivos.</p>}
+        {id ? (currentGate ?? <>{banner?.(id)}<Slide id={id} data={data} onJoin={onJoin} onCalc={setLocalCalc} onAnswers={answer} onNext={() => go(index + 1)} onShowPlans={deck.includes("plano") ? () => go(deck.indexOf("plano")) : undefined} onEditNumbers={onAnswers && deck.includes(NUMBERS_SLIDE) ? () => go(deck.indexOf(NUMBERS_SLIDE)) : undefined} /></>) : <p className="text-muted-foreground">Esta apresentação ainda não tem diapositivos.</p>}
       </main>
       <footer className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-12" aria-label="Navegação da apresentação">
         <Button variant="outline" size="icon" disabled={index <= 0 || !deck.length} onClick={() => go(index - 1)} aria-label="Diapositivo anterior" title="Anterior"><ArrowLeft /></Button>

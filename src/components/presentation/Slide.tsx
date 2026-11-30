@@ -1,7 +1,8 @@
 import { AlertTriangle, ArrowRight, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
 import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, applyLeadNumbers, NUMBERS_ORIGIN_LABEL, findStoreExtra, needLabel, normalizeCalc, type Calc, hasOnlineStore, reservationUpgrade, AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, countLabel, physicalLabel, storefrontNote } from "@/lib/sqv";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
-import { PLAN_KEY } from "@/lib/journey";
+import { PLAN_KEY, SERVICE_NAME, includePatch, moduleSeenPatch, moduleTopic, shownServiceTopics, type ServiceTopic } from "@/lib/journey";
+import { useEffect } from "react";
 import { CurrentServices } from "./ServiceQuestions";
 import { LeadNumbersScreen } from "./LeadNumbers";
 import { ServiceComparison } from "./ServiceComparison";
@@ -29,6 +30,8 @@ export type DeckData = {
   suggestedPlan?: string | null;
   /** Restaurants where the lead wants reservations, even when the plan in force leaves them out. */
   wantedReservations?: string[];
+  /** The lead picked S2 but asked to include reservations, so the plan in force became S3. */
+  planUpgraded?: boolean;
   commercialConditions?: string | null;
   setupTotal?: number | undefined;
   planReason: string | null;
@@ -47,14 +50,23 @@ function embed(url: string) {
   return null;
 }
 
-export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext, onEditNumbers }: {
+export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext, onEditNumbers, onShowPlans }: {
   id: string; data: DeckData; onJoin?: (() => void) | undefined; onCalc?: ((c: Calc) => void) | undefined;
   onAnswers?: ((patch: Answers) => void) | undefined;
   onNext?: (() => void) | undefined;
   /** Takes the lead back to the "Os seus números" screen; only the public link passes it. */
   onEditNumbers?: (() => void) | undefined;
+  /** Takes the viewer to the plans slide without changing the plan. */
+  onShowPlans?: (() => void) | undefined;
 }) {
   const name = data.restaurant || "o seu restaurante";
+  const answers = data.answers ?? {};
+  // What the budget really carries, so the choice shown never disagrees with the total.
+  const included = (topic: ServiceTopic) => (topic === "mesa" ? data.calc.qrLocations : data.calc.reservationLocations).length > 0;
+  const onInclude = onAnswers ? (topic: ServiceTopic, include: boolean) => onAnswers(includePatch(topic, include, answers, data.structure ?? {}, new Date().toISOString())) : undefined;
+  const current = data.modules.find((x) => x.id === id);
+  const currentTopic = current ? moduleTopic(current) : null;
+  const serviceTopic = currentTopic === "reservas" || currentTopic === "mesa" ? currentTopic : null;
   const origin = <NumbersOrigin answers={data.answers ?? {}} onEdit={onEditNumbers} />;
   return (
     <div key={id} className="@container animate-in fade-in slide-in-from-bottom-2 duration-500 h-full">
@@ -62,11 +74,15 @@ export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext, onEditNumbe
         : id === "calculadora" ? <Calculator calc={data.calc} onCalc={onCalc} origin={origin} />
         : id === "estrategia" ? (hasOnlineStore(data.plan?.id) ? <StrategySlide calc={data.calc} onCalc={onCalc} origin={origin} /> : <NoStoreNotice plans={data.plans ?? []} onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined} />)
         : id === "lucro" ? <ProfitSlide calc={data.calc} onCalc={onCalc} />
-        : id === "plano" ? <PlanSlide suggested={data.suggestedPlan ?? data.plan?.id ?? null} wantedReservations={data.wantedReservations ?? []} onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined} answers={data.answers ?? {}} plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} restaurant={data.restaurant} structure={data.structure} />
+        : id === "plano" ? <PlanSlide suggested={data.suggestedPlan ?? data.plan?.id ?? null} wantedReservations={data.wantedReservations ?? []} onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined} upgraded={data.planUpgraded === true} leftOut={shownServiceTopics(data.modules, answers).filter((topic) => !included(topic))} declined={(topic) => typeof answers[`${topic}.incluir_em`] === "string"} onInclude={onInclude} answers={data.answers ?? {}} plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} restaurant={data.restaurant} structure={data.structure} />
         : id === "numeros" ? <LeadNumbersScreen answers={data.answers ?? {}} onChange={onAnswers} onContinue={onNext} />
         : id === "servicos" ? <CurrentServices answers={data.answers ?? {}} structure={data.structure ?? {}} onChange={onAnswers} onContinue={onNext} />
         : id === "fim" ? <Closing data={data} name={name} onJoin={onJoin} />
-        : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} />}
+        : <ModuleSlide m={current} name={name} demoUrl={data.demoUrl}>
+            {serviceTopic && <IncludeChoice key={serviceTopic} topic={serviceTopic} included={included(serviceTopic)} onInclude={onInclude}
+              seen={typeof answers[`${serviceTopic}.visto_em`] === "string"} onSeen={onAnswers ? () => onAnswers(moduleSeenPatch(serviceTopic, new Date().toISOString())) : undefined}
+              bundledNote={serviceTopic === "reservas" && data.plan?.id === "S3" && !included("reservas") && typeof answers["reservas.incluir_em"] === "string"} onShowPlans={onShowPlans} />}
+          </ModuleSlide>}
     </div>
   );
 }
@@ -102,13 +118,37 @@ function Intro({ name, needs }: { name: string; needs: string[] }) {
   );
 }
 
-function ModuleSlide({ m, name, demoUrl }: { m?: DeckModule | undefined; name: string; demoUrl: string | null }) {
+const S3_WITHOUT_RESERVATIONS = "O plano S3 já inclui reservas. Se não as pretende usar, o S2 pode ser mais adequado.";
+
+/** Closes a service module: seeing it is one thing, having it in the quote is the lead's own choice. */
+function IncludeChoice({ topic, included, onInclude, seen, onSeen, bundledNote, onShowPlans }: {
+  topic: ServiceTopic; included: boolean; onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined;
+  seen: boolean; onSeen?: (() => void) | undefined; bundledNote: boolean; onShowPlans?: (() => void) | undefined;
+}) {
+  useEffect(() => { if (!seen) onSeen?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const question = `Quer incluir ${SERVICE_NAME[topic]} no seu orçamento?`;
+  return <section className="border-t border-border pt-6" aria-label={`${SERVICE_NAME[topic]} no orçamento`}>
+    <p className="font-display text-xl font-semibold">{question}</p>
+    <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={question}>
+      <Button variant={included ? "default" : "outline"} aria-pressed={included} disabled={!onInclude} onClick={() => onInclude?.(topic, true)}>Quero incluir</Button>
+      <Button variant={included ? "outline" : "default"} aria-pressed={!included} disabled={!onInclude} onClick={() => onInclude?.(topic, false)}>Não quero incluir</Button>
+    </div>
+    <p className="mt-3 text-sm text-muted-foreground">{included ? "Está no seu orçamento. Pode retirar a qualquer momento." : "Fica fora do total. Pode mudar de ideias quando quiser."}</p>
+    {bundledNote && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary pl-4 text-sm" role="note">
+      <p className="min-w-0">{S3_WITHOUT_RESERVATIONS}</p>
+      {onShowPlans && <Button size="sm" variant="outline" onClick={onShowPlans}>Ver S2</Button>}
+    </div>}
+  </section>;
+}
+
+function ModuleSlide({ m, name, demoUrl, children }: { m?: DeckModule | undefined; name: string; demoUrl: string | null; children?: React.ReactNode }) {
   if (!m) return <p className="text-muted-foreground">Módulo indisponível.</p>;
   const media = asMedia(m.media);
   const links = asMedia(m.links);
   const visual = media.find((x) => x.type !== "link");
   return (
-    <div className="grid h-full items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
+    <div className="flex h-full flex-col gap-8">
+    <div className="grid flex-1 items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
       <div>
         <Kicker>{m.kicker}</Kicker>
         <h2 className="mt-3 font-display text-4xl font-bold leading-tight tracking-tight md:text-5xl">{m.title}</h2>
@@ -151,6 +191,8 @@ function ModuleSlide({ m, name, demoUrl }: { m?: DeckModule | undefined; name: s
           </div>
         )}
       </div>
+    </div>
+    {children}
     </div>
   );
 }
@@ -523,23 +565,35 @@ function NoStoreNotice({ plans, onPlan }: { plans: DeckPlan[]; onPlan?: ((planId
   </div>;
 }
 
-function PlanSlide({ plan, plans, conditions, reason, extras, calc, setupTotal, answers, restaurant, structure, suggested, wantedReservations, onPlan }: { plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined; answers: Answers; restaurant: string | null; structure?: BusinessStructure | undefined; suggested: string | null; wantedReservations: string[]; onPlan?: ((planId: string) => void) | undefined }) {
+function PlanSlide({ upgraded, plan, plans, conditions, reason, extras, calc, setupTotal, answers, restaurant, structure, suggested, wantedReservations, onPlan, leftOut, declined, onInclude }: { upgraded: boolean; leftOut: ServiceTopic[]; declined: (topic: ServiceTopic) => boolean; onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined; plan: DeckPlan | null; plans: DeckPlan[]; conditions: string | null; reason: string | null; extras: DeckExtra[]; calc: Calc; setupTotal?: number | undefined; answers: Answers; restaurant: string | null; structure?: BusinessStructure | undefined; suggested: string | null; wantedReservations: string[]; onPlan?: ((planId: string) => void) | undefined }) {
   const group = !!plan;
   const intro = onPlan ? `${suggested ? `Sugerimos o ${suggested} com base nas suas respostas. ` : ""}Escolha o plano que melhor se adapta a si: o orçamento atualiza automaticamente.` : reason;
   // Only for a lead who uses a reservations service today: what the add-on would cost next to S3.
   const upgrade = plan?.id === "S2" && answers["reservas.servico_ativo"] === "sim" ? reservationUpgrade(calc, wantedReservations, plans, extras) : null;
+  const gain = upgraded ? reservationUpgrade(calc, calc.reservationLocations, plans, extras) : null;
   return <div className="space-y-8">
     <header>
       <Kicker>Planos e preços</Kicker>
       <h2 className="mt-3 font-display text-3xl font-bold sm:text-4xl">Escolha o plano para o seu restaurante</h2>
       {intro && <p className="mt-3 max-w-3xl text-sm text-muted-foreground">{intro}</p>}
     </header>
-    <PlanComparison plans={plans} recommendedId={suggested} conditions={conditions} selectedId={plan?.id ?? null} onSelect={onPlan ? (p) => onPlan(p.id) : undefined} />
+    <div id="planos" className="scroll-mt-6"><PlanComparison plans={plans} recommendedId={suggested} conditions={conditions} selectedId={plan?.id ?? null} onSelect={onPlan ? (p) => onPlan(p.id) : undefined} /></div>
+    {upgraded && plan?.id === "S3" && <p className="border-l-2 border-primary pl-4 text-sm" role="note">Como quer incluir Reservas, o seu orçamento passa para o S3, que já as inclui{gain ? <>: <span className="font-semibold text-success">obtém uma mais-valia de {eur(gain.saving)}/mês</span> ao optar por este plano desde o início</> : ""}. Para ficar no S2, retire as Reservas do orçamento.</p>}
     {upgrade && <div className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary pl-4 text-sm" role="note">
       <p className="min-w-0">Com o S2 + Sistema de Reservas pagaria {eur(upgrade.withAddon)}/mês. Com o S3, que já inclui reservas, paga {eur(upgrade.bundled)}/mês: <span className="font-semibold text-success">poupa {eur(upgrade.saving)}/mês</span>.</p>
       {onPlan && <Button size="sm" variant="outline" onClick={() => onPlan("S3")}>Mudar para S3</Button>}
     </div>}
     {plan && <ServiceComparison answers={answers} calc={calc} plan={plan} extras={extras} plans={plans} />}
+    {leftOut.length > 0 && <section className="space-y-2 border-t border-border pt-6 text-sm text-muted-foreground" aria-label="Serviços vistos e não incluídos">
+      {leftOut.map((topic) => <div key={topic} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p>{SERVICE_NAME[topic]}: não incluído</p>
+        {onInclude && <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onInclude(topic, true)}>Incluir no orçamento</Button>}
+      </div>)}
+      {plan?.id === "S3" && leftOut.includes("reservas") && declined("reservas") && <div className="flex flex-wrap items-center gap-x-3 gap-y-1" role="note">
+        <p className="min-w-0">{S3_WITHOUT_RESERVATIONS}</p>
+        <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => document.getElementById("planos")?.scrollIntoView({ behavior: "smooth" })}>Ver S2</Button>
+      </div>}
+    </section>}
     {group && plan && <section className="border-t border-border pt-8" aria-label="Orçamento por empresa"><GroupBudget plan={plan} recommended={plan.id === suggested} reason={onPlan ? null : reason} extras={extras} calc={calc} setupTotal={setupTotal} /></section>}
     {plan && <BudgetActions restaurant={restaurant} plan={plan} extras={extras} calc={calc} setupTotal={setupTotal} structure={structure} />}
     {!group && extras.length > 0 && <section className="border-t border-border pt-6"><h3 className="font-display text-xl font-semibold">Serviços adicionais</h3><ExtraCatalog extras={extras} />{plan && <ExpansionNote plan={plan} extras={extras} />}</section>}

@@ -48,7 +48,7 @@ use the editor.
 - Validate logo uploads centrally and isolate each consultant's files by their authenticated user folder; sharing requires a permitted public logos bucket.
 - Compute the strategy delivery fee independently in `sqv.ts`; preserve the stored full proposal monthly amount and use service allocations only in their own comparisons.
 - Keep current-service answers under canonical topic keys in discovery JSON and reuse the CurrentServices screen for the public link and the consultant so token autosave remains the single public save path; module slides carry no questions.
-- Derive the current-services slide in `discoveryDeck` before the first Reservas/QR Code module instead of storing it; one on/off answer per service drives module skipping, budget locations and comparisons.
+- Derive the current-services slide in `discoveryDeck` before the first Reservas/QR Code module instead of storing it; module skipping, budget locations and comparisons follow the service helpers in `journey.ts`.
 - Resolve how a current-service amount is read (per physical restaurant or whole business) in `serviceCostBasis` in `sqv.ts`; a stored basis overrides the provider default so consultant corrections persist.
 - Generate the budget PDF in the browser from `budgetDocument` in `src/lib/budget-pdf.ts`, which reuses the shared budget calculation and the official SQV logo asset; load the PDF library only on click so server rendering never evaluates it.
 - Keep the consultant's contact details and meeting-booking URL as constants in `src/lib/presentation-link.ts`; the budget slide and the PDF read them from there.
@@ -56,3 +56,4 @@ use the editor.
 - Resolve the plan in force with `planChoice` in `src/lib/journey.ts` for both viewers: the lead's choice lives in the discovery answers (token autosave) and is void once the consultant changes the meeting plan; per-plan rules stay in `sqv.ts`.
 - Resolve simulator inputs with `applyLeadNumbers` in `sqv.ts` for both viewers: the lead's numbers stay in discovery answers and override the meeting calculator only on display, preserving the consultant's stored estimates.
 - Derive the own-numbers slide in `discoveryDeck` (before "Decida com números", else before the first simulator); it is never stored and never gates navigation.
+- Per service, discovery answers hold three facts (uses today, wants to see, in quote), resolved only via `journey.ts` helpers; seeing a module never changes the budget, and `planChoice` flags a lead-chosen S2 upgraded to S3.

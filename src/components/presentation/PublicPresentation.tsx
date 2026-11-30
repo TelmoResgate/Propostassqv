@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { RecommendationBanner, Welcome, type LeadInfo } from "@/components/presentation/Welcome";
-import { hiddenSlides, recommendPlan, discoveryCalc, discoveryDeck, moduleTopic, PLAN_KEY, planChoice, planChoicePatch, topicAnswer, consultantOnlyAnswer } from "@/lib/journey";
+import { hiddenSlides, isSeenAnswer, recommendPlan, discoveryCalc, discoveryDeck, moduleTopic, PLAN_KEY, planChoice, planChoicePatch, topicAnswer, consultantOnlyAnswer } from "@/lib/journey";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -83,7 +83,7 @@ export function PublicPresentation({ token }: { token: string }) {
   const storedAnswers = (q.data["answers"] as Answers) ?? {};
   // Consultant-only choices always come from the saved meeting, never from this viewer's draft.
   const displayAnswers: Answers = Object.fromEntries([...Object.entries(ans).filter(([key]) => !consultantOnlyAnswer(key)), ...Object.entries(storedAnswers).filter(([key]) => consultantOnlyAnswer(key))]);
-  const payload = { ...q.data, plan, suggested_plan: choice.suggestedId, wanted_reservations: choice.wantedReservations, setup_total: setupTotal, structure: st, answers: displayAnswers,
+  const payload = { ...q.data, plan, suggested_plan: choice.suggestedId, wanted_reservations: choice.wantedReservations, plan_upgraded: choice.upgraded, setup_total: setupTotal, structure: st, answers: displayAnswers,
     modules: discoveryDeck((q.data["modules"] as string[]) ?? [], modules),
     module_content: modules.filter((m) => !hidden.includes(m.id)),
     // The simulators use the lead's own numbers wherever they gave them; the budget never depends on them.
@@ -91,7 +91,8 @@ export function PublicPresentation({ token }: { token: string }) {
     plan_reason: choice.ownChoice ? null : q.data["plan_reason"],
   };
   return <><div className="flex flex-wrap items-center justify-between gap-3 bg-background px-5 py-3">{saveMessage}{!closed && <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => setEditing(true)}>Editar respostas</Button><Button size="sm" disabled={status === "saving"} onClick={() => void confirm()}>Confirmar respostas</Button></div>}</div><PresentationViewer key={token} storageKey={`sqv-slide-${token}`} payload={payload} hidden={hidden}
-    onAnswers={closed ? undefined : (patch) => persist(typeof patch[PLAN_KEY] === "string" ? { ...patch, ...planChoicePatch(patch[PLAN_KEY], meetingPlan) } : patch, st)}
+    // Recording that a module was opened is not an edit: it must not send confirmed answers back to draft.
+    onAnswers={closed ? undefined : (patch) => persist(typeof patch[PLAN_KEY] === "string" ? { ...patch, ...planChoicePatch(patch[PLAN_KEY], meetingPlan) } : patch, st, st.responseStatus === "validated" && Object.keys(patch).every(isSeenAnswer))}
     gate={(id) => {
       const m = modules.find((m) => m.id === id);
       const topic = m ? moduleTopic(m) : null;

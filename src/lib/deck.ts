@@ -17,6 +17,7 @@ export function deckFromPublic(p: Record<string, unknown>): { data: DeckData; de
       plans: (p["plans"] as DeckData["plans"]) ?? [],
       suggestedPlan: (p["suggested_plan"] as string) ?? null,
       wantedReservations: (p["wanted_reservations"] as string[]) ?? [],
+      planUpgraded: p["plan_upgraded"] === true,
       commercialConditions: (p["commercial_conditions"] as string) ?? null,
       setupTotal: typeof p["setup_total"] === "number" ? p["setup_total"] : undefined,
       planReason: (p["plan_reason"] as string) ?? null,

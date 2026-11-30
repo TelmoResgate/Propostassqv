@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { MeetingLogo } from "@/components/MeetingLogo";
 import { Button } from "@/components/ui/button";
 import { SubscriptionConfigurator } from "@/components/pricing/SubscriptionConfigurator";
-import { discoveryCalc, discoveryDeck, hiddenSlides, PLAN_KEY, planChoice } from "@/lib/journey";
+import { discoveryCalc, discoveryDeck, hiddenSlides, moduleInterest, moduleTopic, PLAN_KEY, planChoice, SERVICE_NAME, SERVICE_TOPICS, serviceDecision } from "@/lib/journey";
 import { ConsultantServiceQuestions } from "@/components/presentation/ServiceQuestions";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { linkExpired, linkExpiry, presentationPath } from "@/lib/presentation-link";
@@ -123,13 +123,16 @@ function Control() {
     onCalc(split.calc);
   };
   const numbersAt = (lead.discovery_answers as Answers | null)?.[LEAD_NUMBERS_AT];
+  const leadAnswers = (lead.discovery_answers ?? {}) as Answers;
+  const serviceTopics = SERVICE_TOPICS.filter((topic) => modules.some((x) => m.modules.includes(x.id) && moduleTopic(x) === topic));
+  const when = (iso: string) => new Date(iso).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const data: DeckData = {
     restaurant: lead.restaurant, needs: lead.needs,
     answers: lead.discovery_answers as Answers,
     structure: (lead.business_structure ?? {}) as BusinessStructure,
     modules: modules.filter((x) => deck.includes(x.id)),
     calc: shownCalc,
-    plan: choice.plan, plans: plans.filter((p) => p.validated), suggestedPlan: choice.suggestedId, wantedReservations: choice.wantedReservations,
+    plan: choice.plan, plans: plans.filter((p) => p.validated), suggestedPlan: choice.suggestedId, wantedReservations: choice.wantedReservations, planUpgraded: choice.upgraded,
     commercialConditions: settings.commercial_conditions,
     planReason: choice.ownChoice ? null : m.plan_reason, extras: extras.filter((e) => e.validated),
     registerUrl: settings.register_url, demoUrl: settings.demo_url,
@@ -277,6 +280,17 @@ function Control() {
             <p className="mt-2 text-xs">{calc.structureConfirmed ? <span className="text-primary">✓ Estrutura e orçamento confirmados</span> : <span className="text-muted-foreground">Por confirmar antes de partilhar</span>}</p>
             <p className="mt-3 text-sm font-semibold text-primary">Total: {eur(calc.monthly)}/mês · sem IVA</p>
           </Card>
+          {serviceTopics.length > 0 && <Card className="p-4 text-sm">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Reservas e QR Code · decisão da lead</p>
+            <dl className="mt-3 space-y-3">
+              {serviceTopics.map((topic) => { const d = serviceDecision(topic, leadAnswers); const wants = moduleInterest(topic, leadAnswers); return <div key={topic}>
+                <dt className="font-semibold">{SERVICE_NAME[topic]}</dt>
+                <dd className="mt-0.5 text-xs text-muted-foreground">Usa hoje: {d.uses === "sim" ? "sim" : d.uses === "nao" ? `não${wants === "sim" ? " · quis ver o módulo" : wants === "nao" ? " · não quis ver o módulo" : ""}` : "por responder"}</dd>
+                <dd className="text-xs text-muted-foreground">Módulo: {d.seenAt ? `visto em ${when(d.seenAt)}` : d.shown ? "ainda não o abriu" : "saltado"}</dd>
+                <dd className={cn("text-xs font-semibold", d.included ? "text-primary" : "text-muted-foreground")}>Orçamento: {d.included ? "incluído" : "não incluído"}{d.decidedAt ? ` · decidiu em ${when(d.decidedAt)}` : d.shown ? " · ainda não decidiu" : ""}</dd>
+              </div>; })}
+            </dl>
+          </Card>}
           <Card className="p-4 text-sm">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Números do simulador</p>
             {numbers.origin === "estimativa"
