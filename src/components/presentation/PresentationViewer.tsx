@@ -3,7 +3,8 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slide } from "@/components/presentation/Slide";
 import { deckFromPublic } from "@/lib/deck";
-import { SPECIAL_SLIDES, isSpecial, type Calc } from "@/lib/sqv";
+import { SPECIAL_SLIDES, isSpecial, LEAD_NUMBER_KEYS, type Calc, type LeadCalcKey } from "@/lib/sqv";
+import { NUMBERS_SLIDE } from "@/lib/journey";
 import type { Answers } from "@/lib/discovery";
 
 export type TrackFn = (type: "slide" | "video" | "link", slide: string | null, data?: Record<string, unknown>) => void;
@@ -17,7 +18,17 @@ export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate
   const { data: shared, deck: fullDeck, index: consultantIndex } = deckFromPublic(payload);
   const deck = fullDeck.filter((d) => !hidden.includes(d));
   // The lead's own simulation lives only in this browser and never writes to the meeting.
-  const [localCalc, setLocalCalc] = useState<Calc | null>(null);
+  const [localCalc, setLocalCalc] = useState<Partial<Calc> | null>(null);
+  // New numbers from the lead replace whatever they had tried on those sliders; the other sliders keep their position.
+  const answer = onAnswers && ((patch: Answers) => {
+    if (Object.values(LEAD_NUMBER_KEYS).some((key) => key in patch)) setLocalCalc((c) => {
+      if (!c) return c;
+      const next = { ...c };
+      for (const key of ["orders", "orderTicket", "commission", "lossCommission", "revenue"] satisfies LeadCalcKey[]) delete next[key];
+      return next;
+    });
+    onAnswers(patch);
+  });
   const data = localCalc ? { ...shared, calc: { ...shared.calc, ...localCalc, nifs: shared.calc.nifs, virtualBrands: shared.calc.virtualBrands, qrLocations: shared.calc.qrLocations, reservationLocations: shared.calc.reservationLocations, monthly: shared.calc.monthly } } : shared;
   const [selected, setSelected] = useState<string | null>(null);
   const initial = Math.max(0, Math.min(consultantIndex, deck.length - 1));
@@ -85,7 +96,7 @@ export function PresentationViewer({ payload, onJoin, onTrack, hidden = [], gate
         <p className="flex items-center gap-2 break-words text-sm text-muted-foreground">{typeof payload["logo_url"] === "string" && payload["logo_url"] ? <img src={payload["logo_url"] as string} alt="" className="h-8 max-w-[96px] rounded object-contain" /> : null}{data.restaurant}</p>
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-6 sm:px-12">
-        {id ? (currentGate ?? <>{banner?.(id)}<Slide id={id} data={data} onJoin={onJoin} onCalc={setLocalCalc} onAnswers={onAnswers} onNext={() => go(index + 1)} /></>) : <p className="text-muted-foreground">Esta apresentação ainda não tem diapositivos.</p>}
+        {id ? (currentGate ?? <>{banner?.(id)}<Slide id={id} data={data} onJoin={onJoin} onCalc={setLocalCalc} onAnswers={answer} onNext={() => go(index + 1)} onEditNumbers={onAnswers && deck.includes(NUMBERS_SLIDE) ? () => go(deck.indexOf(NUMBERS_SLIDE)) : undefined} /></>) : <p className="text-muted-foreground">Esta apresentação ainda não tem diapositivos.</p>}
       </main>
       <footer className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-12" aria-label="Navegação da apresentação">
         <Button variant="outline" size="icon" disabled={index <= 0 || !deck.length} onClick={() => go(index - 1)} aria-label="Diapositivo anterior" title="Anterior"><ArrowLeft /></Button>

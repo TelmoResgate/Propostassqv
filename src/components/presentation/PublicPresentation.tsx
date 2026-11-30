@@ -10,7 +10,7 @@ import { DiscoveryGate } from "@/components/presentation/DiscoveryGate";
 import { CurrentServices } from "@/components/presentation/ServiceQuestions";
 import { QuoteEditor } from "@/components/presentation/QuoteEditor";
 import { usePublicDiscovery } from "@/lib/usePublicDiscovery";
-import { computeConfiguredBudget, normalizeCalc, setupForPlan, type Calc } from "@/lib/sqv";
+import { applyLeadNumbers, computeConfiguredBudget, normalizeCalc, setupForPlan, type Calc } from "@/lib/sqv";
 import type { DeckModule, DeckPlan, DeckExtra } from "@/components/presentation/Slide";
 
 import { Clock, MessageCircle } from "lucide-react";
@@ -86,7 +86,8 @@ export function PublicPresentation({ token }: { token: string }) {
   const payload = { ...q.data, plan, suggested_plan: choice.suggestedId, wanted_reservations: choice.wantedReservations, setup_total: setupTotal, structure: st, answers: displayAnswers,
     modules: discoveryDeck((q.data["modules"] as string[]) ?? [], modules),
     module_content: modules.filter((m) => !hidden.includes(m.id)),
-    calc: { ...calc, monthly: budget?.monthlyTotal ?? calc.monthly },
+    // The simulators use the lead's own numbers wherever they gave them; the budget never depends on them.
+    calc: { ...applyLeadNumbers(calc, ans).calc, monthly: budget?.monthlyTotal ?? calc.monthly },
     plan_reason: choice.ownChoice ? null : q.data["plan_reason"],
   };
   return <><div className="flex flex-wrap items-center justify-between gap-3 bg-background px-5 py-3">{saveMessage}{!closed && <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => setEditing(true)}>Editar respostas</Button><Button size="sm" disabled={status === "saving"} onClick={() => void confirm()}>Confirmar respostas</Button></div>}</div><PresentationViewer key={token} storageKey={`sqv-slide-${token}`} payload={payload} hidden={hidden}

@@ -59,6 +59,8 @@ export function discoveryCalc(value: Partial<Calc>, structure: BusinessStructure
   });
 }
 export const SERVICES_SLIDE = "servicos";
+export const NUMBERS_SLIDE = "numeros";
+const isNumbersModule = (m: { id: string; title: string } | undefined) => !!m && (m.id === "estatisticas" || /decida com n[uú]meros/i.test(m.title));
 /** Answers only the consultant decides: the public link reads them but never writes them back. */
 export const consultantOnlyAnswer = (key: string) => /\.(mostrar_comparacao|base_valor)$/.test(key);
 const serviceKeys = (topic: "reservas" | "mesa") => topic === "reservas" ? { on: RES_KEY, locs: RES_LOCS } : { on: QR_KEY, locs: QR_LOCS };
@@ -85,14 +87,21 @@ export function completeServiceAnswers(answers: Answers, structure: BusinessStru
   return Object.assign({}, ...(["reservas", "mesa"] as const).map((topic) =>
     answers[`${topic}.servico_ativo`] == null ? serviceAnswerPatch(topic, serviceAnswer(topic, answers) ?? "nao", answers, structure) : {}));
 }
-/** Selected library modules always follow library order; the current-services screen precedes the first Reservas/QR Code module and financial slides close the deck. */
+/** Selected library modules always follow library order; the current-services and own-numbers screens are derived, never stored, and financial slides close the deck. */
 export function discoveryDeck(deck: string[], modules: { id: string; title: string; sort?: number }[]): string[] {
   const selected = new Set(deck);
   const library = [...modules].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).filter((m) => selected.has(m.id));
   const ids = library.map((m) => m.id);
   const first = library.findIndex((m) => { const t = moduleTopic(m); return t === "reservas" || t === "mesa"; });
   if (first >= 0) ids.splice(first, 0, SERVICES_SLIDE);
-  return [...ids, ...["intro", "calculadora", "estrategia", "lucro", "plano", "fim"].filter((id) => selected.has(id))];
+  const closing = ["intro", "calculadora", "estrategia", "lucro", "plano", "fim"].filter((id) => selected.has(id));
+  // The lead's own numbers only matter when a simulator follows; they come before "Decida com números" or, without it, before the first simulator.
+  if (closing.some((id) => id === "calculadora" || id === "estrategia")) {
+    const stats = ids.findIndex((id) => isNumbersModule(library.find((m) => m.id === id)));
+    if (stats >= 0) ids.splice(stats, 0, NUMBERS_SLIDE);
+    else closing.splice(closing.findIndex((id) => id !== "intro"), 0, NUMBERS_SLIDE);
+  }
+  return [...ids, ...closing];
 }
 
 export const PLAN_KEY = "plano.escolhido";

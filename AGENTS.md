@@ -54,3 +54,5 @@ use the editor.
 - Keep the consultant's contact details and meeting-booking URL as constants in `src/lib/presentation-link.ts`; the budget slide and the PDF read them from there.
 - Gate strategy benefit claims in the presentation using shared calculator results; never claim customer savings or preserved receipts when the current scenario contradicts them.
 - Resolve the plan in force with `planChoice` in `src/lib/journey.ts` for both viewers: the lead's choice lives in the discovery answers (token autosave) and is void once the consultant changes the meeting plan; per-plan rules stay in `sqv.ts`.
+- Resolve simulator inputs with `applyLeadNumbers` in `sqv.ts` for both viewers: the lead's numbers stay in discovery answers and override the meeting calculator only on display, preserving the consultant's stored estimates.
+- Derive the own-numbers slide in `discoveryDeck` (before "Decida com números", else before the first simulator); it is never stored and never gates navigation.

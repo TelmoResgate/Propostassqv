@@ -1,0 +1,70 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { Answers } from "@/lib/discovery";
+import { completeLeadNumbers, formatLeadNumber, LEAD_NUMBER_KEYS, LEAD_NUMBERS_AT, LEAD_NUMBERS_UNKNOWN, leadNumbers, type LeadNumberField } from "@/lib/sqv";
+
+const QUESTIONS: { field: LeadNumberField; label: string; unit: string; placeholder: string }[] = [
+  { field: "orders", label: "Quantas encomendas recebe por mês nas plataformas?", unit: "encomendas", placeholder: "Ex.: 800" },
+  { field: "ticket", label: "Qual o valor médio por encomenda (ticket médio)?", unit: "€", placeholder: "Ex.: 22,50" },
+  { field: "commission", label: "Que comissão paga em média às plataformas?", unit: "%", placeholder: "Ex.: 30" },
+  { field: "revenue", label: "Quanto fatura por mês nas plataformas?", unit: "€", placeholder: "Ex.: 18 000" },
+];
+const parse = (text: string) => Number(text.replace(/\s/g, "").replace(",", "."));
+const plain = (n: number) => String(n).replace(".", ",");
+
+/** Optional numbers the lead gives before the simulators; nothing here ever blocks the presentation. */
+export function LeadNumbersScreen({ answers, onChange, onContinue }: {
+  answers: Answers; onChange?: ((patch: Answers) => void) | undefined; onContinue?: (() => void) | undefined;
+}) {
+  const [text, setText] = useState<Partial<Record<LeadNumberField, string>>>({});
+  const given = leadNumbers(answers);
+  const { values, calculated, mismatch } = completeLeadNumbers(given);
+  const stored = answers[LEAD_NUMBERS_UNKNOWN];
+  const unknown = Array.isArray(stored) ? stored : [];
+  const save = (field: LeadNumberField, value: number | "", unknownFields: string[]) =>
+    onChange?.({ [LEAD_NUMBER_KEYS[field]]: value, [LEAD_NUMBERS_UNKNOWN]: unknownFields, [LEAD_NUMBERS_AT]: new Date().toISOString() });
+  const type = (field: LeadNumberField, raw: string) => {
+    setText((t) => ({ ...t, [field]: raw }));
+    const n = parse(raw);
+    save(field, Number.isFinite(n) && n > 0 ? n : "", unknown.filter((f) => f !== field));
+  };
+  const toggleUnknown = (field: LeadNumberField) => {
+    const on = !unknown.includes(field);
+    setText((t) => ({ ...t, [field]: "" }));
+    save(field, "", on ? [...unknown, field] : unknown.filter((f) => f !== field));
+  };
+  return <section className="mx-auto w-full max-w-2xl space-y-6" aria-label="Os seus números">
+    <div>
+      <h2 className="font-display text-2xl font-bold sm:text-3xl">Vamos usar os seus números</h2>
+      <p className="mt-2 text-sm text-muted-foreground">Responda só ao que souber. O que não souber, estimamos nós e pode ajustar depois.</p>
+      {!onChange && <p className="mt-2 text-sm text-muted-foreground">Este ecrã é preenchido pela lead na ligação dela.</p>}
+    </div>
+    <div className="space-y-4">
+      {QUESTIONS.map(({ field, label, unit, placeholder }, i) => {
+        const isCalculated = calculated === field;
+        const dontKnow = unknown.includes(field);
+        const typed = text[field] ?? (given[field] != null ? plain(given[field]) : "");
+        const shown = typed !== "" ? typed : isCalculated && values[field] != null ? plain(values[field]) : "";
+        return <div key={field} className="rounded-2xl border border-border bg-card/70 p-4">
+          <p className="font-semibold"><span className="text-muted-foreground" aria-hidden="true">{i + 1}. </span><label htmlFor={`numero-${field}`}>{label}</label></p>
+          <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <input id={`numero-${field}`} type="text" inputMode="decimal" autoComplete="off" disabled={!onChange || dontKnow}
+                value={shown} placeholder={dontKnow ? "Estimamos nós" : placeholder} onChange={(e) => type(field, e.target.value)}
+                className="w-full min-w-0 rounded-lg border border-input bg-background px-3 py-2 text-foreground disabled:opacity-60" />
+              <span className="shrink-0 text-sm text-muted-foreground">{unit}</span>
+            </div>
+            {onChange && <Button type="button" size="sm" variant={dontKnow ? "default" : "outline"} aria-pressed={dontKnow} aria-label={`Não sei · ${label}`} onClick={() => toggleUnknown(field)}>Não sei</Button>}
+          </div>
+          {isCalculated && typed === "" && values[field] != null && <p className="mt-2 text-xs font-semibold text-primary">Calculado: {formatLeadNumber(field, values[field])} · pode corrigir se souber o valor exato.</p>}
+          {dontKnow && !isCalculated && <p className="mt-2 text-xs text-muted-foreground">Sem problema: usamos uma estimativa SQV.</p>}
+        </div>;
+      })}
+    </div>
+    {mismatch && <p role="status" className="rounded-2xl border border-warning/60 bg-warning/10 p-4 text-sm">Estes valores não batem certo entre si. Quer rever? Entretanto usamos a faturação que indicou.</p>}
+    {onContinue && <div className="flex flex-wrap items-center gap-4">
+      <Button onClick={onContinue}>Continuar</Button>
+      <Button variant="link" className="text-muted-foreground" onClick={onContinue}>Saltar, usar estimativa SQV</Button>
+    </div>}
+  </section>;
+}

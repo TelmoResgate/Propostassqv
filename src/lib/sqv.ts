@@ -102,6 +102,7 @@ export function adherenceByMonth(
 // Fixed slides that wrap the library modules in every deck.
 export const SPECIAL_SLIDES = {
   intro: "Desafios do restaurante",
+  numeros: "Os seus números",
   calculadora: "Preços nas plataformas",
   estrategia: "Estratégia e poupança SQV",
   lucro: "Lucro do canal próprio",
@@ -158,7 +159,7 @@ export type Calc = {
 };
 
 export const CALC_DEFAULTS: Calc = {
-  revenue: 0, commission: 30, transfer: 40, monthly: 0,
+  revenue: 0, commission: 30, transfer: 30, monthly: 0,
   platformPrice: 100, discount: 0, additionalStores: 0,
   menuTicket: 20, platformTicket: 20, lossCommission: 30, orders: 0, orderTicket: 20,
   nifs: [1], structureConfirmed: false,
@@ -492,4 +493,91 @@ export const AVERAGE_LABEL = "Custo médio mensal por restaurante físico";
 export function storefrontNote(b: { storefronts: number; locations: number; brands: number; dailyPerStorefront: number }) {
   const included = b.brands > 0 ? `${countLabel(b.storefronts, "ponto de venda", "pontos de venda")} (${compositionLabel(b.locations, b.brands)})` : physicalLabel(b.locations);
   return `Inclui ${included} · fica por menos de ${eur(b.dailyPerStorefront)} por dia por restaurante${b.brands > 0 ? "/marca" : ""}. Valores sem IVA.`;
+}
+
+// ---- The lead's own numbers -------------------------------------------------
+const round2 = (n: number) => Math.round(n * 100) / 100;
+/** Numbers the lead may give about their business; each one replaces the consultant's estimate in the simulator. */
+export const LEAD_NUMBER_KEYS = { orders: "numeros.encomendas", ticket: "numeros.ticket", commission: "numeros.comissao", revenue: "numeros.faturacao" } as const;
+export type LeadNumberField = keyof typeof LEAD_NUMBER_KEYS;
+export const LEAD_NUMBER_FIELDS = Object.keys(LEAD_NUMBER_KEYS) as LeadNumberField[];
+/** When the lead last changed a number (ISO date) and which ones they marked "Não sei". */
+export const LEAD_NUMBERS_AT = "numeros.atualizado_em";
+export const LEAD_NUMBERS_UNKNOWN = "numeros.nao_sei";
+const LEAD_NUMBER_MAX: Record<LeadNumberField, number> = { orders: CALC_LIMITS.orders[1], ticket: CALC_LIMITS.orderTicket[1], commission: CALC_LIMITS.commission[1], revenue: 100_000_000 };
+export type LeadNumbers = Partial<Record<LeadNumberField, number>>;
+export type LeadCalcKey = "orders" | "orderTicket" | "commission" | "lossCommission" | "revenue";
+export type NumbersOrigin = "lead" | "misto" | "estimativa";
+export const NUMBERS_ORIGIN_LABEL: Record<NumbersOrigin, string> = {
+  lead: "Com base nos seus números",
+  misto: "Com base nos seus números e estimativas SQV",
+  estimativa: "Com base em estimativa SQV",
+};
+export const LEAD_NUMBER_LABEL: Record<LeadNumberField, string> = { orders: "Encomendas / mês", ticket: "Ticket médio", commission: "Comissão média", revenue: "Faturação mensal" };
+export const formatLeadNumber = (field: LeadNumberField, n: number) =>
+  field === "orders" ? Math.round(n).toLocaleString("pt-PT") : field === "commission" ? `${n.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}%` : eur(n);
+
+/** Only positive numbers count as given; anything else means the lead left the field empty. */
+export function leadNumbers(answers: Record<string, unknown>): LeadNumbers {
+  const out: LeadNumbers = {};
+  for (const field of LEAD_NUMBER_FIELDS) {
+    const v = answers[LEAD_NUMBER_KEYS[field]];
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) continue;
+    out[field] = Math.min(LEAD_NUMBER_MAX[field], field === "orders" ? Math.max(1, Math.round(v)) : v);
+  }
+  return out;
+}
+
+/** Revenue ≈ orders × ticket: with two of the three the third is calculated; with all three a gap above 10% is flagged. */
+export function completeLeadNumbers(given: LeadNumbers) {
+  const { orders, ticket, revenue } = given;
+  const values: LeadNumbers = { ...given };
+  let calculated: "orders" | "ticket" | "revenue" | null = null;
+  if (orders != null && ticket != null && revenue == null) { values.revenue = round2(orders * ticket); calculated = "revenue"; }
+  else if (orders != null && revenue != null && ticket == null) { values.ticket = round2(revenue / orders); calculated = "ticket"; }
+  else if (ticket != null && revenue != null && orders == null) { values.orders = Math.max(1, Math.round(revenue / ticket)); calculated = "orders"; }
+  const mismatch = orders != null && ticket != null && revenue != null && Math.abs(orders * ticket - revenue) / revenue > 0.1;
+  return { values, calculated, mismatch };
+}
+
+/**
+ * Per field the simulator uses the lead's number, then the consultant's estimate (already in the calculator, which
+ * falls back to the system default). The indicated revenue prevails over orders × ticket.
+ */
+export function applyLeadNumbers(value: Partial<Calc>, answers: Record<string, unknown>) {
+  const base = normalizeCalc(value);
+  const given = leadNumbers(answers);
+  const { values, calculated, mismatch } = completeLeadNumbers(given);
+  const patch: Partial<Record<LeadCalcKey, number>> = {};
+  if (values.orders != null) patch.orders = values.orders;
+  else if (values.revenue != null && base.orderTicket > 0) patch.orders = Math.max(1, Math.round(values.revenue / base.orderTicket));
+  if (values.revenue != null) {
+    patch.revenue = values.revenue;
+    if (patch.orders != null) patch.orderTicket = round2(values.revenue / patch.orders);
+  } else if (values.ticket != null) patch.orderTicket = values.ticket;
+  if (values.commission != null) { patch.commission = values.commission; patch.lossCommission = values.commission; }
+  const calc = normalizeCalc({ ...base, ...patch });
+  const read = (c: Calc): Record<LeadNumberField, number> => ({ orders: c.orders, ticket: c.orderTicket, commission: c.lossCommission, revenue: computeScenario(c).revenue });
+  const estimate = read(base), used = read(calc);
+  const fields = Object.fromEntries(LEAD_NUMBER_FIELDS.map((f) => [f, {
+    ...(given[f] != null ? { lead: given[f] } : {}), estimate: estimate[f], used: used[f],
+    source: given[f] != null ? "lead" as const : values[f] != null ? "calculado" as const : "estimativa" as const,
+  }])) as Record<LeadNumberField, { lead?: number; estimate: number; used: number; source: "lead" | "calculado" | "estimativa" }>;
+  const known = LEAD_NUMBER_FIELDS.filter((f) => values[f] != null).length;
+  const origin: NumbersOrigin = known === LEAD_NUMBER_FIELDS.length ? "lead" : known === 0 ? "estimativa" : "misto";
+  return { calc, fields, origin, calculated, mismatch, keys: Object.keys(patch) as LeadCalcKey[] };
+}
+
+/**
+ * The consultant's simulator shows the lead's numbers. A slider he moves on one of them is a what-if kept apart,
+ * so the stored meeting keeps his own estimate for every field the lead answered.
+ */
+export function splitConsultantCalc(input: Calc, shown: Calc, stored: Calc, keys: LeadCalcKey[]) {
+  const calc = { ...input };
+  const whatIf: Partial<Record<LeadCalcKey, number>> = {};
+  for (const key of keys) {
+    if (input[key] !== shown[key]) whatIf[key] = input[key];
+    calc[key] = stored[key];
+  }
+  return { calc: normalizeCalc(calc), whatIf };
 }

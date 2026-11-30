@@ -34,10 +34,10 @@ describe("calculadora", () => {
     expect(Number(r.annual.toFixed(2))).toBe(annual);
   });
   it("comissões evitadas são 1332€", () => expect(computeSavings({ revenue: 11100, transfer: 40 }).avoided).toBe(1332));
-  it("promoção de 15% no cenário C custa 783,53€", () => expect(computeSavings({ revenue: 11100, platformPrice: 85, discount: 15 }).promotions).toBeCloseTo(783.5294117647));
-  it("valores predefinidos: comissão 30, migração 40, preço 100, desconto 0", () => {
+  it("promoção de 15% no cenário C custa 783,53€", () => expect(computeSavings({ revenue: 11100, transfer: 40, platformPrice: 85, discount: 15 }).promotions).toBeCloseTo(783.5294117647));
+  it("valores predefinidos: comissão 30, migração 30, preço 100, desconto 0", () => {
     expect(CALC_DEFAULTS.commission).toBe(30);
-    expect(CALC_DEFAULTS.transfer).toBe(40);
+    expect(CALC_DEFAULTS.transfer).toBe(30);
     expect(CALC_DEFAULTS.platformPrice).toBe(100);
     expect(CALC_DEFAULTS.discount).toBe(0);
   });

@@ -103,13 +103,13 @@ function Wizard() {
           </Q>
         )}
         {step === 3 && (
-          <Q title="Indicadores comerciais" sub="Apenas se a lead souber responder. Alimentam a calculadora.">
+          <Q title="Indicadores comerciais" sub="Estimativas comerciais. Serão substituídas pelos números da lead, se ela os indicar.">
             <div className="grid gap-4 md:grid-cols-3">
-              <Field label="Faturação mensal nos marketplaces (€)"><TextInput type="number" value={lead.monthly_revenue} onChange={(v) => update("monthly_revenue", num(v))} /></Field>
-              <Field label="Comissão média paga (%)"><TextInput type="number" value={lead.avg_commission} onChange={(v) => update("avg_commission", num(v))} placeholder="Ex.: 30" /></Field>
-              <Field label="Nº médio de encomendas / mês"><TextInput type="number" value={lead.avg_orders} onChange={(v) => update("avg_orders", num(v))} /></Field>
-              <Field label="Ticket médio (€)"><TextInput type="number" value={lead.avg_ticket} onChange={(v) => update("avg_ticket", num(v))} /></Field>
-              <Field label="% de vendas a passar para canal próprio"><TextInput type="number" min={0} max={100} value={lead.transfer_pct} onChange={(v) => update("transfer_pct", num(v))} placeholder="Ex.: 40" /></Field>
+              <Field label="Faturação mensal nos marketplaces (€) · estimativa"><TextInput type="number" value={lead.monthly_revenue} onChange={(v) => update("monthly_revenue", num(v))} /></Field>
+              <Field label="Comissão média paga (%) · estimativa"><TextInput type="number" value={lead.avg_commission} onChange={(v) => update("avg_commission", num(v))} placeholder="Ex.: 30" /></Field>
+              <Field label="Nº médio de encomendas / mês · estimativa"><TextInput type="number" value={lead.avg_orders} onChange={(v) => update("avg_orders", num(v))} /></Field>
+              <Field label="Ticket médio (€) · estimativa"><TextInput type="number" value={lead.avg_ticket} onChange={(v) => update("avg_ticket", num(v))} /></Field>
+              <Field label="% de vendas a passar para canal próprio"><TextInput type="number" min={0} max={100} value={lead.transfer_pct} onChange={(v) => update("transfer_pct", num(v))} placeholder="Ex.: 30" /></Field>
             </div>
             {!lead.monthly_revenue && lead.avg_orders && lead.avg_ticket ? (
               <button className={`${btn.ghost} mt-4`} onClick={() => update("monthly_revenue", Number(lead.avg_orders) * Number(lead.avg_ticket))}>
@@ -162,7 +162,7 @@ function Roteiro({ leadId }: { leadId: string }) {
 
   if (!lead || !deck) return <p className="text-muted-foreground">A gerar recomendação…</p>;
   const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : modules.find((m) => m.id === id)?.title ?? id);
-  const available = [...modules.filter((m) => m.active).map((m) => m.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => id !== "servicos" && !deck.includes(id));
+  const available = [...modules.filter((m) => m.active).map((m) => m.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => id !== "servicos" && id !== "numeros" && !deck.includes(id));
   const selPlan = plans.find((p) => p.id === plan);
   const previewCalc = discoveryCalc(normalizeCalc({ nifs: [Math.max(1, lead.num_locations ?? 1)] }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers);
   if (!deck.some((id) => /reservas/i.test(modules.find((m) => m.id === id)?.title ?? id))) previewCalc.reservationLocations = [];
@@ -173,7 +173,7 @@ function Roteiro({ leadId }: { leadId: string }) {
     setBusy(true);
     const p = plans.find((x) => x.id === plan);
     const expires = linkExpiry();
-    const scenario = discoveryCalc(normalizeCalc({ revenue: Number(lead.monthly_revenue) || 0, commission: Number(lead.avg_commission ?? 30), transfer: Number(lead.transfer_pct ?? 40), nifs: [Math.max(1, lead.num_locations ?? 1)], menuTicket: Number(lead.avg_ticket) || 20, platformTicket: Number(lead.avg_ticket) || 20, lossCommission: Math.min(40, Number(lead.avg_commission ?? 30)), orders: Number(lead.avg_orders) || 0, orderTicket: Number(lead.avg_ticket) || 20 }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers);
+    const scenario = discoveryCalc(normalizeCalc({ revenue: Number(lead.monthly_revenue) || 0, commission: Number(lead.avg_commission ?? 30), transfer: Number(lead.transfer_pct ?? 30), nifs: [Math.max(1, lead.num_locations ?? 1)], menuTicket: Number(lead.avg_ticket) || 20, platformTicket: Number(lead.avg_ticket) || 20, lossCommission: Math.min(40, Number(lead.avg_commission ?? 30)), orders: Number(lead.avg_orders) || 0, orderTicket: Number(lead.avg_ticket) || 20 }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers);
     scenario.qrLocations = previewCalc.qrLocations;
     scenario.reservationLocations = previewCalc.reservationLocations;
     if (p?.validated) scenario.monthly = computeConfiguredBudget(scenario, p, extras.filter((e) => e.validated)).monthlyTotal;

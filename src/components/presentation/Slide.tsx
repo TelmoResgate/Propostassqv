@@ -1,8 +1,9 @@
 import { AlertTriangle, ArrowRight, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
-import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, findStoreExtra, needLabel, normalizeCalc, type Calc, hasOnlineStore, reservationUpgrade, AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, countLabel, physicalLabel, storefrontNote } from "@/lib/sqv";
+import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, applyLeadNumbers, NUMBERS_ORIGIN_LABEL, findStoreExtra, needLabel, normalizeCalc, type Calc, hasOnlineStore, reservationUpgrade, AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, countLabel, physicalLabel, storefrontNote } from "@/lib/sqv";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { PLAN_KEY } from "@/lib/journey";
 import { CurrentServices } from "./ServiceQuestions";
+import { LeadNumbersScreen } from "./LeadNumbers";
 import { ServiceComparison } from "./ServiceComparison";
 import { BudgetActions } from "./BudgetActions";
 import { Button } from "@/components/ui/button";
@@ -46,24 +47,37 @@ function embed(url: string) {
   return null;
 }
 
-export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext }: {
+export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext, onEditNumbers }: {
   id: string; data: DeckData; onJoin?: (() => void) | undefined; onCalc?: ((c: Calc) => void) | undefined;
   onAnswers?: ((patch: Answers) => void) | undefined;
   onNext?: (() => void) | undefined;
+  /** Takes the lead back to the "Os seus números" screen; only the public link passes it. */
+  onEditNumbers?: (() => void) | undefined;
 }) {
   const name = data.restaurant || "o seu restaurante";
+  const origin = <NumbersOrigin answers={data.answers ?? {}} onEdit={onEditNumbers} />;
   return (
     <div key={id} className="@container animate-in fade-in slide-in-from-bottom-2 duration-500 h-full">
       {id === "intro" ? <Intro name={name} needs={data.needs} />
-        : id === "calculadora" ? <Calculator calc={data.calc} onCalc={onCalc} />
-        : id === "estrategia" ? (hasOnlineStore(data.plan?.id) ? <StrategySlide calc={data.calc} onCalc={onCalc} /> : <NoStoreNotice plans={data.plans ?? []} onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined} />)
+        : id === "calculadora" ? <Calculator calc={data.calc} onCalc={onCalc} origin={origin} />
+        : id === "estrategia" ? (hasOnlineStore(data.plan?.id) ? <StrategySlide calc={data.calc} onCalc={onCalc} origin={origin} /> : <NoStoreNotice plans={data.plans ?? []} onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined} />)
         : id === "lucro" ? <ProfitSlide calc={data.calc} onCalc={onCalc} />
         : id === "plano" ? <PlanSlide suggested={data.suggestedPlan ?? data.plan?.id ?? null} wantedReservations={data.wantedReservations ?? []} onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined} answers={data.answers ?? {}} plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} restaurant={data.restaurant} structure={data.structure} />
+        : id === "numeros" ? <LeadNumbersScreen answers={data.answers ?? {}} onChange={onAnswers} onContinue={onNext} />
         : id === "servicos" ? <CurrentServices answers={data.answers ?? {}} structure={data.structure ?? {}} onChange={onAnswers} onContinue={onNext} />
         : id === "fim" ? <Closing data={data} name={name} onJoin={onJoin} />
         : <ModuleSlide m={data.modules.find((x) => x.id === id)} name={name} demoUrl={data.demoUrl} />}
     </div>
   );
+}
+
+/** Says whose numbers feed the simulator, so an estimate is never read as the lead's own data. */
+function NumbersOrigin({ answers, onEdit }: { answers: Answers; onEdit?: (() => void) | undefined }) {
+  const { origin } = applyLeadNumbers({}, answers);
+  return <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+    <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${origin === "estimativa" ? "border-border text-muted-foreground" : "border-primary/50 bg-primary/10 text-primary"}`}>{NUMBERS_ORIGIN_LABEL[origin]}</span>
+    {onEdit && <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={onEdit}>Editar os meus números</Button>}
+  </p>;
 }
 
 function Kicker({ children }: { children: React.ReactNode }) {
@@ -196,7 +210,7 @@ function ToneStat({ label, value, tone, sub }: { label: string; value: string; t
   return <div className={`min-w-0 rounded-2xl border p-4 ${TONE[tone].box}`}><p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p><p className={`mt-1 break-words font-display text-xl font-bold ${TONE[tone].text}`}>{value}</p>{sub && <p className="mt-1 text-xs text-muted-foreground">{sub}</p>}</div>;
 }
 
-function Calculator({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc) => void) | undefined }) {
+function Calculator({ calc: value, onCalc, origin }: { calc: Calc; onCalc?: ((c: Calc) => void) | undefined; origin?: React.ReactNode }) {
   const calc = normalizeCalc(value);
   const set = (k: NumField) => (onCalc ? (v: number) => onCalc(normalizeCalc({ ...calc, [k]: v })) : undefined);
   const l = computeLoss(calc);
@@ -213,6 +227,7 @@ function Calculator({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc) =
       <div className="@min-[760px]:col-span-2">
         <Kicker>Preços nas plataformas</Kicker>
         <h2 className="mt-3 font-display text-3xl font-bold @min-[760px]:text-4xl">Quanto estás a perder por não teres os preços certos nas plataformas?</h2>
+        {origin}
       </div>
       <div className="space-y-5">
         <NumberField label="Preço do produto na carta" suffix="€" value={calc.menuTicket} min={0} max={Math.max(60, calc.menuTicket)} step={0.1} onChange={set("menuTicket")} />
@@ -290,7 +305,7 @@ export function strategyBenefitState(r: ReturnType<typeof computeStrategy>) {
   return { showSaving: r.vsCurrent.eur > 0, showGain: restaurantGain > 0.005, restaurantGain, keepsRevenue: restaurantGain >= -0.005 };
 }
 
-function StrategySlide({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc) => void) | undefined }) {
+function StrategySlide({ calc: value, onCalc, origin }: { calc: Calc; onCalc?: ((c: Calc) => void) | undefined; origin?: React.ReactNode }) {
   const calc = normalizeCalc(value);
   const set = (k: NumField) => (onCalc ? (v: number) => onCalc(normalizeCalc({ ...calc, [k]: v })) : undefined);
   const r = computeStrategy(calc);
@@ -303,6 +318,7 @@ function StrategySlide({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc
       <div className="@min-[760px]:col-span-2">
         <Kicker>Estratégia e poupança SQV</Kicker>
         <h2 className="mt-3 font-display text-3xl font-bold @min-[760px]:text-4xl">Defina a sua estratégia de venda direta</h2>
+        {origin}
       </div>
       <div className="space-y-5">
         <Locked label="Faturação mensal nas plataformas" hint={`${calc.orders.toLocaleString("pt-PT")} × ${eur(calc.orderTicket)}`} value={eur(s.revenue)} />

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { extrasQ, leadQ, logActivity, meetingQ, modulesQ, plansQ, settingsQ, type Meeting } from "@/lib/queries";
 import { Slide, type DeckData } from "@/components/presentation/Slide";
-import { SPECIAL_SLIDES, computeConfiguredBudget, eur, findStoreExtra, isSpecial, normalizeCalc, type Calc } from "@/lib/sqv";
+import { SPECIAL_SLIDES, applyLeadNumbers, computeConfiguredBudget, eur, findStoreExtra, formatLeadNumber, isSpecial, LEAD_NUMBER_FIELDS, LEAD_NUMBER_LABEL, LEAD_NUMBERS_AT, normalizeCalc, splitConsultantCalc, type Calc, type LeadCalcKey } from "@/lib/sqv";
 import { btn, Card } from "@/components/kit";
 import { runBackground } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
@@ -70,6 +70,8 @@ function Control() {
     calcTimer.current = setTimeout(() => void flush(), 300);
   };
   const [confirmOpen, setConfirmOpen] = useState<null | "open" | "copy">(null);
+  // What-if values the consultant tries on a number the lead gave: this screen only, never stored.
+  const [whatIf, setWhatIf] = useState<Partial<Record<LeadCalcKey, number>>>({});
 
   const deck = discoveryDeck(m?.modules ?? [], modules).filter((id) => !hiddenSlides((lead?.discovery_answers ?? {}) as Answers, modules, (lead?.business_structure ?? {}) as BusinessStructure).includes(id));
   const idx = Math.max(0, Math.min(m?.current_index ?? 0, deck.length - 1));
@@ -111,12 +113,22 @@ function Control() {
     if (error) toast.error("Não foi possível repor a escolha da lead.");
     else void qc.invalidateQueries({ queryKey: ["lead", lead.id] });
   };
+  // The lead's own numbers come before the consultant's estimates, which stay untouched in the meeting.
+  const numbers = applyLeadNumbers(choice.calc, (lead.discovery_answers ?? {}) as Answers);
+  const tried = Object.fromEntries(Object.entries(whatIf).filter(([key]) => numbers.keys.includes(key as LeadCalcKey)));
+  const shownCalc = normalizeCalc({ ...numbers.calc, ...tried });
+  const onSlideCalc = (input: Calc) => {
+    const split = splitConsultantCalc(input, shownCalc, choice.calc, numbers.keys);
+    setWhatIf((w) => ({ ...w, ...split.whatIf }));
+    onCalc(split.calc);
+  };
+  const numbersAt = (lead.discovery_answers as Answers | null)?.[LEAD_NUMBERS_AT];
   const data: DeckData = {
     restaurant: lead.restaurant, needs: lead.needs,
     answers: lead.discovery_answers as Answers,
     structure: (lead.business_structure ?? {}) as BusinessStructure,
     modules: modules.filter((x) => deck.includes(x.id)),
-    calc: choice.calc,
+    calc: shownCalc,
     plan: choice.plan, plans: plans.filter((p) => p.validated), suggestedPlan: choice.suggestedId, wantedReservations: choice.wantedReservations,
     commercialConditions: settings.commercial_conditions,
     planReason: choice.ownChoice ? null : m.plan_reason, extras: extras.filter((e) => e.validated),
@@ -126,7 +138,7 @@ function Control() {
   const publicUrl = publicPath ? `${window.location.origin}${publicPath}` : "";
   const expired = linkExpired(m.token_expires_at);
   const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : modules.find((x) => x.id === id)?.title ?? id);
-  const available = [...modules.filter((x) => x.active).map((x) => x.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => id !== "servicos" && !deck.includes(id));
+  const available = [...modules.filter((x) => x.active).map((x) => x.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => id !== "servicos" && id !== "numeros" && !deck.includes(id));
 
   const configureSubscription = (c: Calc) => {
     const b = computeConfiguredBudget(c, plan ?? { id: "", monthly: null, setup_fee: null }, catalog);
@@ -227,7 +239,7 @@ function Control() {
         </Card>
         <div className="min-w-0">
           <div className="min-h-[600px] rounded-3xl border border-border bg-background/70 p-5 sm:p-8">
-            {cur && cur !== "servicos" && <Slide id={cur} data={data} onCalc={onCalc} />}
+            {cur && cur !== "servicos" && <Slide id={cur} data={data} onCalc={onSlideCalc} />}
             <ConsultantServiceQuestions leadId={lead.id} topic={cur === "servicos" ? "screen" : cur === "plano" ? "both" : null} />
           </div>
           <div className="mt-4 flex items-center justify-between">
@@ -264,6 +276,24 @@ function Control() {
             </div>}
             <p className="mt-2 text-xs">{calc.structureConfirmed ? <span className="text-primary">✓ Estrutura e orçamento confirmados</span> : <span className="text-muted-foreground">Por confirmar antes de partilhar</span>}</p>
             <p className="mt-3 text-sm font-semibold text-primary">Total: {eur(calc.monthly)}/mês · sem IVA</p>
+          </Card>
+          <Card className="p-4 text-sm">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Números do simulador</p>
+            {numbers.origin === "estimativa"
+              ? <p className="mt-2 text-xs text-muted-foreground">A lead ainda não indicou números: o simulador usa as suas estimativas.</p>
+              : <p className="mt-2 rounded-lg border border-primary/40 bg-primary/10 p-3 text-xs font-semibold">A lead indicou os números dela{typeof numbersAt === "string" ? ` em ${new Date(numbersAt).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}. São esses que o simulador usa.</p>}
+            <dl className="mt-3 space-y-3">
+              {LEAD_NUMBER_FIELDS.map((f) => { const n = numbers.fields[f]; return <div key={f}>
+                <dt className="font-semibold">{LEAD_NUMBER_LABEL[f]}</dt>
+                <dd className="mt-0.5 text-xs text-muted-foreground">Estimativa: {formatLeadNumber(f, n.estimate)} · Lead: {n.lead != null ? formatLeadNumber(f, n.lead) : n.source === "calculado" ? `${formatLeadNumber(f, n.used)} (calculado)` : "—"}</dd>
+                <dd className={cn("text-xs font-semibold", n.source === "estimativa" ? "text-muted-foreground" : "text-primary")}>Em uso: {n.source === "estimativa" ? "a sua estimativa" : "o número da lead"}</dd>
+              </div>; })}
+            </dl>
+            {numbers.mismatch && <p className="mt-3 text-xs text-warning">Encomendas × ticket não batem certo com a faturação indicada; prevalece a faturação.</p>}
+            {Object.keys(tried).length > 0 && <>
+              <p className="mt-3 text-xs text-muted-foreground">Está a simular outros valores só neste ecrã; a lead continua a ver os dela.</p>
+              <Button variant="outline" size="sm" className="mt-2 w-full" onClick={() => setWhatIf({})}>Repor números da lead</Button>
+            </>}
           </Card>
           <Card className="p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Notas internas · privado</p>
