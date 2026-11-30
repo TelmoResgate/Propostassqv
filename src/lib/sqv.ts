@@ -141,9 +141,14 @@ export function recommendPlan(needs: string[], services: string[]): { plan: "S1"
 export type Calc = {
   revenue: number; commission: number; transfer: number; monthly: number;
   platformPrice: number; discount: number; additionalStores: number;
+  /** Derived, never inputs: platformTicket mirrors orderTicket and menuTicket = orderTicket / (1 + platformMarkup). */
   menuTicket: number; platformTicket: number; lossCommission: number; orders: number;
-  /** Average order value on the platforms (feeds monthly revenue). */
+  /** Average order value on the platforms: the one ticket every simulator starts from. */
   orderTicket: number;
+  /** How much dearer (%) the platforms are than the menu; an SQV estimate until someone adjusts it. */
+  platformMarkup: number; markupAdjusted: boolean;
+  /** The profit slide's ticket follows orderTicket until it is edited there. */
+  avgTicketIndependent: boolean;
   /** Locations per NIF, e.g. [2, 1] = NIF 1 with 2 locations, NIF 2 with 1. */
   nifs: number[];
   /** SQV sale price as % of the menu price (promotions apply on top of it). */
@@ -158,20 +163,23 @@ export type Calc = {
   setupDiscountPct: number;
 };
 
+/** SQV estimate: restaurants already charge about 12,5% more on the platforms than on the menu. Never assume 0%. */
+export const DEFAULT_PLATFORM_MARKUP = 12.5;
 export const CALC_DEFAULTS: Calc = {
   revenue: 0, commission: 30, transfer: 30, monthly: 0,
   platformPrice: 100, discount: 0, additionalStores: 0,
-  menuTicket: 20, platformTicket: 20, lossCommission: 30, orders: 0, orderTicket: 20,
+  menuTicket: 20 / (1 + DEFAULT_PLATFORM_MARKUP / 100), platformTicket: 20, lossCommission: 30, orders: 0, orderTicket: 20,
+  platformMarkup: DEFAULT_PLATFORM_MARKUP, markupAdjusted: false, avgTicketIndependent: false,
   nifs: [1], structureConfirmed: false,
   virtualBrands: [], qrLocations: [], reservationLocations: [], setupDiscountCode: "", setupDiscountPct: 0,
-  sqvPrice: 100, fixedCosts: 9000, avgTicket: 15, foodCost: 30, openDays: 26, extraOrders: 10, upsell: 1,
+  sqvPrice: 100, fixedCosts: 9000, avgTicket: 20, foodCost: 30, openDays: 26, extraOrders: 10, upsell: 1,
   costPrice: 5, salePrice: 15, unitPlatformPrice: 15, unitPlatformIndependent: false,
 };
 export const CALC_LIMITS = {
   revenue: [0, Number.MAX_SAFE_INTEGER], commission: [0, 99], transfer: [0, 100],
   monthly: [0, Number.MAX_SAFE_INTEGER], platformPrice: [70, 150], discount: [0, 30],
   additionalStores: [0, 100], menuTicket: [0, 1000], platformTicket: [0, 1000],
-  lossCommission: [0, 40], orders: [0, 100000], orderTicket: [0, 1000],
+  lossCommission: [0, 40], orders: [0, 100000], orderTicket: [0, 1000], platformMarkup: [0, 400],
   sqvPrice: [80, 150], fixedCosts: [0, 1000000], avgTicket: [1, 500], foodCost: [0, 90],
   openDays: [1, 31], extraOrders: [0, 1000], upsell: [0, 50],
   costPrice: [0, 1000], salePrice: [0, 2000], unitPlatformPrice: [0, 200000],
@@ -193,6 +201,22 @@ export function normalizeCalc(value: Partial<Calc> = {}): Calc {
   result.additionalStores = result.nifs.reduce((a, n) => a + n - 1, 0);
   result.structureConfirmed = value.structureConfirmed === true;
   result.unitPlatformIndependent = value.unitPlatformIndependent === true;
+  const positive = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+  if (typeof value.markupAdjusted === "boolean") {
+    result.markupAdjusted = value.markupAdjusted;
+    if (!result.markupAdjusted) result.platformMarkup = DEFAULT_PLATFORM_MARKUP;
+  } else {
+    // Scenarios saved before the single-ticket model held two prices: differing ones are a markup someone chose.
+    const menu = positive(value.menuTicket), platform = positive(value.platformTicket);
+    if (positive(value.orderTicket) == null && platform != null) result.orderTicket = Math.min(CALC_LIMITS.orderTicket[1], platform);
+    result.markupAdjusted = menu != null && platform != null && menu !== platform;
+    result.platformMarkup = result.markupAdjusted && menu != null && platform != null
+      ? Math.max(CALC_LIMITS.platformMarkup[0], Math.min(CALC_LIMITS.platformMarkup[1], (platform / menu - 1) * 100)) : DEFAULT_PLATFORM_MARKUP;
+  }
+  result.platformTicket = result.orderTicket;
+  result.menuTicket = result.orderTicket / (1 + result.platformMarkup / 100);
+  result.avgTicketIndependent = value.avgTicketIndependent === true || (value.avgTicketIndependent === undefined && typeof value.avgTicket === "number");
+  if (!result.avgTicketIndependent) result.avgTicket = Math.max(CALC_LIMITS.avgTicket[0], Math.min(CALC_LIMITS.avgTicket[1], result.orderTicket));
   if (!result.unitPlatformIndependent) result.unitPlatformPrice = result.salePrice;
   result.virtualBrands = result.nifs.map((n, i) => Array.from({ length: n }, (_, j) => {
     const v = value.virtualBrands?.[i]?.[j];
@@ -286,16 +310,33 @@ export function computeBudget(nifs: number[], monthly: number | null, setup: num
     averagePerLocation: locations ? r2(monthlyTotal / locations) : 0 };
 }
 
-/** Loss from platform prices that don't cover the commission. */
+/** Platform markup (%) from which the platform ticket covers the commission: 1 / (1 − commission) − 1. */
+export const markupBreakEven = (commissionPct: number) => (commissionPct < 100 ? (1 / (1 - commissionPct / 100) - 1) * 100 : Infinity);
+
+/** The menu ticket is never stored: moving it sets the markup the platform ticket carries over it. */
+export function withMenuTicket(value: Partial<Calc>, menuTicket: number): Calc {
+  const c = normalizeCalc(value);
+  if (!(menuTicket > 0) || !(c.orderTicket > 0)) return c;
+  return normalizeCalc({ ...c, platformMarkup: (c.orderTicket / menuTicket - 1) * 100, markupAdjusted: true });
+}
+
+/** One commission feeds every simulator; changing it never moves the menu ticket. */
+export function withCommission(value: Partial<Calc>, commissionPct: number): Calc {
+  const pct = Math.max(CALC_LIMITS.lossCommission[0], Math.min(CALC_LIMITS.lossCommission[1], commissionPct));
+  return normalizeCalc({ ...value, commission: pct, lossCommission: pct });
+}
+
+/** Loss per order when the platform ticket does not cover the commission; every total derives from the order. */
 export function computeLoss(value: Partial<Calc>) {
   const c = normalizeCalc(value);
   const rate = c.lossCommission / 100;
   const netPerOrder = c.platformTicket * (1 - rate);
-  const lossPerOrder = c.menuTicket - netPerOrder;
+  const breakEvenMarkup = markupBreakEven(c.lossCommission);
+  const covered = c.platformMarkup >= breakEvenMarkup - 1e-9;
+  const lossPerOrder = covered ? 0 : Math.max(0, c.menuTicket - netPerOrder);
   const adjustedPrice = rate < 1 ? c.menuTicket / (1 - rate) : 0;
-  const sqvPrice = c.menuTicket * (c.sqvPrice / 100) * (1 - c.discount / 100);
-  return { netPerOrder, lossPerOrder, monthly: lossPerOrder * c.orders, annual: lossPerOrder * c.orders * 12,
-    currentPrice: c.platformTicket, adjustedPrice, sqvPrice };
+  return { menuTicket: c.menuTicket, netPerOrder, lossPerOrder, monthly: lossPerOrder * c.orders, annual: lossPerOrder * c.orders * 12,
+    currentPrice: c.platformTicket, adjustedPrice, covered, breakEvenMarkup, markup: c.platformMarkup, estimated: !c.markupAdjusted };
 }
 
 export function planMonthly(monthly: number | null, storePrice: number | null, stores: number) {

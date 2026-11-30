@@ -173,7 +173,7 @@ function Roteiro({ leadId }: { leadId: string }) {
     setBusy(true);
     const p = plans.find((x) => x.id === plan);
     const expires = linkExpiry();
-    const scenario = discoveryCalc(normalizeCalc({ revenue: Number(lead.monthly_revenue) || 0, commission: Number(lead.avg_commission ?? 30), transfer: Number(lead.transfer_pct ?? 30), nifs: [Math.max(1, lead.num_locations ?? 1)], menuTicket: Number(lead.avg_ticket) || 20, platformTicket: Number(lead.avg_ticket) || 20, lossCommission: Math.min(40, Number(lead.avg_commission ?? 30)), orders: Number(lead.avg_orders) || 0, orderTicket: Number(lead.avg_ticket) || 20 }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers);
+    const scenario = discoveryCalc(normalizeCalc({ revenue: Number(lead.monthly_revenue) || 0, commission: Number(lead.avg_commission ?? 30), transfer: Number(lead.transfer_pct ?? 30), nifs: [Math.max(1, lead.num_locations ?? 1)], lossCommission: Math.min(40, Number(lead.avg_commission ?? 30)), orders: Number(lead.avg_orders) || 0, orderTicket: Number(lead.avg_ticket) || 20 }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers);
     scenario.qrLocations = previewCalc.qrLocations;
     scenario.reservationLocations = previewCalc.reservationLocations;
     if (p?.validated) scenario.monthly = computeConfiguredBudget(scenario, p, extras.filter((e) => e.validated)).monthlyTotal;
