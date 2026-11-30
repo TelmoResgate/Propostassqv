@@ -7,31 +7,24 @@ import {
   BUDGET_SUMMARY_TITLE,
   compositionLabel,
   computeConfiguredBudget,
+  computeDeliverySimulatorFee,
+  computeLoss,
+  computeStrategy,
   eur,
+  normalizeCalc,
   physicalLabel,
   publicConditions,
   storefrontNote,
   type Calc,
 } from "@/lib/sqv";
 
-/**
- * Ganhos e poupanças estimados. Os valores vêm SEMPRE do mesmo cálculo que a apresentação
- * (simulador de estratégia + comparações de reservas/QR Code), nunca de números escritos à mão.
- * Quem chama o PDF calcula e passa aqui; o PDF só apresenta.
- */
 export type BudgetGains = {
-  /** % de pedidos que passam para o canal próprio no cenário do simulador (ex.: 30). */
   migratedPercent: number;
-  /** Receita recuperada por mês nos pedidos migrados (= "Diferença de receita" do simulador). */
   recoveredRevenue: number;
-  /** Mensalidade SÓ de Delivery e Takeaway (nunca o total do plano, que inclui reservas). */
   deliveryMonthlyFee: number;
-  /** Só se o módulo estiver incluído no orçamento e a Lead tiver indicado o valor atual. */
   reservations?: { today: number; sqv: number; detail?: string } | undefined;
   qr?: { today: number; sqv: number; detail?: string } | undefined;
-  /** true se algum número base veio de estimativa SQV (e não da Lead). */
   usesEstimates?: boolean | undefined;
-  /** Por defeito, linhas com benefício <= 0 não são mostradas nem somadas. */
   showNegative?: boolean | undefined;
 };
 
@@ -42,73 +35,55 @@ export type BudgetPdfInput = {
   calc: Calc;
   setupTotal?: number | undefined;
   structure?: BusinessStructure | undefined;
-  /** Opcional: se não vier, o quadro de ganhos não aparece (ex.: plano S1 ou desligado pelo comercial). */
   gains?: BudgetGains | undefined;
 };
 
 type Row = [label: string, value: string];
-type GainRow = { label: string; value: string; strong?: boolean };
 
-export const GAINS_TITLE = "O que ganha com a SQV (estimativa mensal)";
+/** Dados calculados para a página do Estudo de Rentabilidade SQV */
+export function simulatorDocument(calcInput: Calc, planId: string, setupTotal: number) {
+  // Apenas relevante para planos com loja online (S2 e S3) e com volume preenchido
+  if (planId === "S1") return null;
+  const c = normalizeCalc(calcInput);
+  if (!(c.orders > 0 || c.revenue > 0)) return null;
 
-/** Monta as linhas do quadro de ganhos. Devolve null quando não há benefício positivo para mostrar. */
-export function gainsDocument(gains: BudgetGains | undefined, setupTotal: number) {
-  if (!gains) return null;
-  const showNegative = gains.showNegative === true;
-  const rows: GainRow[] = [];
-  let total = 0;
+  const loss = computeLoss(c);
+  const strategy = computeStrategy(c);
+  const deliveryFee = computeDeliverySimulatorFee(c).monthlyTotal;
+  const strat = strategy.strat;
 
-  // 1) Canal próprio (delivery e takeaway). As comissões evitadas já estão dentro da receita recuperada: não se somam à parte.
-  const channelBenefit = gains.recoveredRevenue - gains.deliveryMonthlyFee;
-  if (channelBenefit > 0 || showNegative) {
-    rows.push({
-      label: `Receita recuperada (${Math.round(gains.migratedPercent)}% dos pedidos no canal próprio)`,
-      value: `+${eur(gains.recoveredRevenue)}`,
-    });
-    rows.push({ label: "Mensalidade Delivery e Takeaway", value: `-${eur(gains.deliveryMonthlyFee)}` });
-    rows.push({
-      label: "Benefício do canal próprio",
-      value: `${channelBenefit >= 0 ? "+" : "-"}${eur(Math.abs(channelBenefit))}`,
-      strong: true,
-    });
-    if (channelBenefit > 0) total += channelBenefit;
-  }
+  const netAnnualBenefit = strat.diff > 0 ? strat.diff * 12 : 0;
+  const paybackMonths = strat.diff > 0 && setupTotal > 0 ? setupTotal / strat.diff : null;
 
-  // 2) Reservas e QR Code: só com valor atual indicado e módulo incluído (quem chama já filtra).
-  const module = (name: string, m: { today: number; sqv: number; detail?: string } | undefined) => {
-    if (!m || !(m.today > 0)) return;
-    const saving = m.today - m.sqv;
-    if (saving <= 0 && !showNegative) return;
-    const detail = m.detail ? ` (${m.detail})` : "";
-    rows.push({
-      label: `${name}: paga hoje ${eur(m.today)}${detail}, com a SQV ${eur(m.sqv)}`,
-      value: `${saving >= 0 ? "+" : "-"}${eur(Math.abs(saving))}`,
-      strong: true,
-    });
-    if (saving > 0) total += saving;
+  // Vantagem para o cliente e restaurante por pedido
+  const clientSavingEur = strategy.vsCurrent.eur > 0 ? strategy.vsCurrent.eur : 0;
+  const clientSavingPct = strategy.vsCurrent.pct > 0 ? strategy.vsCurrent.pct : 0;
+  const restaurantExtraPerOrder = strategy.final - strategy.netPerOrderPlatform;
+
+  return {
+    ordersMonthly: c.orders,
+    orderTicket: c.orderTicket,
+    platformRevenue: c.orders * c.orderTicket,
+    commissionPct: c.lossCommission,
+    lossPerOrder: loss.lossPerOrder,
+    lossMonthly: loss.monthly,
+    lossAnnual: loss.annual,
+    recommendedPrice: loss.adjustedPrice,
+    migratedPct: Math.round(c.transfer),
+    migratedOrders: Math.round(strat.ordersMoved),
+    avoidedCommissionMonthly: strat.avoided,
+    revenueDiffMonthly: strat.revenueDiff,
+    deliveryMonthlyFee: deliveryFee,
+    netMonthlyBenefit: strat.diff,
+    netAnnualBenefit,
+    paybackMonths,
+    clientSavingEur,
+    clientSavingPct,
+    restaurantExtraPerOrder,
   };
-  module("Reservas", gains.reservations);
-  module("QR Code", gains.qr);
-
-  if (!(total > 0) || rows.length === 0) return null;
-
-  rows.push({ label: "Benefício mensal estimado", value: `${eur(total)} / mês`, strong: true });
-  if (setupTotal > 0) {
-    const months = setupTotal / total;
-    rows.push({
-      label: "Recupera a taxa de adesão em cerca de",
-      value: `${months.toLocaleString("pt-PT", { maximumFractionDigits: 1 })} meses`,
-    });
-  }
-
-  const base = gains.usesEstimates
-    ? "Estimativa com base nos números que indicou e em estimativas SQV"
-    : "Estimativa com base nos números que indicou";
-  const note = `${base}, com ${Math.round(gains.migratedPercent)}% dos pedidos a passar para o canal próprio. Não é lucro líquido nem garantia de resultado. Valores sem IVA.`;
-  return { title: GAINS_TITLE, rows, note, total };
 }
 
-/** Budget-only content of the PDF, taken from the same calculation the budget slide shows. */
+/** Conteúdo da proposta de orçamento */
 export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, structure, gains }: BudgetPdfInput) {
   const computed = computeConfiguredBudget(calc, plan, extras);
   const b = { ...computed, setupTotal: setupTotal ?? computed.setupTotal };
@@ -139,6 +114,7 @@ export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, str
     [AVERAGE_LABEL, `${eur(b.averagePerLocation)} / mês`],
   ];
   const note = storefrontNote(b);
+
   return {
     restaurant: restaurant?.trim() || "o seu restaurante",
     plan: `${plan.id} · ${plan.name}`,
@@ -146,7 +122,8 @@ export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, str
     groups,
     summary,
     note,
-    gains: gainsDocument(gains, b.setupTotal),
+    setupTotal: b.setupTotal,
+    study: simulatorDocument(calc, plan.id, b.setupTotal),
     warning: b.missingPrices.length
       ? `Orçamento incompleto: preços por confirmar para ${b.missingPrices.join(", ")}.`
       : "",
@@ -171,11 +148,12 @@ async function logoData(): Promise<string | null> {
 
 const BLUE: [number, number, number] = [3, 88, 166];
 const GREEN: [number, number, number] = [18, 128, 72];
+const RED: [number, number, number] = [185, 30, 30];
 const INK: [number, number, number] = [20, 28, 40];
 const MUTED: [number, number, number] = [100, 112, 128];
 const LOGO_RATIO = 314 / 975;
 
-/** Build and download the budget PDF in the browser, with the official SQV logo. */
+/** Gera e descarrega o PDF do orçamento e estudo SQV no browser */
 export async function downloadBudgetPdf(input: BudgetPdfInput) {
   const [{ jsPDF }, image] = await Promise.all([import("jspdf"), logoData()]);
   const d = budgetDocument(input);
@@ -185,7 +163,7 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
   const width = right - left;
   const bottom = 286;
   let y = 16;
-  // The built-in fonts only cover Western characters, so non-breaking spaces become plain ones.
+
   const clean = (s: string) => s.replace(/[\u00a0\u202f]/g, " ");
   const text = (s: string, x: number, at: number, align: "left" | "right" = "left") =>
     doc.text(clean(s), x, at, { align });
@@ -201,6 +179,9 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     }
   };
 
+  // ==========================================
+  // PÁGINA 1: PROPOSTA DE ORÇAMENTO FORMAL
+  // ==========================================
   if (image) doc.addImage(image, "PNG", left, y, 46, 46 * LOGO_RATIO);
   else {
     font(26, "bold", BLUE);
@@ -302,34 +283,6 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
   }
   y += summaryHeight + 6;
 
-  // Quadro de ganhos e poupanças (só aparece quando existe benefício positivo).
-  if (d.gains) {
-    const g = d.gains;
-    const gainNote = doc.setFontSize(8.5).splitTextToSize(clean(g.note), width - 12) as string[];
-    const gainHeight = 13 + g.rows.length * 7.5 + gainNote.length * 4.2 + 5;
-    need(gainHeight + 6);
-    doc.setFillColor(232, 246, 238);
-    doc.roundedRect(left, y, width, gainHeight, 2.5, 2.5, "F");
-    let gr = y + 8;
-    font(9, "bold", GREEN);
-    text(g.title.toUpperCase(), left + 6, gr);
-    gr += 8;
-    for (const r of g.rows) {
-      font(r.strong ? 10.5 : 10, r.strong ? "bold" : "normal");
-      const label = (doc.splitTextToSize(clean(r.label), width - 50) as string[])[0] ?? r.label;
-      text(label, left + 6, gr);
-      font(r.strong ? 11.5 : 10.5, "bold", r.strong ? GREEN : INK);
-      text(r.value, right - 6, gr, "right");
-      gr += 7.5;
-    }
-    font(8.5, "normal", MUTED);
-    for (const line of gainNote) {
-      text(line, left + 6, gr);
-      gr += 4.2;
-    }
-    y += gainHeight + 6;
-  }
-
   if (d.warning) {
     need(8);
     font(9.5, "bold", [180, 40, 40]);
@@ -337,22 +290,192 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     y += 8;
   }
 
-  if (y + 22 > 293) {
-    doc.addPage();
-    y = 20;
-  }
+  // Link Google Meet na página 1
+  need(24);
   y += 2;
-  font(12, "bold");
-  text("Quer uma reunião de apresentação por Google Meet?", left, y);
-  y += 6;
-  font(10, "normal");
-  text(`Agende diretamente na agenda de ${CONTACT_NAME}:`, left, y);
+  font(11, "bold");
+  text("Quer agendar uma reunião de apresentação por Google Meet?", left, y);
   y += 5.5;
-  font(10, "bold", BLUE);
+  font(9.5, "normal");
+  text(`Agende diretamente na agenda de ${CONTACT_NAME}:`, left, y);
+  y += 5;
+  font(9.5, "bold", BLUE);
   doc.textWithLink(MEETING_URL, left, y, { url: MEETING_URL });
-  y += 8;
-  font(10, "normal", MUTED);
+  y += 6;
+  font(9, "normal", MUTED);
   text(`${CONTACT_NAME} · ${CONTACT_PHONE_LABEL}`, left, y);
 
-  doc.save(`Orcamento-SQV-${restaurantSlug(input.restaurant)}.pdf`);
-}
+  // ==========================================
+  // PÁGINA 2: ESTUDO DE RENTABILIDADE E SIMULADORES
+  // ==========================================
+  if (d.study) {
+    const s = d.study;
+    doc.addPage();
+    y = 16;
+
+    if (image) doc.addImage(image, "PNG", left, y, 40, 40 * LOGO_RATIO);
+    else {
+      font(22, "bold", BLUE);
+      text("SQV", left, y + 10);
+    }
+    font(12, "bold");
+    text("Estudo de Rentabilidade & Retorno", right, y + 5, "right");
+    font(8.5, "normal", MUTED);
+    text("Diagnóstico de plataformas vs. Canal Próprio SQV", right, y + 10, "right");
+    y += 17;
+    doc.setDrawColor(...BLUE);
+    doc.setLineWidth(0.6);
+    doc.line(left, y, right, y);
+    y += 8;
+
+    font(9, "bold", BLUE);
+    text("DIAGNÓSTICO E IMPACTO ESTIMADO PARA:", left, y);
+    y += 6;
+    font(15, "bold");
+    text(clean(d.restaurant), left, y);
+    y += 8;
+
+    // --- BLOCO 1: Diagnóstico nas plataformas (Perda atual) ---
+    const lossBoxH = 46;
+    doc.setFillColor(254, 242, 242);
+    doc.setDrawColor(252, 165, 165);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(left, y, width, lossBoxH, 2.5, 2.5, "FD");
+
+    let ly = y + 7;
+    font(9, "bold", RED);
+    text("1. O QUE ESTÁ A PERDER NAS PLATAFORMAS (SITUAÇÃO ATUAL)", left + 6, ly);
+    ly += 7;
+
+    font(9.5, "normal");
+    text(`Faturação mensal aproximada: ${eur(s.platformRevenue)} (${s.ordersMonthly} pedidos/mês a ${eur(s.orderTicket)})`, left + 6, ly);
+    text(`Comissão média paga: ${s.commissionPct}%`, right - 6, ly, "right");
+    ly += 6;
+
+    text("Perda de margem estimada por pedido:", left + 6, ly);
+    font(10.5, "bold", RED);
+    text(`-${eur(s.lossPerOrder)} / pedido`, right - 6, ly, "right");
+    ly += 6.5;
+
+    font(9.5, "normal");
+    text("Impacto mensal na faturação (dinheiro deixado nas plataformas):", left + 6, ly);
+    font(11, "bold", RED);
+    text(`-${eur(s.lossMonthly)} / mês`, right - 6, ly, "right");
+    ly += 6.5;
+
+    font(9.5, "normal");
+    text("Impacto anual acumulado:", left + 6, ly);
+    font(11.5, "bold", RED);
+    text(`-${eur(s.lossAnnual)} / ano`, right - 6, ly, "right");
+    y += lossBoxH + 6;
+
+    // --- BLOCO 2: Estratégia de Venda Direta SQV ---
+    const stratBoxH = 55;
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(167, 243, 208);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(left, y, width, stratBoxH, 2.5, 2.5, "FD");
+
+    let sy = y + 7;
+    font(9, "bold", GREEN);
+    text(`2. CENÁRIO DE VENDA DIRETA SQV (MIGRAÇÃO DE ${s.migratedPct}% DOS PEDIDOS)`, left + 6, sy);
+    sy += 7;
+
+    font(9.5, "normal");
+    text(`Pedidos migrados para o canal próprio: ${s.migratedOrders} pedidos / mês`, left + 6, sy);
+    sy += 6;
+
+    text("Comissões que deixa de pagar às plataformas:", left + 6, sy);
+    font(10.5, "bold", GREEN);
+    text(`+${eur(s.avoidedCommissionMonthly)} / mês`, right - 6, sy, "right");
+    sy += 6;
+
+    font(9.5, "normal");
+    text("Receita recuperada no canal próprio:", left + 6, sy);
+    text(`+${eur(s.revenueDiffMonthly)} / mês`, right - 6, sy, "right");
+    sy += 6;
+
+    text("Mensalidade SQV (Delivery e Takeaway):", left + 6, sy);
+    text(`-${eur(s.deliveryMonthlyFee)} / mês`, right - 6, sy, "right");
+    sy += 6;
+
+    doc.setDrawColor(167, 243, 208);
+    doc.line(left + 6, sy - 1, right - 6, sy - 1);
+    sy += 4.5;
+
+    font(10.5, "bold");
+    text("Benefício líquido incremental (após mensalidade SQV):", left + 6, sy);
+    font(12, "bold", GREEN);
+    text(`+${eur(s.netMonthlyBenefit)} / mês`, right - 6, sy, "right");
+    sy += 5;
+    font(8.5, "normal", MUTED);
+    text(`Projeção anual de ganho líquido: +${eur(s.netAnnualBenefit)} / ano`, right - 6, sy, "right");
+    y += stratBoxH + 6;
+
+    // --- BLOCO 3: Vantagem Dupla (Cliente Poupa + Restaurante Recebe Mais) ---
+    const advBoxH = 32;
+    doc.setFillColor(243, 244, 246);
+    doc.setDrawColor(229, 231, 235);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(left, y, width, advBoxH, 2.5, 2.5, "FD");
+
+    let ay = y + 6.5;
+    font(9, "bold", INK);
+    text("3. VANTAGEM COMPETITIVA: O SEU CLIENTE PAGA MENOS, VOCÊ GANHA MAIS", left + 6, ay);
+    ay += 7;
+
+    font(9.5, "normal");
+    text("O seu cliente poupa ao pedir diretamente:", left + 6, ay);
+    font(10.5, "bold", GREEN);
+    text(
+      s.clientSavingEur > 0 ? `${eur(s.clientSavingEur)} por pedido (-${s.clientSavingPct.toFixed(1)}%)` : "Preço competitivo na carta",
+      right - 6,
+      ay,
+      "right"
+    );
+    ay += 6.5;
+
+    font(9.5, "normal");
+    text("O restaurante recebe a mais por pedido:", left + 6, ay);
+    font(10.5, "bold", GREEN);
+    text(
+      s.restaurantExtraPerOrder > 0 ? `+${eur(s.restaurantExtraPerOrder)} por pedido` : "Margem 100% protegida",
+      right - 6,
+      ay,
+      "right"
+    );
+    ay += 5.5;
+    font(8.5, "normal", MUTED);
+    text('"O cliente paga menos. Você não perde receita."', left + 6, ay);
+    y += advBoxH + 6;
+
+    // --- BLOCO 4: Payback da Taxa de Adesão ---
+    if (s.paybackMonths && s.paybackMonths > 0) {
+      const payBoxH = 22;
+      doc.setFillColor(238, 244, 251);
+      doc.setDrawColor(191, 219, 254);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(left, y, width, payBoxH, 2.5, 2.5, "FD");
+
+      let py = y + 7;
+      font(9, "bold", BLUE);
+      text("4. RETORNO DO INVESTIMENTO INICIAL (PAYBACK)", left + 6, py);
+      py += 6.5;
+      font(9.5, "normal");
+      text(`Com a taxa de adesão única de ${eur(d.setupTotal)}, o investimento inicial recupera-se em:`, left + 6, py);
+      font(11, "bold", BLUE);
+      text(`~ ${s.paybackMonths.toFixed(1).replace(".", ",")} meses`, right - 6, py, "right");
+      y += payBoxH + 6;
+    }
+
+    // Nota final transparente
+    y += 2;
+    font(8, "normal", MUTED);
+    const disclaimer =
+      "Nota: Este estudo reflete projeções indicativas calculadas com base nas informações facultadas pelo restaurante e estimativas SQV. Não constitui garantia de faturação nem de lucro líquido. Valores sem IVA.";
+    for (const line of doc.splitTextToSize(clean(disclaimer), width) as string[]) {
+      text(line, left, y);
+      y += 4;
+    }
+
+    y
