@@ -42,7 +42,6 @@ type Row = [label: string, value: string];
 
 /** Dados calculados para a página do Estudo de Rentabilidade SQV */
 export function simulatorDocument(calcInput: Calc, planId: string, setupTotal: number) {
-  // Apenas relevante para planos com loja online (S2 e S3) e com volume preenchido
   if (planId === "S1") return null;
   const c = normalizeCalc(calcInput);
   if (!(c.orders > 0 || c.revenue > 0)) return null;
@@ -55,7 +54,6 @@ export function simulatorDocument(calcInput: Calc, planId: string, setupTotal: n
   const netAnnualBenefit = strat.diff > 0 ? strat.diff * 12 : 0;
   const paybackMonths = strat.diff > 0 && setupTotal > 0 ? setupTotal / strat.diff : null;
 
-  // Vantagem para o cliente e restaurante por pedido
   const clientSavingEur = strategy.vsCurrent.eur > 0 ? strategy.vsCurrent.eur : 0;
   const clientSavingPct = strategy.vsCurrent.pct > 0 ? strategy.vsCurrent.pct : 0;
   const restaurantExtraPerOrder = strategy.final - strategy.netPerOrderPlatform;
@@ -84,7 +82,7 @@ export function simulatorDocument(calcInput: Calc, planId: string, setupTotal: n
 }
 
 /** Conteúdo da proposta de orçamento */
-export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, structure, gains }: BudgetPdfInput) {
+export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, structure }: BudgetPdfInput) {
   const computed = computeConfiguredBudget(calc, plan, extras);
   const b = { ...computed, setupTotal: setupTotal ?? computed.setupTotal };
   const groups = b.groups.map((g, i) => {
@@ -348,7 +346,11 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     ly += 7;
 
     font(9.5, "normal");
-    text(`Faturação mensal aproximada: ${eur(s.platformRevenue)} (${s.ordersMonthly} pedidos/mês a ${eur(s.orderTicket)})`, left + 6, ly);
+    text(
+      `Faturação mensal aproximada: ${eur(s.platformRevenue)} (${s.ordersMonthly} pedidos/mês a ${eur(s.orderTicket)})`,
+      left + 6,
+      ly,
+    );
     text(`Comissão média paga: ${s.commissionPct}%`, right - 6, ly, "right");
     ly += 6;
 
@@ -428,10 +430,12 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     text("O seu cliente poupa ao pedir diretamente:", left + 6, ay);
     font(10.5, "bold", GREEN);
     text(
-      s.clientSavingEur > 0 ? `${eur(s.clientSavingEur)} por pedido (-${s.clientSavingPct.toFixed(1)}%)` : "Preço competitivo na carta",
+      s.clientSavingEur > 0
+        ? `${eur(s.clientSavingEur)} por pedido (-${s.clientSavingPct.toFixed(1)}%)`
+        : "Preço competitivo na carta",
       right - 6,
       ay,
-      "right"
+      "right",
     );
     ay += 6.5;
 
@@ -442,7 +446,7 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
       s.restaurantExtraPerOrder > 0 ? `+${eur(s.restaurantExtraPerOrder)} por pedido` : "Margem 100% protegida",
       right - 6,
       ay,
-      "right"
+      "right",
     );
     ay += 5.5;
     font(8.5, "normal", MUTED);
@@ -478,4 +482,10 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
       y += 4;
     }
 
-    y
+    y += 4;
+    font(8.5, "bold", BLUE);
+    text(`Dúvidas sobre o estudo? Fale com ${CONTACT_NAME} (${CONTACT_PHONE_LABEL}) · ${MEETING_URL}`, left, y);
+  }
+
+  doc.save(`Orcamento-SQV-${restaurantSlug(input.restaurant)}.pdf`);
+}
