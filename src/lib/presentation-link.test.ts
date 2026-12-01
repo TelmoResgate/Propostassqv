@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkExpired, linkExpiry, presentationPath, reactivationUrl } from "./presentation-link";
+import { leadWhatsAppUrl, linkExpired, linkExpiry, presentationPath, reactivationUrl } from "./presentation-link";
 
 describe("ligações da reunião", () => {
   it("termina no nome do restaurante e conserva o token privado", () => {
@@ -17,5 +17,11 @@ describe("ligações da reunião", () => {
     const url = new URL(reactivationUrl("https://exemplo.pt/p/segredo/restaurante"));
     expect(url.pathname).toBe("/351916491770");
     expect(url.searchParams.get("text")).toContain("https://exemplo.pt/p/segredo/restaurante");
+  });
+  it("o WhatsApp da lead aceita números com e sem indicativo e recusa números incompletos", () => {
+    expect(leadWhatsAppUrl("+351 933 152 238")).toBe("https://wa.me/351933152238");
+    expect(leadWhatsAppUrl("933 152 238")).toBe("https://wa.me/351933152238");
+    expect(leadWhatsAppUrl("+351 936 477 09")).toBeNull();
+    expect(leadWhatsAppUrl(null)).toBeNull();
   });
 });

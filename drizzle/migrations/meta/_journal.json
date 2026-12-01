@@ -29,6 +29,13 @@
       "when": 1795924130640,
       "tag": "0003_restaurant_logo_upload_access",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796086043545,
+      "tag": "0004_lead_link_reactivation_and_engagement",
+      "breakpoints": true
     }
   ]
 }

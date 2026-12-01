@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CalendarClock, LayoutDashboard, LogOut, Plus, Settings, Tag, Users } from "lucide-react";
+import { BookOpen, CalendarClock, Flame, LayoutDashboard, LogOut, Plus, Settings, Tag, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useMe } from "@/lib/queries";
 
@@ -15,6 +15,7 @@ export const Route = createFileRoute("/_authenticated")({
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/prioridades", label: "Prioridades", icon: Flame },
   { to: "/leads", label: "Leads", icon: Users },
   { to: "/reunioes", label: "Histórico de Reuniões", icon: CalendarClock },
   { to: "/biblioteca", label: "Biblioteca", icon: BookOpen },

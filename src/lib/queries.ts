@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { DECISION_SLIDES } from "@/lib/scoring";
 
 export type Lead = Database["public"]["Tables"]["leads"]["Row"];
 export type Meeting = Database["public"]["Tables"]["meetings"]["Row"];
@@ -49,6 +50,12 @@ export const activitiesQ = (leadId: string) =>
     queryKey: ["activities", leadId],
     queryFn: async () => must(await supabase.from("activities").select("*").eq("lead_id", leadId).order("created_at", { ascending: false })),
   });
+
+/** Engagement totals per lead for the priority list (aggregated in the database, so it scales with the portfolio). */
+export const engagementQ = queryOptions({
+  queryKey: ["lead-engagement"],
+  queryFn: async () => must(await supabase.rpc("lead_engagement", { _decision: DECISION_SLIDES })),
+});
 
 export function useMe() {
   return useQuery({

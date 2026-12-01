@@ -471,8 +471,26 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      lead_engagement: {
+        Args: { _decision: string[] }
+        Returns: {
+          decision_seconds: number
+          joins: number
+          last_at: string
+          last_decision_at: string
+          lead_id: string
+          reactivated_at: string
+          sessions: number
+          videos: number
+        }[]
+      }
       log_public_join_click: { Args: { _token: string }; Returns: undefined }
       public_commercial_text: { Args: { _text: string }; Returns: string }
+      public_link_state: { Args: { _token: string }; Returns: string }
+      reactivate_public_link: {
+        Args: { _session: string; _token: string }
+        Returns: boolean
+      }
       save_public_discovery: {
         Args: { _answers: Json; _structure: Json; _token: string }
         Returns: undefined

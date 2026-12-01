@@ -17,6 +17,7 @@ import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authen
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedNovaRouteImport } from './routes/_authenticated/nova'
 import { Route as AuthenticatedPlanosRouteImport } from './routes/_authenticated/planos'
+import { Route as AuthenticatedPrioridadesRouteImport } from './routes/_authenticated/prioridades'
 import { Route as AuthenticatedReunioesRouteImport } from './routes/_authenticated/reunioes'
 import { Route as PTokenRouteImport } from './routes/p.$token'
 import { Route as AuthenticatedLeadsIndexRouteImport } from './routes/_authenticated/leads.index'
@@ -65,6 +66,12 @@ const AuthenticatedPlanosRoute = AuthenticatedPlanosRouteImport.update({
   path: '/planos',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPrioridadesRoute =
+  AuthenticatedPrioridadesRouteImport.update({
+    id: '/prioridades',
+    path: '/prioridades',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedReunioesRoute = AuthenticatedReunioesRouteImport.update({
   id: '/reunioes',
   path: '/reunioes',
@@ -112,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/nova': typeof AuthenticatedNovaRoute
   '/planos': typeof AuthenticatedPlanosRoute
+  '/prioridades': typeof AuthenticatedPrioridadesRoute
   '/reunioes': typeof AuthenticatedReunioesRoute
   '/p/$token': typeof PTokenRoute
   '/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
@@ -128,6 +136,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/nova': typeof AuthenticatedNovaRoute
   '/planos': typeof AuthenticatedPlanosRoute
+  '/prioridades': typeof AuthenticatedPrioridadesRoute
   '/reunioes': typeof AuthenticatedReunioesRoute
   '/p/$token': typeof PTokenRoute
   '/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
@@ -146,6 +155,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/nova': typeof AuthenticatedNovaRoute
   '/_authenticated/planos': typeof AuthenticatedPlanosRoute
+  '/_authenticated/prioridades': typeof AuthenticatedPrioridadesRoute
   '/_authenticated/reunioes': typeof AuthenticatedReunioesRoute
   '/p/$token': typeof PTokenRoute
   '/_authenticated/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
@@ -164,6 +174,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/nova'
     | '/planos'
+    | '/prioridades'
     | '/reunioes'
     | '/p/$token'
     | '/leads/$leadId'
@@ -180,6 +191,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/nova'
     | '/planos'
+    | '/prioridades'
     | '/reunioes'
     | '/p/$token'
     | '/leads/$leadId'
@@ -197,6 +209,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/nova'
     | '/_authenticated/planos'
+    | '/_authenticated/prioridades'
     | '/_authenticated/reunioes'
     | '/p/$token'
     | '/_authenticated/leads/$leadId'
@@ -272,6 +285,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPlanosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/prioridades': {
+      id: '/_authenticated/prioridades'
+      path: '/prioridades'
+      fullPath: '/prioridades'
+      preLoaderRoute: typeof AuthenticatedPrioridadesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/reunioes': {
       id: '/_authenticated/reunioes'
       path: '/reunioes'
@@ -330,6 +350,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedNovaRoute: typeof AuthenticatedNovaRoute
   AuthenticatedPlanosRoute: typeof AuthenticatedPlanosRoute
+  AuthenticatedPrioridadesRoute: typeof AuthenticatedPrioridadesRoute
   AuthenticatedReunioesRoute: typeof AuthenticatedReunioesRoute
   AuthenticatedLeadsLeadIdRoute: typeof AuthenticatedLeadsLeadIdRoute
   AuthenticatedPrepararLeadIdRoute: typeof AuthenticatedPrepararLeadIdRoute
@@ -343,6 +364,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedNovaRoute: AuthenticatedNovaRoute,
   AuthenticatedPlanosRoute: AuthenticatedPlanosRoute,
+  AuthenticatedPrioridadesRoute: AuthenticatedPrioridadesRoute,
   AuthenticatedReunioesRoute: AuthenticatedReunioesRoute,
   AuthenticatedLeadsLeadIdRoute: AuthenticatedLeadsLeadIdRoute,
   AuthenticatedPrepararLeadIdRoute: AuthenticatedPrepararLeadIdRoute,

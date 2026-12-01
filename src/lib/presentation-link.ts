@@ -26,3 +26,10 @@ export function reactivationUrl(link: string) {
   const text = `Olá Telmo Resgate, gostaria de pedir a reativação do link da reunião: ${link}`;
   return `https://wa.me/${REACTIVATION_PHONE}?text=${encodeURIComponent(text)}`;
 }
+/** WhatsApp link to a lead's own number; Portuguese numbers written without country code get +351. */
+export function leadWhatsAppUrl(phone: string | null | undefined, text = "") {
+  let digits = (phone ?? "").replace(/\D/g, "").replace(/^00/, "");
+  if (digits.length === 9) digits = `351${digits}`;
+  if (digits.length < 11) return null;
+  return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
+}

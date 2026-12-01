@@ -13,9 +13,46 @@ import { usePublicDiscovery } from "@/lib/usePublicDiscovery";
 import { applyLeadNumbers, computeConfiguredBudget, normalizeCalc, setupForPlan, type Calc } from "@/lib/sqv";
 import type { DeckModule, DeckPlan, DeckExtra } from "@/components/presentation/Slide";
 
-import { Clock, MessageCircle } from "lucide-react";
+import { Clock, MessageCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { reactivationUrl } from "@/lib/presentation-link";
+import { CONTACT_PHONE_LABEL, LINK_DAYS, reactivationUrl } from "@/lib/presentation-link";
+
+/** Shown when the link no longer opens: an expired proposal can be brought back by the lead, an unknown link cannot. */
+function ExpiredLink({ token, session, onReactivated }: { token: string; session: string; onReactivated: () => void }) {
+  const state = useQuery({
+    queryKey: ["public-link-state", token],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("public_link_state", { _token: token });
+      if (error) throw error;
+      return data;
+    },
+  });
+  const [status, setStatus] = useState<"idle" | "working" | "failed">("idle");
+  const reactivate = async () => {
+    setStatus("working");
+    try {
+      const { data, error } = await supabase.rpc("reactivate_public_link", { _token: token, _session: session });
+      if (error || !data) { setStatus("failed"); return; }
+      onReactivated();
+    } catch { setStatus("failed"); }
+  };
+  const canReactivate = state.data === "expirado";
+  return <main className="grid min-h-screen place-items-center bg-background px-6 py-12">
+    <div className="max-w-lg text-center">
+      <Clock className="mx-auto h-12 w-12 text-muted-foreground" />
+      <h1 className="mt-6 font-display text-3xl font-bold">{canReactivate ? "Esta proposta expirou" : "Link expirado ou indisponível"}</h1>
+      <p className="mt-4 text-muted-foreground">{canReactivate
+        ? `Pode reativá-la agora e voltar a vê-la durante mais ${LINK_DAYS} dias. Se preferir, fale com TELMO RESGATE.`
+        : "O acesso a esta reunião expirou ou o link já não está disponível. Para pedir a reativação, contacte TELMO RESGATE."}</p>
+      <p className="mt-4 text-lg font-semibold">{CONTACT_PHONE_LABEL}</p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        {canReactivate && <Button disabled={status === "working"} onClick={() => void reactivate()}><RefreshCw /> {status === "working" ? "A reativar…" : `Reativar proposta por mais ${LINK_DAYS} dias`}</Button>}
+        <Button asChild variant={canReactivate ? "outline" : "default"}><a href={reactivationUrl(window.location.href)} target="_blank" rel="noreferrer"><MessageCircle /> {canReactivate ? "Falar por WhatsApp" : "Pedir reativação por WhatsApp"}</a></Button>
+      </div>
+      {status === "failed" && <p role="alert" className="mt-4 text-sm text-destructive">Não foi possível reativar a proposta. Tente novamente ou fale connosco por WhatsApp.</p>}
+    </div>
+  </main>;
+}
 
 export function PublicPresentation({ token }: { token: string }) {
   const q = useQuery({
@@ -49,15 +86,7 @@ export function PublicPresentation({ token }: { token: string }) {
   useEffect(() => { if (sessionStorage.getItem(`sqv-welcome-${token}`)) setWelcomed(true); }, [token]);
   if (q.isLoading) return <div className="grid min-h-screen place-items-center text-muted-foreground">A carregar…</div>;
   if (q.isError) return <div className="grid min-h-screen place-items-center text-muted-foreground">Não foi possível carregar a apresentação. Tente novamente.</div>;
-  if (!q.data) return <main className="grid min-h-screen place-items-center bg-background px-6 py-12">
-    <div className="max-w-lg text-center">
-      <Clock className="mx-auto h-12 w-12 text-muted-foreground" />
-      <h1 className="mt-6 font-display text-3xl font-bold">Link expirado ou indisponível</h1>
-      <p className="mt-4 text-muted-foreground">O acesso a esta reunião expirou ou o link já não está disponível. Para pedir a reativação, contacte TELMO RESGATE.</p>
-      <p className="mt-4 text-lg font-semibold">916 491 770</p>
-      <Button asChild className="mt-6"><a href={reactivationUrl(window.location.href)} target="_blank" rel="noreferrer"><MessageCircle /> Pedir reativação por WhatsApp</a></Button>
-    </div>
-  </main>;
+  if (!q.data) return <ExpiredLink token={token} session={session} onReactivated={() => void q.refetch()} />;
   const mode = q.data["mode"] === "seguimento" ? "seguimento" : "cold";
   const st = draft?.structure ?? {}; const ans = draft?.answers ?? {};
   const closed = (q.data["quote_state"] as { closed?: boolean } | null)?.closed === true;
