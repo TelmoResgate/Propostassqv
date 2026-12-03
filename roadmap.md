@@ -1,4 +1,9 @@
 # Melhorias SQV Sales Studio
+- [ ] Fase 1 de AI Sales Intelligence: reativação autónoma do link por 7 dias, alerta ao comercial e página Prioridades com score, filtros e ações — implementado; falta validação integral no navegador.
+- [ ] Concluir o ticket médio partilhado: sobrepreço editável, comissão da lead com atalhos, limiar dinâmico e rentabilidade pré-preenchida; corrigir os 6 testes atualmente em falha.
+- [ ] Fase 2 — diagnóstico IA sob demanda, com cache; não iniciada.
+- [ ] Fase 3 — scripts comerciais IA; não iniciada.
+- [ ] Atualização automática leve às 09:00 de segunda a sexta; não iniciada.
 - [x] Ecrã «Que serviços digitais usa hoje?»: ramo «Não» com «Quer ver…?», «Quero incluir / Não quero incluir» no fim dos módulos de Reservas e QR Code, linha «não incluído» no resumo, nota do S3 e painel do comercial — 192 testes; proposta de teste aberta como lead (1280/761/390px, gravação e reabertura) e como comercial, depois apagada.
 - [x] Lead que quer incluir Reservas e escolhe o S2 passa para o S3, com a mais-valia mensal indicada (20,80 € com um restaurante).
 - [x] Ecrã «Os seus números» antes de «Decida com números»: 4 campos opcionais com «Não sei», cálculo 2 de 3, aviso acima de 10%, etiqueta de origem e «Editar os meus números» nos simuladores, painel do comercial com estimativa vs. lead e data — 182 testes; proposta de teste aberta como lead (1280/761/390px, gravação e reabertura) e como comercial, depois apagada.

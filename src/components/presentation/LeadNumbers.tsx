@@ -6,7 +6,7 @@ import { completeLeadNumbers, formatLeadNumber, LEAD_NUMBER_KEYS, LEAD_NUMBERS_A
 const QUESTIONS: { field: LeadNumberField; label: string; unit: string; placeholder: string }[] = [
   { field: "orders", label: "Quantas encomendas recebe por mês nas plataformas?", unit: "encomendas", placeholder: "Ex.: 800" },
   { field: "ticket", label: "Qual o valor médio por encomenda (ticket médio)?", unit: "€", placeholder: "Ex.: 22,50" },
-  { field: "commission", label: "Que comissão paga em média às plataformas?", unit: "%", placeholder: "Ex.: 30" },
+  { field: "commission", label: "Comissão média que paga às plataformas (%)", unit: "%", placeholder: "Ex.: 30" },
   { field: "revenue", label: "Quanto fatura por mês nas plataformas?", unit: "€", placeholder: "Ex.: 18 000" },
 ];
 const parse = (text: string) => Number(text.replace(/\s/g, "").replace(",", "."));
@@ -56,6 +56,10 @@ export function LeadNumbersScreen({ answers, onChange, onContinue }: {
             </div>
             {onChange && <Button type="button" size="sm" variant={dontKnow ? "default" : "outline"} aria-pressed={dontKnow} aria-label={`Não sei · ${label}`} onClick={() => toggleUnknown(field)}>Não sei</Button>}
           </div>
+          {field === "commission" && onChange && <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Atalhos de comissão média">
+            {[20, 25, 30, 33].map((option) => <Button key={option} type="button" size="sm" variant={given.commission === option ? "default" : "outline"} aria-pressed={given.commission === option} onClick={() => type(field, String(option))}>{option}%</Button>)}
+          </div>}
+          {field === "commission" && <p className="mt-2 text-xs text-muted-foreground">Se paga comissões diferentes, indique a média.</p>}
           {isCalculated && typed === "" && values[field] != null && <p className="mt-2 text-xs font-semibold text-primary">Calculado: {formatLeadNumber(field, values[field])} · pode corrigir se souber o valor exato.</p>}
           {dontKnow && !isCalculated && <p className="mt-2 text-xs text-muted-foreground">Sem problema: usamos uma estimativa SQV.</p>}
         </div>;

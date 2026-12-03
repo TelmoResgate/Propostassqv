@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billingPrice, computeScenario, computeStrategy, CALC_DEFAULTS, computeBudget, computeLoss, computeProfit, computeSavings, normalizeCalc, planMonthly, recommendModules, recommendPlan } from "./sqv";
+import { billingPrice, computeScenario, computeStrategy, CALC_DEFAULTS, computeBudget, computeLoss, computeProfit, computeSavings, normalizeCalc, planMonthly, recommendModules, recommendPlan, withMenuTicket } from "./sqv";
 
 describe("preços mensais e trimestrais do catálogo", () => {
   it.each([
@@ -54,7 +54,7 @@ describe("calculadora", () => {
   });
   it("mensalidade vem do plano mais duas lojas do catálogo", () => expect(planMonthly(129.9, 14.9, 2)).toBe(159.7));
   it("preço ajustado cobre a comissão, canal próprio aplica o desconto", () => {
-    const r = computeSavings({ commission: 30, discount: 15, menuTicket: 100 });
+    const r = computeSavings({ ...withMenuTicket({ orderTicket: 100 }, 100), commission: 30, discount: 15 });
     expect(r.futurePlatformPrice).toBeCloseTo(142.857142857);
     expect(r.ownPrice).toBe(85);
     expect(r.customerSavingPct).toBeCloseTo(40.5);
@@ -107,7 +107,7 @@ describe("orçamento multi-NIF", () => {
 
 describe("perda por preços incorretos", () => {
   it("carta 20€, plataformas 20€, comissão 30%, 500 pedidos: 6€/pedido, 3000€/mês, 36000€/ano", () => {
-    const l = computeLoss({ menuTicket: 20, platformTicket: 20, lossCommission: 30, orders: 500 });
+    const l = computeLoss({ ...withMenuTicket({ orderTicket: 20 }, 20), lossCommission: 30, orders: 500 });
     expect(l.lossPerOrder).toBeCloseTo(6);
     expect(l.monthly).toBeCloseTo(3000);
     expect(l.annual).toBeCloseTo(36000);
@@ -118,13 +118,13 @@ describe("perda por preços incorretos", () => {
 
 describe("preço de venda SQV e lucro do canal próprio", () => {
   it("poupança usa o ticket real: carta 20€, plataformas 26€, comissão 30%", () => {
-    const r = computeSavings({ menuTicket: 20, platformTicket: 26, commission: 30 });
+    const r = computeSavings({ ...withMenuTicket({ orderTicket: 26 }, 20), commission: 30 });
     expect(r.futurePlatformPrice).toBeCloseTo(28.5714, 3);
     expect(r.ownPrice).toBe(20);
     expect(r.customerSavingCurrent).toBe(6);
   });
   it("desconto incide sobre o preço de venda SQV (110% e 10% → 19,80€)", () => {
-    expect(computeSavings({ menuTicket: 20, sqvPrice: 110, discount: 10 }).ownPrice).toBeCloseTo(19.8);
+    expect(computeSavings({ ...withMenuTicket({ orderTicket: 20 }, 20), sqvPrice: 110, discount: 10 }).ownPrice).toBeCloseTo(19.8);
   });
   it("preço SQV acima da carta aumenta o recebido no canal próprio", () => {
     const a = computeSavings({ revenue: 10000, transfer: 50, sqvPrice: 100 });
@@ -143,20 +143,20 @@ describe("preço de venda SQV e lucro do canal próprio", () => {
 });
 
 describe("estratégia sincronizada", () => {
-  const base = { menuTicket: 20, platformTicket: 26, lossCommission: 30, orders: 300, orderTicket: 25, transfer: 40, monthly: 100.8 };
-  it("faturação = pedidos × ticket médio", () => expect(computeScenario(base).revenue).toBe(7500));
+  const base = { ...withMenuTicket({ orderTicket: 26 }, 20), lossCommission: 30, orders: 300, transfer: 40, monthly: 100.8 };
+  it("faturação = pedidos × ticket médio", () => expect(computeScenario(base).revenue).toBe(7800));
   it("cenário de referência ignora preço SQV e desconto", () => {
     const r = computeStrategy({ ...base, sqvPrice: 110, discount: 10 });
-    // 3000 transferidos; líquido plataformas 2100; equivalente carta 3000/1.3
-    expect(r.base.currentNet).toBeCloseTo(2100);
-    expect(r.base.futureOwn).toBeCloseTo(3000 / 1.3);
-    expect(r.base.diff).toBeCloseTo(3000 / 1.3 - 2100 - 100.8);
+    // 3120 transferidos; líquido plataformas 2184; equivalente carta 3120/1.3
+    expect(r.base.currentNet).toBeCloseTo(2184);
+    expect(r.base.futureOwn).toBeCloseTo(3120 / 1.3);
+    expect(r.base.diff).toBeCloseTo(3120 / 1.3 - 2184 - 100.8);
   });
   it("preço SQV 105% com 10% desconto em 13,90 € dá 13,14 €", () => {
-    expect(computeStrategy({ menuTicket: 13.9, sqvPrice: 105, discount: 10 }).final).toBeCloseTo(13.1355);
+    expect(computeStrategy({ ...withMenuTicket({ orderTicket: 13.9 }, 13.9), sqvPrice: 105, discount: 10 }).final).toBeCloseTo(13.1355);
   });
   it("poupança face ao preço atual nunca aparece positiva quando o cliente paga mais", () => {
-    const r = computeStrategy({ menuTicket: 20, platformTicket: 20, sqvPrice: 120 });
+    const r = computeStrategy({ ...withMenuTicket({ orderTicket: 20 }, 20), sqvPrice: 120 });
     expect(r.vsCurrent.eur).toBeLessThan(0);
   });
 });

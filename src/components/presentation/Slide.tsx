@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowRight, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
-import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, applyLeadNumbers, NUMBERS_ORIGIN_LABEL, findStoreExtra, needLabel, normalizeCalc, type Calc, hasOnlineStore, reservationUpgrade, AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, countLabel, physicalLabel, storefrontNote } from "@/lib/sqv";
+import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, applyLeadNumbers, NUMBERS_ORIGIN_LABEL, findStoreExtra, needLabel, normalizeCalc, type Calc, hasOnlineStore, reservationUpgrade, AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, countLabel, physicalLabel, storefrontNote, withCommission, withPlatformMarkup } from "@/lib/sqv";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { PLAN_KEY, SERVICE_NAME, includePatch, moduleSeenPatch, moduleTopic, shownServiceTopics, type ServiceTopic } from "@/lib/journey";
 import { useEffect } from "react";
@@ -239,7 +239,7 @@ const TONE: Record<Tone, { box: string; text: string }> = {
 };
 const pctFmt = (n: number) => `${Math.abs(n).toLocaleString("pt-PT", { maximumFractionDigits: 1 })}%`;
 
-function Locked({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Locked({ label, value, hint }: { label: string; value: string; hint?: string | undefined }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-muted/40 px-4 py-3 text-sm">
       <span className="flex items-center gap-2 text-muted-foreground"><Lock className="h-3.5 w-3.5" />{label}{hint && <span className="text-xs">· {hint}</span>}</span>
@@ -257,7 +257,7 @@ function Calculator({ calc: value, onCalc, origin }: { calc: Calc; onCalc?: ((c:
   const set = (k: NumField) => (onCalc ? (v: number) => onCalc(normalizeCalc({ ...calc, [k]: v })) : undefined);
   const l = computeLoss(calc);
   const sc = computeScenario(calc, 100, 0);
-  const state: Tone = l.lossPerOrder > 0.005 ? "bad" : l.lossPerOrder < -0.005 ? "good" : "fair";
+  const state: Tone = !l.covered && l.lossPerOrder > 0.005 ? "bad" : l.netPerOrder > l.menuTicket + 0.005 ? "good" : "fair";
   const maxPrice = Math.max(calc.menuTicket, l.currentPrice, l.adjustedPrice, 1);
   const bars = [
     { label: "Preço na carta", value: calc.menuTicket, cls: "bg-muted-foreground/60" },
@@ -272,15 +272,16 @@ function Calculator({ calc: value, onCalc, origin }: { calc: Calc; onCalc?: ((c:
         {origin}
       </div>
       <div className="space-y-5">
-        <NumberField label="Preço do produto na carta" suffix="€" value={calc.menuTicket} min={0} max={Math.max(60, calc.menuTicket)} step={0.1} onChange={set("menuTicket")} />
-        <NumberField label="Preço do mesmo produto nas plataformas" suffix="€" value={calc.platformTicket} min={0} max={Math.max(80, calc.platformTicket)} step={0.1} onChange={set("platformTicket")} />
-        <NumberField label="Comissão das plataformas" suffix="%" value={calc.lossCommission} min={0} max={40} step={1} onChange={set("lossCommission")} />
-        <NumberField label="Nº médio de pedidos por mês nas plataformas" suffix="" value={calc.orders} min={0} max={Math.max(2000, calc.orders)} step={1} onChange={set("orders")} />
         <NumberField label="Ticket médio das encomendas nas plataformas" suffix="€" value={calc.orderTicket} min={0} max={Math.max(100, calc.orderTicket)} step={0.5} onChange={set("orderTicket")} />
+        <NumberField label="Sobrepreço nas plataformas face à carta" suffix="%" value={calc.platformMarkup} min={0} max={Math.max(100, calc.platformMarkup)} step={0.5} onChange={onCalc ? (v) => onCalc(withPlatformMarkup(calc, v)) : undefined} />
+        <NumberField label="Comissão média das plataformas" suffix="%" value={calc.lossCommission} min={0} max={40} step={1} onChange={onCalc ? (v) => onCalc(withCommission(calc, v)) : undefined} />
+        <NumberField label="Nº médio de pedidos por mês nas plataformas" suffix="" value={calc.orders} min={0} max={Math.max(2000, calc.orders)} step={1} onChange={set("orders")} />
         <div className="space-y-2 pt-2">
-          <Locked label="Recebe por produto nas plataformas" value={eur(l.netPerOrder)} />
+          <Locked label="Ticket médio da carta (calculado)" hint={l.estimated ? "Estimativa SQV" : undefined} value={eur(l.menuTicket)} />
+          <Locked label="Recebe por pedido nas plataformas" value={eur(l.netPerOrder)} />
           <Locked label="Diferença face à carta" value={eur(calc.menuTicket - l.netPerOrder)} />
           <Locked label="Preço recomendado nas plataformas" value={eur(l.adjustedPrice)} />
+          <Locked label="Sobrepreço para cobrir a comissão" value={pctFmt(l.breakEvenMarkup)} />
           <Locked label="Preço atual face à carta" value={pctFmt(sc.ratio * 100)} />
           <Locked label="Faturação mensal nas plataformas" value={eur(sc.revenue)} />
         </div>
@@ -296,10 +297,10 @@ function Calculator({ calc: value, onCalc, origin }: { calc: Calc; onCalc?: ((c:
             </div>
             <p className="mt-3 text-sm">Está a perder dinheiro em cada pedido nas plataformas. O valor recebido depois da comissão é inferior ao preço que receberia ao vender diretamente ao preço da carta.</p>
           </>) : state === "fair" ? (
-            <p className="font-semibold text-warning">Os preços nas plataformas cobrem exatamente a comissão. Não perde receita por pedido, mas também não ganha mais por vender nesse canal.</p>
+            <p className="font-semibold text-warning">Os preços nas plataformas cobrem a comissão e igualam o valor que receberia ao vender diretamente ao preço da carta.</p>
           ) : (<>
-            <p className="font-semibold text-success">Recebe mais {eur(-l.lossPerOrder)} por pedido do que ao preço da carta ({eur(-l.monthly)}/mês).</p>
-            <p className="mt-2 text-sm">Os preços atuais permitem-lhe receber mais do que receberia ao vender ao preço da carta. No entanto, o preço final para o cliente é superior e pode reduzir a competitividade da oferta.</p>
+            <p className="font-semibold text-success">Os preços cobrem a comissão: recebe mais {eur(l.netPerOrder - l.menuTicket)} por pedido do que ao preço da carta ({eur((l.netPerOrder - l.menuTicket) * calc.orders)}/mês).</p>
+            <p className="mt-2 text-sm">Não há perda de receita por pedido neste cenário. O preço final para o cliente continua a ser superior e pode reduzir a competitividade da oferta.</p>
           </>)}
         </div>
         <div className="space-y-3">
@@ -465,7 +466,7 @@ function ProfitSlide({ calc: value, onCalc }: { calc: Calc; onCalc?: ((c: Calc) 
         <p className="mt-4 text-muted-foreground">A renda paga-se em euros. Depois de cobrir os custos fixos, cada refeição vendida a quem está em casa é lucro.</p>
         <div className="mt-8 space-y-5">
           <NumberField label="Custos fixos mensais (renda, salários, luz, água...)" suffix="€" value={calc.fixedCosts} min={0} max={Math.max(30000, calc.fixedCosts)} step={100} onChange={on("fixedCosts")} />
-          <NumberField label="Ticket médio por cliente (sem IVA)" suffix="€" value={calc.avgTicket} min={1} max={Math.max(60, calc.avgTicket)} step={0.5} onChange={on("avgTicket")} />
+          <NumberField label="Ticket médio por cliente (sem IVA)" suffix="€" value={calc.avgTicket} min={1} max={Math.max(60, calc.avgTicket)} step={0.5} onChange={onCalc ? (v) => onCalc(normalizeCalc({ ...calc, avgTicket: v, avgTicketIndependent: true })) : undefined} />
           <NumberField label="Food cost (ingredientes)" suffix="%" value={calc.foodCost} min={0} max={90} step={1} onChange={on("foodCost")} />
           <NumberField label="Dias abertos por mês" suffix="" value={calc.openDays} min={1} max={31} step={1} onChange={on("openDays")} />
           <NumberField label="Pedidos a mais por dia no canal próprio" suffix="" value={calc.extraOrders} min={0} max={Math.max(100, calc.extraOrders)} step={1} onChange={on("extraOrders")} />
@@ -525,7 +526,7 @@ function MarkupBlock({ calc, onCalc }: { calc: Calc; onCalc?: ((c: Calc) => void
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label="Comissão dos marketplaces">
         <span className="mr-2 text-sm text-muted-foreground">Comissão: {pc(calc.commission)}</span>
-        {[15, 20, 25, 30, 35].map((v) => <Button key={v} size="sm" variant={calc.commission === v ? "default" : "outline"} aria-pressed={calc.commission === v} disabled={!onCalc} onClick={() => onCalc?.(normalizeCalc({ ...calc, commission: v }))}>{v}%</Button>)}
+        {[15, 20, 25, 30, 35].map((v) => <Button key={v} size="sm" variant={calc.commission === v ? "default" : "outline"} aria-pressed={calc.commission === v} disabled={!onCalc} onClick={() => onCalc?.(withCommission(calc, v))}>{v}%</Button>)}
       </div>
       <div className="mt-6 grid gap-4 @min-[760px]:grid-cols-2">
         {channels.map((ch) => <div key={ch.name} className="min-w-0 rounded-lg border border-border bg-card/60 p-5">

@@ -30,6 +30,8 @@ export function reactivationUrl(link: string) {
 export function leadWhatsAppUrl(phone: string | null | undefined, text = "") {
   let digits = (phone ?? "").replace(/\D/g, "").replace(/^00/, "");
   if (digits.length === 9) digits = `351${digits}`;
-  if (digits.length < 11) return null;
+  // A Portuguese country code without all nine local digits is incomplete, not an international number.
+  if (digits.startsWith("351") && digits.length !== 12) return null;
+  if (digits.length < 11 || digits.length > 15) return null;
   return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 }

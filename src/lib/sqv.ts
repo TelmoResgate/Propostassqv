@@ -320,6 +320,11 @@ export function withMenuTicket(value: Partial<Calc>, menuTicket: number): Calc {
   return normalizeCalc({ ...c, platformMarkup: (c.orderTicket / menuTicket - 1) * 100, markupAdjusted: true });
 }
 
+/** One markup feeds both simulators; editing it is an explicit choice, not the SQV estimate. */
+export function withPlatformMarkup(value: Partial<Calc>, markupPct: number): Calc {
+  return normalizeCalc({ ...value, platformMarkup: markupPct, markupAdjusted: true });
+}
+
 /** One commission feeds every simulator; changing it never moves the menu ticket. */
 export function withCommission(value: Partial<Calc>, commissionPct: number): Calc {
   const pct = Math.max(CALC_LIMITS.lossCommission[0], Math.min(CALC_LIMITS.lossCommission[1], commissionPct));
@@ -332,7 +337,9 @@ export function computeLoss(value: Partial<Calc>) {
   const rate = c.lossCommission / 100;
   const netPerOrder = c.platformTicket * (1 - rate);
   const breakEvenMarkup = markupBreakEven(c.lossCommission);
-  const covered = c.platformMarkup >= breakEvenMarkup - 1e-9;
+  // The alert follows the one-decimal threshold shown to the viewer (33,3%, 42,9%, 49,3%…).
+  const shown = (n: number) => Math.round(n * 10) / 10;
+  const covered = shown(c.platformMarkup) >= shown(breakEvenMarkup);
   const lossPerOrder = covered ? 0 : Math.max(0, c.menuTicket - netPerOrder);
   const adjustedPrice = rate < 1 ? c.menuTicket / (1 - rate) : 0;
   return { menuTicket: c.menuTicket, netPerOrder, lossPerOrder, monthly: lossPerOrder * c.orders, annual: lossPerOrder * c.orders * 12,
