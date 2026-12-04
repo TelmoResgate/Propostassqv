@@ -1,13 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Play, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { logActivity, modulesQ, plansQ, extrasQ } from "@/lib/queries";
+import { leadMeetingsQ, logActivity, modulesQ, plansQ, extrasQ } from "@/lib/queries";
+import { proposalCalc, proposalMeeting, proposalWrite } from "@/lib/meeting-edit";
 import { useLeadDraft } from "@/lib/useLeadDraft";
 import {
-  CHANNELS, CUISINE_TYPES, NEEDS, SERVICES, SPECIAL_SLIDES, isSpecial, needLabel, randomToken, recommendModules, recommendPlan, eur, normalizeCalc, computeConfiguredBudget,
+  CHANNELS, CUISINE_TYPES, NEEDS, SERVICES, SPECIAL_SLIDES, isSpecial, needLabel, randomToken, recommendModules, recommendPlan, eur, normalizeCalc, computeConfiguredBudget, type Calc,
 } from "@/lib/sqv";
 import { btn, Card, Chips, Field, inputCls, TextInput, toggle } from "@/components/kit";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ function Wizard() {
   const { step } = Route.useSearch();
   const navigate = useNavigate();
   const { lead, update, saving } = useLeadDraft(leadId);
+  const editing = !!proposalMeeting(useQuery(leadMeetingsQ(leadId)).data ?? []);
   const go = (s: number) => navigate({ to: "/preparar/$leadId", params: { leadId }, search: { step: s } });
 
   if (!lead) return <p className="text-muted-foreground">A carregar…</p>;
@@ -40,7 +42,7 @@ function Wizard() {
     <div className="mx-auto max-w-5xl">
       <div className="mb-8 flex items-center justify-between">
         <div>
-          <p className="text-sm text-muted-foreground">Nova apresentação</p>
+          <p className="text-sm text-muted-foreground">{editing ? "Editar apresentação" : "Nova apresentação"}</p>
           <h1 className="font-display text-3xl font-bold tracking-tight">{lead.restaurant || "Novo restaurante"}</h1>
         </div>
         <span className="text-xs text-muted-foreground">{saving === "saving" ? "A guardar…" : saving === "saved" ? "✓ Guardado automaticamente" : "Guardado automaticamente"}</span>
@@ -154,38 +156,53 @@ function Roteiro({ leadId }: { leadId: string }) {
   const [deck, setDeck] = useState<string[] | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const qc = useQueryClient();
+  const meetingsQuery = useQuery(leadMeetingsQ(leadId));
+  // The lead's proposal, when it already has one: this screen then edits it instead of creating another.
+  const existing = proposalMeeting(meetingsQuery.data ?? []);
 
   useEffect(() => {
-    if (lead && modules.length && !deck) setDeck(discoveryDeck(recommendModules(lead.needs, lead.services, lead.num_locations ?? 1, modules), modules.filter((m) => m.active)));
-    if (rec && !plan) setPlan(rec.plan);
-  }, [lead, modules, deck, rec, plan]);
+    if (!meetingsQuery.isSuccess) return;
+    if (lead && modules.length && !deck) setDeck(existing
+      ? discoveryDeck(existing.modules, modules)
+      : discoveryDeck(recommendModules(lead.needs, lead.services, lead.num_locations ?? 1, modules), modules.filter((m) => m.active)));
+    if (!plan && (existing?.selected_plan || rec)) setPlan(existing?.selected_plan ?? rec?.plan ?? null);
+  }, [lead, modules, deck, rec, plan, existing, meetingsQuery.isSuccess]);
 
-  if (!lead || !deck) return <p className="text-muted-foreground">A gerar recomendação…</p>;
+  if (!lead || !deck || !meetingsQuery.isSuccess) return <p className="text-muted-foreground">A gerar recomendação…</p>;
   const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : modules.find((m) => m.id === id)?.title ?? id);
   const available = [...modules.filter((m) => m.active).map((m) => m.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => id !== "servicos" && id !== "numeros" && !deck.includes(id));
   const selPlan = plans.find((p) => p.id === plan);
-  const previewCalc = discoveryCalc(normalizeCalc({ nifs: [Math.max(1, lead.num_locations ?? 1)] }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers);
-  if (!deck.some((id) => /reservas/i.test(modules.find((m) => m.id === id)?.title ?? id))) previewCalc.reservationLocations = [];
-  if (!deck.some((id) => /QR\s*Code/i.test(modules.find((m) => m.id === id)?.title ?? id))) previewCalc.qrLocations = [];
+  const inDeck = (topic: RegExp) => deck.some((id) => topic.test(modules.find((m) => m.id === id)?.title ?? id));
+  // A service whose module is not in the deck is not charged.
+  const withoutHidden = (c: Calc) => ({ ...c, ...(inDeck(/reservas/i) ? {} : { reservationLocations: [] }), ...(inDeck(/QR\s*Code/i) ? {} : { qrLocations: [] }) });
+  const previewCalc = withoutHidden(existing ? proposalCalc(lead, existing.calc) : discoveryCalc(normalizeCalc({ nifs: [Math.max(1, lead.num_locations ?? 1)] }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers));
   const previewBudget = selPlan?.validated ? computeConfiguredBudget(previewCalc, selPlan, extras.filter((e) => e.validated)) : null;
 
   const start = async () => {
     setBusy(true);
     const p = plans.find((x) => x.id === plan);
-    const expires = linkExpiry();
-    const scenario = discoveryCalc(normalizeCalc({ revenue: Number(lead.monthly_revenue) || 0, commission: Number(lead.avg_commission ?? 30), transfer: Number(lead.transfer_pct ?? 30), nifs: [Math.max(1, lead.num_locations ?? 1)], lossCommission: Math.min(40, Number(lead.avg_commission ?? 30)), orders: Number(lead.avg_orders) || 0, orderTicket: Number(lead.avg_ticket) || 20 }), lead.business_structure as BusinessStructure, lead.discovery_answers as Answers);
-    scenario.qrLocations = previewCalc.qrLocations;
-    scenario.reservationLocations = previewCalc.reservationLocations;
+    const scenario = withoutHidden(proposalCalc(lead, existing?.calc));
     if (p?.validated) scenario.monthly = computeConfiguredBudget(scenario, p, extras.filter((e) => e.validated)).monthlyTotal;
-    const { data, error } = await supabase.from("meetings").insert({
-      lead_id: leadId, modules: deck, selected_plan: plan,
-      plan_reason: plan === rec?.plan ? rec?.reason : `Plano ${plan} selecionado pelo consultor.`,
-      calc: scenario,
-      status: "em_curso", public_token: randomToken(), token_expires_at: expires,
-    }).select("id").single();
+    const reason = plan === existing?.selected_plan ? existing.plan_reason : plan === rec?.plan ? rec?.reason ?? null : `Plano ${plan} selecionado pelo consultor.`;
+    const write = proposalWrite(existing, { modules: deck, selected_plan: plan, plan_reason: reason, calc: scenario }, leadId, { token: randomToken(), expires: linkExpiry() });
+    if (write.kind === "update") {
+      const { error } = await supabase.from("meetings").update(write.values).eq("id", write.id);
+      if (error) { toast.error("Não foi possível atualizar a apresentação."); setBusy(false); return; }
+      await supabase.from("leads").update({ recommended_plan: plan }).eq("id", leadId);
+      await logActivity(leadId, "apresentacao_atualizada", `Apresentação atualizada pelo comercial (${deck.length} diapositivos, plano ${plan ?? "—"}) · mesmo link`, write.id);
+      // The meeting screen keeps its own copy, so it must load the saved version rather than a cached one.
+      qc.removeQueries({ queryKey: ["meeting", write.id] });
+      for (const key of [["lead-meetings", leadId], ["meetings"], ["leads"], ["lead", leadId], ["activities", leadId]]) void qc.invalidateQueries({ queryKey: key });
+      toast.success("Apresentação atualizada. O link da proposta mantém-se.");
+      navigate({ to: "/reuniao/$meetingId", params: { meetingId: write.id } });
+      return;
+    }
+    const { data, error } = await supabase.from("meetings").insert(write.values).select("id").single();
     if (error || !data) { toast.error("Não foi possível iniciar a reunião."); setBusy(false); return; }
     await supabase.from("leads").update({ recommended_plan: plan, status: "realizada" }).eq("id", leadId);
     await logActivity(leadId, "reuniao_iniciada", `Reunião iniciada com ${deck.length} diapositivos`, data.id);
+    void qc.invalidateQueries({ queryKey: ["lead-meetings", leadId] });
     navigate({ to: "/reuniao/$meetingId", params: { meetingId: data.id } });
   };
 
@@ -239,7 +256,8 @@ function Roteiro({ leadId }: { leadId: string }) {
             </div>
           </div>
         )}
-        <button disabled={busy || deck.length === 0} onClick={start} className={`${btn.primary} mt-8 w-full py-3.5 text-base`}><Play className="h-4 w-4" /> Iniciar reunião</button>
+        <button disabled={busy || deck.length === 0} onClick={start} className={`${btn.primary} mt-8 w-full py-3.5 text-base`}><Play className="h-4 w-4" /> {existing ? "Atualizar apresentação" : "Iniciar reunião"}</button>
+        {existing && <p className="mt-3 text-center text-xs text-muted-foreground">Atualiza a apresentação que já existe: o link enviado à lead mantém-se. Os indicadores preenchidos no diagnóstico substituem as estimativas guardadas.</p>}
       </Card>
     </div>
   );

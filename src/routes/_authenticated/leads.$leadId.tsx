@@ -4,7 +4,11 @@ import { useState } from "react";
 import { Pencil, Play, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { activitiesQ, logActivity } from "@/lib/queries";
+import { activitiesQ, extrasQ, leadMeetingsQ, logActivity, plansQ } from "@/lib/queries";
+import { planChangePatch, proposalMeeting } from "@/lib/meeting-edit";
+import { PLAN_KEY } from "@/lib/journey";
+import type { Answers } from "@/lib/discovery";
+import { ProposalLink } from "@/components/lead/ProposalLink";
 import { useLeadDraft } from "@/lib/useLeadDraft";
 import { LEAD_STATUSES, needLabel, statusLabel } from "@/lib/sqv";
 import { LeadRadar } from "@/components/lead/LeadRadar";
@@ -22,11 +26,33 @@ function LeadPage() {
   const qc = useQueryClient();
   const { lead, update, saving } = useLeadDraft(leadId);
   const acts = useQuery(activitiesQ(leadId)).data ?? [];
-  const meetings = useQuery({ queryKey: ["lead-meetings", leadId], queryFn: async () => (await supabase.from("meetings").select("*").eq("lead_id", leadId).order("created_at", { ascending: false })).data ?? [] }).data ?? [];
+  const meetings = useQuery(leadMeetingsQ(leadId)).data ?? [];
+  const plans = useQuery(plansQ).data ?? [];
+  const extras = useQuery(extrasQ).data ?? [];
+  // The lead's one proposal: every edit here changes it in place, so its link never changes.
+  const proposal = proposalMeeting(meetings);
   const [note, setNote] = useState("");
   if (!lead) return <p className="text-muted-foreground">A carregar…</p>;
 
   const setStatus = async (s: string) => { update("status", s); await logActivity(leadId, "estado", `Estado alterado para ${statusLabel(s)}`); qc.invalidateQueries({ queryKey: ["activities", leadId] }); };
+  const changePlan = async (id: string) => {
+    if (id === (lead.recommended_plan ?? "")) return;
+    update("recommended_plan", id || null);
+    const patch = proposal && id ? planChangePatch(proposal, id, plans, extras) : null;
+    if (proposal && patch) {
+      const { error } = await supabase.from("meetings").update(patch).eq("id", proposal.id);
+      if (error) { toast.error("Não foi possível atualizar o plano da apresentação."); return; }
+      // The consultant's plan replaces a plan the lead had picked on the link.
+      const { data: fresh } = await supabase.from("leads").select("discovery_answers").eq("id", leadId).single();
+      const answers = (fresh?.discovery_answers ?? {}) as Answers;
+      if (answers[PLAN_KEY]) update("discovery_answers", { ...answers, [PLAN_KEY]: "" });
+      qc.removeQueries({ queryKey: ["meeting", proposal.id] });
+      for (const key of [["lead-meetings", leadId], ["meetings"]]) void qc.invalidateQueries({ queryKey: key });
+    }
+    await logActivity(leadId, "plano_alterado", id ? `Plano alterado para ${id} pelo comercial${patch ? " · mesmo link da proposta" : ""}` : "Plano recomendado retirado pelo comercial", proposal?.id);
+    qc.invalidateQueries({ queryKey: ["activities", leadId] });
+    if (patch) toast.success(`Plano ${id} aplicado à proposta. O link mantém-se.`);
+  };
   const addNote = async () => { if (!note.trim()) return; await logActivity(leadId, "nota", note); setNote(""); qc.invalidateQueries({ queryKey: ["activities", leadId] }); };
   const del = async () => {
     if (!confirm("Eliminar esta lead e todas as reuniões associadas?")) return;
@@ -43,17 +69,24 @@ function LeadPage() {
           <p className="text-xs text-muted-foreground">{saving === "saving" ? "A guardar…" : "Alterações guardadas automaticamente"}</p></div>
         <div className="flex gap-2">
           <Link to="/preparar/$leadId" params={{ leadId }} search={{ step: 0 }} className={btn.ghost}><Pencil className="h-4 w-4" /> Diagnóstico</Link>
-          <Link to="/preparar/$leadId" params={{ leadId }} search={{ step: 4 }} className={btn.primary}><Play className="h-4 w-4" /> Nova reunião</Link>
+          {proposal
+            ? <Link to="/reuniao/$meetingId" params={{ meetingId: proposal.id }} className={btn.primary}><Play className="h-4 w-4" /> Abrir apresentação</Link>
+            : <Link to="/preparar/$leadId" params={{ leadId }} search={{ step: 4 }} className={btn.primary}><Play className="h-4 w-4" /> Nova reunião</Link>}
           <button onClick={del} className={btn.danger}><Trash2 className="h-4 w-4" /> Eliminar</button>
         </div>
       </div>
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
+          {proposal && <ProposalLink leadId={leadId} restaurant={lead.restaurant} meeting={proposal} />}
           <LeadRadar leadId={leadId} />
           <Card>
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="Estado comercial"><select className={inputCls} value={lead.status} onChange={(e) => setStatus(e.target.value)}>{LEAD_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></Field>
-              <Field label="Plano recomendado"><TextInput value={lead.recommended_plan} onChange={(v) => update("recommended_plan", v)} /></Field>
+              <Field label="Plano recomendado"><select aria-label="Plano recomendado" className={inputCls} value={lead.recommended_plan ?? ""} onChange={(e) => void changePlan(e.target.value)}>
+                <option value="">— Sem plano —</option>
+                {lead.recommended_plan && !plans.some((p) => p.id === lead.recommended_plan) && <option value={lead.recommended_plan}>{lead.recommended_plan}</option>}
+                {plans.map((p) => <option key={p.id} value={p.id} disabled={!p.validated || p.monthly == null}>{p.id} — {p.name}{!p.validated || p.monthly == null ? " (preços por validar)" : ""}</option>)}
+              </select></Field>
               <LogoField value={lead.logo_url} onChange={(v) => update("logo_url", v)} />
               <Field label="Contacto"><TextInput value={lead.contact_name} onChange={(v) => update("contact_name", v)} /></Field>
               <Field label="Cargo"><TextInput value={lead.contact_role} onChange={(v) => update("contact_role", v)} /></Field>
@@ -79,7 +112,7 @@ function LeadPage() {
             <h2 className="mb-3 font-display font-bold">Reuniões ({meetings.length})</h2>
             {meetings.map((m) => (
               <Link key={m.id} to="/reuniao/$meetingId" params={{ meetingId: m.id }} className="flex justify-between border-t border-border py-2.5 text-sm hover:text-primary">
-                <span>{fmtDate(m.created_at)} · {m.selected_plan ?? "—"}</span><span className="text-muted-foreground">{m.status === "concluida" ? "Concluída" : "Retomar →"}</span>
+                <span>{fmtDate(m.created_at)} · {m.selected_plan ?? "—"}{m.id === proposal?.id && <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">Proposta em vigor</span>}</span><span className="text-muted-foreground">{m.status === "concluida" ? "Concluída" : "Retomar →"}</span>
               </Link>
             ))}
           </Card>

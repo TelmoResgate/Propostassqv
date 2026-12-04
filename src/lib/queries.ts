@@ -45,6 +45,12 @@ export const meetingsQ = queryOptions({
 });
 export const meetingQ = (id: string) =>
   queryOptions({ queryKey: ["meeting", id], queryFn: async () => must(await supabase.from("meetings").select("*").eq("id", id).single()) });
+/** Every meeting of one lead, newest first; the newest is the lead's proposal (`proposalMeeting`). */
+export const leadMeetingsQ = (leadId: string) =>
+  queryOptions({
+    queryKey: ["lead-meetings", leadId],
+    queryFn: async () => must(await supabase.from("meetings").select("*").eq("lead_id", leadId).order("created_at", { ascending: false })),
+  });
 export const activitiesQ = (leadId: string) =>
   queryOptions({
     queryKey: ["activities", leadId],

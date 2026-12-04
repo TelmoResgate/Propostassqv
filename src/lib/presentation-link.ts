@@ -35,3 +35,9 @@ export function leadWhatsAppUrl(phone: string | null | undefined, text = "") {
   if (digits.length < 11 || digits.length > 15) return null;
   return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 }
+/** Validity shown to the consultant next to a proposal link. */
+export function linkStatus(expires: string | null, now = new Date()) {
+  if (!linkExpired(expires, now)) return { expired: false, label: `Ativo até ${new Date(expires as string).toLocaleDateString("pt-PT")}` };
+  const days = expires && Number.isFinite(Date.parse(expires)) ? Math.floor((now.getTime() - Date.parse(expires)) / 86_400_000) : null;
+  return { expired: true, label: days == null ? "Sem validade definida" : days < 1 ? "Expirou hoje" : `Expirado há ${days} ${days === 1 ? "dia" : "dias"}` };
+}
