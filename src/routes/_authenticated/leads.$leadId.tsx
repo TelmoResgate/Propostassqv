@@ -71,13 +71,13 @@ function LeadPage() {
           <Link to="/preparar/$leadId" params={{ leadId }} search={{ step: 0 }} className={btn.ghost}><Pencil className="h-4 w-4" /> Diagnóstico</Link>
           {proposal
             ? <Link to="/reuniao/$meetingId" params={{ meetingId: proposal.id }} className={btn.primary}><Play className="h-4 w-4" /> Abrir apresentação</Link>
-            : <Link to="/preparar/$leadId" params={{ leadId }} search={{ step: 4 }} className={btn.primary}><Play className="h-4 w-4" /> Nova reunião</Link>}
+            : <Link to="/preparar/$leadId" params={{ leadId }} search={{ step: 4 }} className={btn.primary}><Play className="h-4 w-4" /> Preparar apresentação</Link>}
           <button onClick={del} className={btn.danger}><Trash2 className="h-4 w-4" /> Eliminar</button>
         </div>
       </div>
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
-          {proposal && <ProposalLink leadId={leadId} restaurant={lead.restaurant} meeting={proposal} />}
+          {proposal && <ProposalLink leadId={leadId} restaurant={lead.restaurant} meeting={proposal} status={lead.status} phone={lead.phone} onSent={(s) => { if (s !== lead.status) update("status", s); }} />}
           <LeadRadar leadId={leadId} />
           <Card>
             <div className="grid gap-4 md:grid-cols-2">
@@ -109,10 +109,10 @@ function LeadPage() {
             <p className="mt-3 text-sm text-muted-foreground">Módulos apresentados: {presented.join(", ") || "—"}</p>
           </Card>
           <Card>
-            <h2 className="mb-3 font-display font-bold">Reuniões ({meetings.length})</h2>
+            <h2 className="mb-3 font-display font-bold">Apresentações ({meetings.length})</h2>
             {meetings.map((m) => (
               <Link key={m.id} to="/reuniao/$meetingId" params={{ meetingId: m.id }} className="flex justify-between border-t border-border py-2.5 text-sm hover:text-primary">
-                <span>{fmtDate(m.created_at)} · {m.selected_plan ?? "—"}{m.id === proposal?.id && <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">Proposta em vigor</span>}</span><span className="text-muted-foreground">{m.status === "concluida" ? "Concluída" : "Retomar →"}</span>
+                <span>{fmtDate(m.created_at)} · {m.selected_plan ?? "—"}{m.id === proposal?.id && <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">Proposta em vigor</span>}</span><span className="text-muted-foreground">{m.status === "concluida" ? "Concluída" : "Abrir →"}</span>
               </Link>
             ))}
           </Card>

@@ -17,8 +17,9 @@ export function useLeadDraft(leadId: string) {
     if (!lead || !dirty.current) return;
     setSaving("saving");
     const t = setTimeout(async () => {
-      const { id, created_at, updated_at, owner_id, ...rest } = lead;
-      void created_at; void updated_at; void owner_id;
+      // The database owns the stage date: sending the copy held here would undo a change made elsewhere.
+      const { id, created_at, updated_at, owner_id, stage_changed_at, ...rest } = lead;
+      void created_at; void updated_at; void owner_id; void stage_changed_at;
       await supabase.from("leads").update(rest).eq("id", id);
       dirty.current = false;
       setSaving("saved");

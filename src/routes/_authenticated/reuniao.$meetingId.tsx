@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Copy, ExternalLink, Link2, MonitorPlay, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { extrasQ, leadQ, logActivity, meetingQ, modulesQ, plansQ, settingsQ, type Meeting } from "@/lib/queries";
+import { extrasQ, leadQ, logActivity, presentationSent, meetingQ, modulesQ, plansQ, settingsQ, type Meeting } from "@/lib/queries";
 import { Slide, type DeckData } from "@/components/presentation/Slide";
 import { SPECIAL_SLIDES, applyLeadNumbers, computeConfiguredBudget, eur, findStoreExtra, formatLeadNumber, isSpecial, LEAD_NUMBER_FIELDS, LEAD_NUMBER_LABEL, LEAD_NUMBERS_AT, normalizeCalc, splitConsultantCalc, type Calc, type LeadCalcKey } from "@/lib/sqv";
 import { btn, Card } from "@/components/kit";
@@ -17,6 +17,7 @@ import { discoveryCalc, discoveryDeck, hiddenSlides, moduleInterest, moduleTopic
 import { ConsultantServiceQuestions } from "@/components/presentation/ServiceQuestions";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { linkExpired, linkExpiry, presentationPath } from "@/lib/presentation-link";
+import { statusAfterJoinLinkSent } from "@/lib/pipeline";
 
 export const Route = createFileRoute("/_authenticated/reuniao/$meetingId")({
   head: () => ({ meta: [{ title: "Reunião — SQV Sales Studio" }, { name: "description", content: "Controlo da reunião e calculadora de rentabilidade SQV." }, { property: "og:title", content: "Reunião — SQV Sales Studio" }, { property: "og:description", content: "Controlo da reunião e calculadora de rentabilidade SQV." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -78,7 +79,8 @@ function Control() {
   const cur = deck[idx];
   useEffect(() => {
     if (!m || !cur || logged.current.has(cur)) return;
-    if (cur === "plano") { logged.current.add(cur); void logActivity(m.lead_id, "proposta_apresentada", `Plano ${m.selected_plan} apresentado`, m.id); void runBackground(supabase.from("leads").update({ status: "proposta" }).eq("id", m.lead_id)); }
+    // Only a follow-up meeting presents the plan to the lead; previewing a cold proposal is preparation.
+    if (cur === "plano" && m.presentation_mode !== "cold") { logged.current.add(cur); void logActivity(m.lead_id, "proposta_apresentada", `Plano ${m.selected_plan} apresentado`, m.id); void runBackground(supabase.from("leads").update({ status: "proposta" }).eq("id", m.lead_id)); }
   }, [cur, m]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -148,10 +150,12 @@ function Control() {
     onCalc({ ...c, monthly: b.monthlyTotal });
   };
   const setNifs = (nifs: number[]) => plan ? void selectSubscription(plan.id, nifs, false) : void save({ calc: { ...normalizeCalc({ ...calc, nifs }), structureConfirmed: false } });
+  const markSent = () => presentationSent(lead.id, lead.status, m.id).then(() => { for (const key of [["leads"], ["lead", lead.id], ["activities", lead.id]]) void qc.invalidateQueries({ queryKey: key }); });
   const copyLink = async () => {
     if (!publicPath || expired) { toast.error("Reative a ligação antes de partilhar."); return; }
     if (!(await flush())) return;
     await navigator.clipboard.writeText(publicUrl);
+    await markSent();
     toast.success("Simulação guardada e ligação copiada.");
   };
   const requestShare = async (kind: "open" | "copy") => {
@@ -163,7 +167,7 @@ function Control() {
     const kind = confirmOpen;
     setConfirmOpen(null);
     if (!plan || !(await selectSubscription(plan.id, calc.nifs, true))) return;
-    if (kind === "copy") { await navigator.clipboard.writeText(publicUrl); toast.success("Orçamento confirmado e ligação copiada."); }
+    if (kind === "copy") { await navigator.clipboard.writeText(publicUrl); await markSent(); toast.success("Orçamento confirmado e ligação copiada."); }
     else if (kind === "open" && publicPath) window.open(publicPath, "sqv-present", "noopener");
   };
   const openPresent = async () => {
@@ -174,7 +178,7 @@ function Control() {
   const sendLink = async () => {
     await navigator.clipboard.writeText(settings.register_url);
     await logActivity(m.lead_id, "link_enviado", "Link de adesão copiado para enviar à lead", m.id);
-    await supabase.from("leads").update({ status: "link_enviado" }).eq("id", m.lead_id);
+    await supabase.from("leads").update({ status: statusAfterJoinLinkSent(lead.status) }).eq("id", m.lead_id);
     toast.success("Link de adesão copiado.");
   };
   const finish = async () => {

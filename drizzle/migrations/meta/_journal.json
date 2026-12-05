@@ -36,6 +36,13 @@
       "when": 1796086043545,
       "tag": "0004_lead_link_reactivation_and_engagement",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796430243688,
+      "tag": "0005_lead_stage_tracking",
+      "breakpoints": true
     }
   ]
 }

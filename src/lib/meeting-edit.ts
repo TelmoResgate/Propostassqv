@@ -9,9 +9,9 @@ type LeadScenario = {
   num_locations: number | null; business_structure: unknown; discovery_answers: unknown;
 };
 
-/** A lead has a single proposal, its most recent meeting; backoffice edits change it and never create another. */
+/** A lead has a single proposal, its first meeting (the link already sent); backoffice edits change it and never create another. */
 export function proposalMeeting<T extends { created_at: string }>(meetings: readonly T[]): T | null {
-  return meetings.reduce<T | null>((best, m) => (!best || Date.parse(m.created_at) > Date.parse(best.created_at) ? m : best), null);
+  return meetings.reduce<T | null>((best, m) => (!best || Date.parse(m.created_at) < Date.parse(best.created_at) ? m : best), null);
 }
 
 /** Plan change by the consultant: same meeting and link, monthly amount re-derived from the catalog. */

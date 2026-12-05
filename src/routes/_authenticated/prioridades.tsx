@@ -5,6 +5,7 @@ import { engagementQ, leadsQ, meetingsQ } from "@/lib/queries";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { leadIntent, NO_ENGAGEMENT, scoreLead, TEMPERATURE_LABEL, type Engagement, type Temperature } from "@/lib/scoring";
 import { leadWhatsAppUrl, linkExpired } from "@/lib/presentation-link";
+import { proposalMeeting } from "@/lib/meeting-edit";
 import { statusLabel } from "@/lib/sqv";
 import { btn, Card, PageHeader, StatusPill } from "@/components/kit";
 import { cn } from "@/lib/utils";
@@ -40,8 +41,7 @@ function Prioridades() {
   const byLead = new Map((engagement.data ?? []).map((e) => [e.lead_id, { sessions: e.sessions, lastAt: e.last_at, decisionSeconds: e.decision_seconds, lastDecisionAt: e.last_decision_at, joins: e.joins, videos: e.videos, reactivatedAt: e.reactivated_at } satisfies Engagement]));
   const now = new Date();
   const rows = (leads.data ?? []).filter((l) => !CLOSED.includes(l.status)).map((lead) => {
-    // Meetings arrive newest first, so the first match is the proposal the lead holds now.
-    const meeting = (meetings.data ?? []).find((m) => m.lead_id === lead.id) ?? null;
+    const meeting = proposalMeeting((meetings.data ?? []).filter((m) => m.lead_id === lead.id));
     const priority = scoreLead(byLead.get(lead.id) ?? NO_ENGAGEMENT, leadIntent(lead.discovery_answers as Answers | null, lead.business_structure as BusinessStructure | null), now);
     return { lead, meeting, priority, expired: !!meeting?.public_token && linkExpired(meeting.token_expires_at, now) };
   }).sort((a, b) => b.priority.score - a.priority.score || (Date.parse(b.priority.lastAt ?? "") || 0) - (Date.parse(a.priority.lastAt ?? "") || 0));

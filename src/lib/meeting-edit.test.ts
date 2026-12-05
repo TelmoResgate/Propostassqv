@@ -13,8 +13,8 @@ const fields = { modules: ["a", "b"], selected_plan: "S2", plan_reason: null, ca
 const link = { token: "novo-token", expires: "2026-12-11T00:00:00.000Z" };
 
 describe("uma lead tem uma só proposta", () => {
-  it("a proposta é a reunião mais recente", () => {
-    expect(proposalMeeting([{ id: "antiga", created_at: "2026-12-03T16:02:00Z" }, { id: "recente", created_at: "2026-12-03T16:10:00Z" }])?.id).toBe("recente");
+  it("a proposta é a primeira reunião", () => {
+    expect(proposalMeeting([{ id: "antiga", created_at: "2026-12-03T16:02:00Z" }, { id: "recente", created_at: "2026-12-03T16:10:00Z" }])?.id).toBe("antiga");
     expect(proposalMeeting([])).toBeNull();
   });
   it("editar uma proposta existente atualiza-a sem tocar no link, na validade nem no estado", () => {

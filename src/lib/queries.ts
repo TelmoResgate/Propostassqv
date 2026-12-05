@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { DECISION_SLIDES } from "@/lib/scoring";
+import { stageChangeNote, statusAfterPresentationSent } from "@/lib/pipeline";
 
 export type Lead = Database["public"]["Tables"]["leads"]["Row"];
 export type Meeting = Database["public"]["Tables"]["meetings"]["Row"];
@@ -45,7 +46,7 @@ export const meetingsQ = queryOptions({
 });
 export const meetingQ = (id: string) =>
   queryOptions({ queryKey: ["meeting", id], queryFn: async () => must(await supabase.from("meetings").select("*").eq("id", id).single()) });
-/** Every meeting of one lead, newest first; the newest is the lead's proposal (`proposalMeeting`). */
+/** Every meeting of one lead, newest first; the first one created is the lead's proposal (`proposalMeeting`). */
 export const leadMeetingsQ = (leadId: string) =>
   queryOptions({
     queryKey: ["lead-meetings", leadId],
@@ -79,4 +80,19 @@ export function useMe() {
 
 export async function logActivity(lead_id: string, type: string, description: string, meeting_id?: string) {
   await supabase.from("activities").insert({ lead_id, type, description, meeting_id: meeting_id ?? null });
+}
+
+/** Records that the presentation link went out to the lead and returns the status the lead now has. */
+export async function presentationSent(leadId: string, status: string, meetingId?: string) {
+  const next = statusAfterPresentationSent(status);
+  if (next !== status) await supabase.from("leads").update({ status: next }).eq("id", leadId);
+  await logActivity(leadId, "apresentacao_enviada", "Link da apresentação enviado à lead", meetingId);
+  return next;
+}
+
+/** Moves a lead to another commercial status and records it in the lead's history. */
+export async function moveLead(leadId: string, status: string) {
+  const { error } = await supabase.from("leads").update({ status }).eq("id", leadId);
+  if (error) throw new Error(error.message);
+  await logActivity(leadId, "estado", stageChangeNote(status));
 }

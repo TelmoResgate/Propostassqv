@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, ExternalLink, RefreshCw } from "lucide-react";
+import { Copy, ExternalLink, MessageCircle, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { logActivity, type Meeting } from "@/lib/queries";
-import { LINK_DAYS, linkExpiry, linkStatus, presentationPath } from "@/lib/presentation-link";
+import { logActivity, presentationSent, type Meeting } from "@/lib/queries";
+import { LINK_DAYS, leadWhatsAppUrl, linkExpiry, linkStatus, presentationPath } from "@/lib/presentation-link";
 import { normalizeCalc, type Calc } from "@/lib/sqv";
 import { btn, Card } from "@/components/kit";
 import { cn } from "@/lib/utils";
 
 /** The lead's proposal link in the consultant's lead screen: share it or extend its validity, always the same link. */
-export function ProposalLink({ leadId, restaurant, meeting }: { leadId: string; restaurant: string | null; meeting: Meeting }) {
+export function ProposalLink({ leadId, restaurant, meeting, status, phone, onSent }: { leadId: string; restaurant: string | null; meeting: Meeting; status: string; phone: string | null; onSent: (status: string) => void }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   if (!meeting.public_token) return null;
@@ -24,7 +24,20 @@ export function ProposalLink({ leadId, restaurant, meeting }: { leadId: string; 
     if (state.expired) { toast.error("Reative a proposta antes de partilhar."); return; }
     if (unconfirmed) { toast.error("Confirme o orçamento na apresentação antes de partilhar."); return; }
     await navigator.clipboard.writeText(url);
+    await sent();
     toast.success("Link da proposta copiado.");
+  };
+  const sent = async () => {
+    onSent(await presentationSent(leadId, status, meeting.id));
+    void qc.invalidateQueries({ queryKey: ["activities", leadId] });
+  };
+  const whatsapp = leadWhatsAppUrl(phone, `Olá! Preparei uma proposta rápida para ${restaurant?.trim() || "o seu restaurante"}: ${url}`);
+  const sendWhatsApp = async () => {
+    if (state.expired) { toast.error("Reative a proposta antes de partilhar."); return; }
+    if (unconfirmed) { toast.error("Confirme o orçamento na apresentação antes de partilhar."); return; }
+    if (!whatsapp) return;
+    window.open(whatsapp, "_blank", "noopener");
+    await sent();
   };
   const reactivate = async () => {
     setBusy(true);
@@ -48,6 +61,7 @@ export function ProposalLink({ leadId, restaurant, meeting }: { leadId: string; 
       {unconfirmed && !state.expired && <p className="mt-2 text-xs text-warning">Orçamento por confirmar: abra a apresentação e confirme-o antes de partilhar o link.</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <button className={btn.ghost} onClick={() => void copy()}><Copy className="h-4 w-4" /> Copiar link</button>
+        {whatsapp && <button className={btn.ghost} onClick={() => void sendWhatsApp()}><MessageCircle className="h-4 w-4" /> Enviar por WhatsApp</button>}
         {!state.expired && <a className={btn.ghost} href={path} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /> Abrir proposta</a>}
         <button disabled={busy} className={state.expired ? btn.primary : btn.ghost} onClick={() => void reactivate()}>
           <RefreshCw className="h-4 w-4" /> {state.expired ? `Reativar proposta (+${LINK_DAYS} dias)` : `Prolongar por ${LINK_DAYS} dias`}

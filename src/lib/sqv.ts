@@ -44,11 +44,11 @@ export const needLabel = (id: string) => NEEDS.find((n) => n.id === id)?.label ?
 
 export const LEAD_STATUSES = [
   { id: "nova", label: "Nova Lead" },
+  { id: "link_enviado", label: "Apresentação Enviada" },
+  { id: "acompanhamento", label: "Em Acompanhamento" },
   { id: "agendada", label: "Reunião Agendada" },
   { id: "realizada", label: "Reunião Realizada" },
   { id: "proposta", label: "Proposta Apresentada" },
-  { id: "link_enviado", label: "Link de Adesão Enviado" },
-  { id: "acompanhamento", label: "Em Acompanhamento" },
   { id: "confirmada", label: "Adesão Confirmada" },
   { id: "nao_avancou", label: "Não Avançou" },
 ];

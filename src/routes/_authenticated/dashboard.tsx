@@ -25,7 +25,7 @@ function Dashboard() {
 
   const stats: { label: string; value: number; icon: LucideIcon; sub?: string }[] = [
     { label: "Leads registadas", value: leads.length, icon: Users },
-    { label: "Reuniões realizadas", value: meetings.filter((m) => m.status !== "rascunho").length, icon: CalendarCheck },
+    { label: "Apresentações preparadas", value: meetings.filter((m) => m.status !== "rascunho").length, icon: CalendarCheck },
     { label: "Propostas apresentadas", value: distinct(["proposta_apresentada"]), icon: FileText },
     { label: "Links de adesão enviados", value: distinct(["link_enviado", "clique_adesao"]), icon: Link2 },
     {
@@ -52,8 +52,8 @@ function Dashboard() {
       </div>
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <Card>
-          <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-lg font-bold">Últimas reuniões</h2><Link to="/reunioes" className="text-sm text-primary">Ver todas</Link></div>
-          {meetings.length === 0 && <p className="text-sm text-muted-foreground">Ainda não há reuniões. Comece uma nova apresentação.</p>}
+          <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-lg font-bold">Últimas apresentações</h2><Link to="/reunioes" className="text-sm text-primary">Ver todas</Link></div>
+          {meetings.length === 0 && <p className="text-sm text-muted-foreground">Ainda não há apresentações. Comece uma nova.</p>}
           <div className="divide-y divide-border">
             {meetings.slice(0, 6).map((m) => (
               <Link key={m.id} to="/reuniao/$meetingId" params={{ meetingId: m.id }} className="flex items-center justify-between py-3 hover:text-primary">

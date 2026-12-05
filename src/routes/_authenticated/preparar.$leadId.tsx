@@ -199,10 +199,12 @@ function Roteiro({ leadId }: { leadId: string }) {
       return;
     }
     const { data, error } = await supabase.from("meetings").insert(write.values).select("id").single();
-    if (error || !data) { toast.error("Não foi possível iniciar a reunião."); setBusy(false); return; }
-    await supabase.from("leads").update({ recommended_plan: plan, status: "realizada" }).eq("id", leadId);
-    await logActivity(leadId, "reuniao_iniciada", `Reunião iniciada com ${deck.length} diapositivos`, data.id);
-    void qc.invalidateQueries({ queryKey: ["lead-meetings", leadId] });
+    if (error || !data) { toast.error("Não foi possível guardar a apresentação."); setBusy(false); return; }
+    // Preparing a presentation is not a meeting: the lead stays where it is until the link is sent.
+    await supabase.from("leads").update({ recommended_plan: plan }).eq("id", leadId);
+    await logActivity(leadId, "apresentacao_preparada", `Apresentação preparada (${deck.length} diapositivos, plano ${plan ?? "—"})`, data.id);
+    for (const key of [["lead-meetings", leadId], ["meetings"], ["leads"], ["lead", leadId], ["activities", leadId]]) void qc.invalidateQueries({ queryKey: key });
+    toast.success("Apresentação guardada. Confirme o orçamento e copie o link para a enviar.");
     navigate({ to: "/reuniao/$meetingId", params: { meetingId: data.id } });
   };
 
@@ -256,7 +258,7 @@ function Roteiro({ leadId }: { leadId: string }) {
             </div>
           </div>
         )}
-        <button disabled={busy || deck.length === 0} onClick={start} className={`${btn.primary} mt-8 w-full py-3.5 text-base`}><Play className="h-4 w-4" /> {existing ? "Atualizar apresentação" : "Iniciar reunião"}</button>
+        <button disabled={busy || deck.length === 0} onClick={start} className={`${btn.primary} mt-8 w-full py-3.5 text-base`}><Play className="h-4 w-4" /> {existing ? "Atualizar apresentação" : "Guardar apresentação"}</button>
         {existing && <p className="mt-3 text-center text-xs text-muted-foreground">Atualiza a apresentação que já existe: o link enviado à lead mantém-se. Os indicadores preenchidos no diagnóstico substituem as estimativas guardadas.</p>}
       </Card>
     </div>
