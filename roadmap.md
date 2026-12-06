@@ -1,6 +1,7 @@
 # Melhorias SQV Sales Studio
+- [x] Quadro das Leads: 5 colunas, concluídas recolhíveis, ações rápidas, arrastar, Quadro/Tabela e pesquisa; transições guardadas e recuperadas no navegador com conta de teste; as 19 leads antigas não foram movidas (revisão pelo utilizador).
 - [ ] Fase 1 de AI Sales Intelligence: reativação autónoma do link por 7 dias, alerta ao comercial e página Prioridades com score, filtros e ações — implementado; falta validação integral no navegador.
-- [ ] Concluir o ticket médio partilhado: sobrepreço editável, comissão da lead com atalhos, limiar dinâmico e rentabilidade pré-preenchida; corrigir os 6 testes atualmente em falha.
+- [x] Concluir o ticket médio partilhado: sobrepreço editável, comissão da lead com atalhos, limiar dinâmico e rentabilidade pré-preenchida; testes anteriores corrigidos e suite validada.
 - [ ] Fase 2 — diagnóstico IA sob demanda, com cache; não iniciada.
 - [ ] Fase 3 — scripts comerciais IA; não iniciada.
 - [ ] Atualização automática leve às 09:00 de segunda a sexta; não iniciada.

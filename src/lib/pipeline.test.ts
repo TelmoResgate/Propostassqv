@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysInStage, isHot, isStalled, stageOf, statusAfterJoinLinkSent, statusAfterPresentationSent, statusForStage, STAGES } from "./pipeline";
+import { daysInStage, isHot, isStalled, stageOf, statusAfterJoinLinkSent, statusAfterPresentationSent, statusForDrop, statusForStage, STAGES } from "./pipeline";
 import { proposalMeeting } from "./meeting-edit";
 
 const now = new Date("2026-12-10T12:00:00Z");
@@ -31,6 +31,12 @@ describe("ciclo comercial das leads", () => {
     expect(isStalled("link_enviado", "2026-12-03T12:00:00Z", now)).toBe(false);
     expect(isStalled("link_enviado", "2026-12-02T11:00:00Z", now)).toBe(true);
     expect(isStalled("confirmada", "2026-11-01T11:00:00Z", now)).toBe(false);
+  });
+  it("concluir exige soltar explicitamente em Confirmada ou Não Avançou", () => {
+    expect(statusForDrop("outcome:confirmada", "acompanhamento")).toBe("confirmada");
+    expect(statusForDrop("outcome-tab:nao_avancou", "acompanhamento")).toBe("nao_avancou");
+    expect(statusForDrop("concluidas", "acompanhamento")).toBe("acompanhamento");
+    expect(statusForDrop("desconhecida", "nova")).toBe("nova");
   });
   it("está quente se abriu ou reativou a proposta nas últimas 48 horas", () => {
     expect(isHot({ lastAt: "2026-12-08T13:00:00Z", reactivatedAt: null }, now)).toBe(true);

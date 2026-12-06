@@ -57,3 +57,5 @@ use the editor.
 - Resolve simulator inputs with `applyLeadNumbers` in `sqv.ts` for both viewers: the lead's numbers stay in discovery answers and override the meeting calculator only on display, preserving the consultant's stored estimates.
 - Derive the own-numbers slide in `discoveryDeck` (before "Decida com números", else before the first simulator); it is never stored and never gates navigation.
 - Per service, discovery answers hold three facts (uses today, wants to see, in quote), resolved only via `journey.ts` helpers; seeing a module never changes the budget, and `planChoice` flags a lead-chosen S2 upgraded to S3.
+- Keep CRM stage mapping and timing rules in `pipeline.ts` and reuse `moveLead` for board transitions; shared rules preserve the cold-outreach cycle and activity history.
+- Use `proposalMeeting` to resolve the original presentation in CRM views; editing a lead must preserve its first shared link.

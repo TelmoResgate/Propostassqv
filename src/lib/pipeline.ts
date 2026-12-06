@@ -30,6 +30,14 @@ export function statusForStage(stage: StageId, current: string): string {
   return stage === "novas" ? "nova" : stage === "enviada" ? "link_enviado" : stage === "acompanhamento" ? "acompanhamento" : stage === "reuniao" ? "agendada" : WON_STATUS;
 }
 
+/** Only recognised columns and explicit closing outcomes may change a card's status. */
+export function statusForDrop(target: string, current: string): string {
+  if (target === "outcome:confirmada" || target === "outcome-tab:confirmada") return WON_STATUS;
+  if (target === "outcome:nao_avancou" || target === "outcome-tab:nao_avancou") return LOST_STATUS;
+  const stage = STAGES.find((s) => s.id === target && s.id !== "concluidas");
+  return stage ? statusForStage(stage.id, current) : current;
+}
+
 /** Sending the presentation moves only a lead still in discovery; later stages are never pulled back. */
 export function statusAfterPresentationSent(current: string): string {
   return current === "nova" ? "link_enviado" : current;
