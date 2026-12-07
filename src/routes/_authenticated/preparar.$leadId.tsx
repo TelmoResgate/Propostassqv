@@ -13,7 +13,8 @@ import {
 import { btn, Card, Chips, Field, inputCls, TextInput, toggle } from "@/components/kit";
 import { cn } from "@/lib/utils";
 import { linkExpiry } from "@/lib/presentation-link";
-import { discoveryCalc, discoveryDeck } from "@/lib/journey";
+import { discoveryCalc, discoveryDeck, isDerivedSlide } from "@/lib/journey";
+import { PLATFORMS_KEY, usesPlatforms } from "@/lib/sqv";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { Button } from "@/components/ui/button";
 import { LogoField } from "@/components/LogoField";
@@ -106,6 +107,16 @@ function Wizard() {
         )}
         {step === 3 && (
           <Q title="Indicadores comerciais" sub="Estimativas comerciais. Serão substituídas pelos números da lead, se ela os indicar.">
+            <div className="mb-6 rounded-2xl border border-border p-4">
+              <p id="triagem-plataformas" className="text-sm font-semibold">Trabalha com plataformas de delivery (Uber Eats, Glovo, Bolt Food)?</p>
+              <div className="mt-3 flex flex-wrap gap-2" role="group" aria-labelledby="triagem-plataformas">
+                {([["sim", "Sim"], ["nao", "Não"]] as const).map(([value, label]) => { const on = usesPlatforms((lead.discovery_answers ?? {}) as Answers) === value; return <Button key={value} type="button" size="sm" variant={on ? "default" : "outline"} aria-pressed={on}
+                  onClick={() => update("discovery_answers", { ...(lead.discovery_answers as Answers), [PLATFORMS_KEY]: on ? "" : value })}>{label}</Button>; })}
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">{usesPlatforms((lead.discovery_answers ?? {}) as Answers) === "nao"
+                ? "A lead vê o ecrã «Novo canal de vendas» em vez dos simuladores das plataformas. Ela pode corrigir a resposta na ligação dela."
+                : "Sem encomendas nem faturação indicadas, os simuladores usam a média de mercado SQV: 400 encomendas/mês com ticket de 20 € (8 000 €/mês)."}</p>
+            </div>
             <div className="grid gap-4 md:grid-cols-3">
               <Field label="Faturação mensal nos marketplaces (€) · estimativa"><TextInput type="number" value={lead.monthly_revenue} onChange={(v) => update("monthly_revenue", num(v))} /></Field>
               <Field label="Comissão média paga (%) · estimativa"><TextInput type="number" value={lead.avg_commission} onChange={(v) => update("avg_commission", num(v))} placeholder="Ex.: 30" /></Field>
@@ -171,7 +182,7 @@ function Roteiro({ leadId }: { leadId: string }) {
 
   if (!lead || !deck || !meetingsQuery.isSuccess) return <p className="text-muted-foreground">A gerar recomendação…</p>;
   const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : modules.find((m) => m.id === id)?.title ?? id);
-  const available = [...modules.filter((m) => m.active).map((m) => m.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => id !== "servicos" && id !== "numeros" && !deck.includes(id));
+  const available = [...modules.filter((m) => m.active).map((m) => m.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => !isDerivedSlide(id) && !deck.includes(id));
   const selPlan = plans.find((p) => p.id === plan);
   const inDeck = (topic: RegExp) => deck.some((id) => topic.test(modules.find((m) => m.id === id)?.title ?? id));
   // A service whose module is not in the deck is not charged.

@@ -1,6 +1,6 @@
 // Progressive discovery uses physical locations independently of virtual brands.
 import type { Answers, BusinessStructure } from "@/lib/discovery";
-import { normalizeCalc, type Calc } from "@/lib/sqv";
+import { normalizeCalc, usesPlatforms, type Calc } from "@/lib/sqv";
 
 export const RES_KEY = "reservas.jornada";
 export const RES_LOCS = "reservas.lojas";
@@ -149,6 +149,23 @@ export function discoveryDeck(deck: string[], modules: { id: string; title: stri
     else closing.splice(closing.findIndex((id) => id !== "intro"), 0, NUMBERS_SLIDE);
   }
   return [...ids, ...closing];
+}
+
+export const OPPORTUNITY_SLIDE = "oportunidade";
+const SIMULATOR_SLIDES = ["calculadora", "estrategia", "lucro"];
+/** Screens derived from the answers: the consultant never adds or stores them. */
+export const isDerivedSlide = (id: string) => id === SERVICES_SLIDE || id === NUMBERS_SLIDE || id === OPPORTUNITY_SLIDE;
+/**
+ * A restaurant that does not sell on delivery platforms has nothing to compare: the platform simulators give way
+ * to one opportunity screen, in the place of the first. Display only; the stored deck keeps the simulators.
+ */
+export function platformDeck(deck: string[], answers: Answers): string[] {
+  if (usesPlatforms(answers) !== "nao") return deck;
+  const first = deck.findIndex((id) => SIMULATOR_SLIDES.includes(id));
+  if (first < 0) return deck;
+  const rest = deck.filter((id) => !SIMULATOR_SLIDES.includes(id));
+  rest.splice(first, 0, OPPORTUNITY_SLIDE);
+  return rest;
 }
 
 export const PLAN_KEY = "plano.escolhido";

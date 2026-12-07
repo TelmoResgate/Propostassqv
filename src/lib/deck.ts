@@ -1,5 +1,5 @@
 import type { DeckData } from "@/components/presentation/Slide";
-import { normalizeCalc, type Calc } from "@/lib/sqv";
+import { normalizeCalc, NUMBERS_ORIGIN_LABEL, type Calc, type NumbersOrigin } from "@/lib/sqv";
 
 // Normalises the public presentation payload into the shared slide data shape.
 export function deckFromPublic(p: Record<string, unknown>): { data: DeckData; deck: string[]; index: number } {
@@ -24,6 +24,7 @@ export function deckFromPublic(p: Record<string, unknown>): { data: DeckData; de
       extras: (p["extras"] as DeckData["extras"]) ?? [],
       registerUrl: (p["register_url"] as string) ?? "https://sistemaquevende.pt/?c=pysmqeh",
       demoUrl: (p["demo_url"] as string) ?? null,
+      ...(typeof p["numbers_origin"] === "string" && p["numbers_origin"] in NUMBERS_ORIGIN_LABEL ? { numbersOrigin: p["numbers_origin"] as NumbersOrigin } : {}),
     },
   };
 }

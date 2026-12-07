@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Answers } from "@/lib/discovery";
-import { completeLeadNumbers, formatLeadNumber, LEAD_NUMBER_KEYS, LEAD_NUMBERS_AT, LEAD_NUMBERS_UNKNOWN, leadNumbers, type LeadNumberField } from "@/lib/sqv";
+import { completeLeadNumbers, formatLeadNumber, LEAD_NUMBER_KEYS, LEAD_NUMBERS_AT, LEAD_NUMBERS_UNKNOWN, leadNumbers, PLATFORMS_KEY, usesPlatforms, type LeadNumberField } from "@/lib/sqv";
 
 const QUESTIONS: { field: LeadNumberField; label: string; unit: string; placeholder: string }[] = [
   { field: "orders", label: "Quantas encomendas recebe por mês nas plataformas?", unit: "encomendas", placeholder: "Ex.: 800" },
@@ -33,13 +33,22 @@ export function LeadNumbersScreen({ answers, onChange, onContinue }: {
     setText((t) => ({ ...t, [field]: "" }));
     save(field, "", on ? [...unknown, field] : unknown.filter((f) => f !== field));
   };
+  const platforms = usesPlatforms(answers);
+  const noPlatforms = platforms === "nao";
   return <section className="mx-auto w-full max-w-2xl space-y-6" aria-label="Os seus números">
     <div>
       <h2 className="font-display text-2xl font-bold sm:text-3xl">Vamos usar os seus números</h2>
-      <p className="mt-2 text-sm text-muted-foreground">Responda só ao que souber. O que não souber, estimamos nós e pode ajustar depois.</p>
       {!onChange && <p className="mt-2 text-sm text-muted-foreground">Este ecrã é preenchido pela lead na ligação dela.</p>}
     </div>
-    <div className="space-y-4">
+    <div className="rounded-2xl border border-primary/40 bg-primary/5 p-4">
+      <p id="pergunta-plataformas" className="font-semibold">Trabalha com plataformas de delivery (Uber Eats, Glovo, Bolt Food)?</p>
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-labelledby="pergunta-plataformas">
+        {([["sim", "Sim"], ["nao", "Não"]] as const).map(([value, label]) => <Button key={value} type="button" variant={platforms === value ? "default" : "outline"} aria-pressed={platforms === value} disabled={!onChange} onClick={() => onChange?.({ [PLATFORMS_KEY]: value })}>{label}</Button>)}
+      </div>
+      {noPlatforms && <p className="mt-3 text-sm text-muted-foreground">Sem problema. Em vez das contas com as plataformas, mostramos-lhe como abrir o seu próprio canal de takeaway e delivery, sem comissões.</p>}
+    </div>
+    {!noPlatforms && <p className="text-sm text-muted-foreground">Responda só ao que souber. O que não souber, usamos a média de mercado SQV e pode ajustar depois.</p>}
+    {!noPlatforms && <div className="space-y-4">
       {QUESTIONS.map(({ field, label, unit, placeholder }, i) => {
         const isCalculated = calculated === field;
         const dontKnow = unknown.includes(field);
@@ -64,11 +73,11 @@ export function LeadNumbersScreen({ answers, onChange, onContinue }: {
           {dontKnow && !isCalculated && <p className="mt-2 text-xs text-muted-foreground">Sem problema: usamos uma estimativa SQV.</p>}
         </div>;
       })}
-    </div>
-    {mismatch && <p role="status" className="rounded-2xl border border-warning/60 bg-warning/10 p-4 text-sm">Estes valores não batem certo entre si. Quer rever? Entretanto usamos a faturação que indicou.</p>}
+    </div>}
+    {!noPlatforms && mismatch && <p role="status" className="rounded-2xl border border-warning/60 bg-warning/10 p-4 text-sm">Estes valores não batem certo entre si. Quer rever? Entretanto usamos a faturação que indicou.</p>}
     {onContinue && <div className="flex flex-wrap items-center gap-4">
       <Button onClick={onContinue}>Continuar</Button>
-      <Button variant="link" className="text-muted-foreground" onClick={onContinue}>Saltar, usar estimativa SQV</Button>
+      {!noPlatforms && <Button variant="link" className="text-muted-foreground" onClick={onContinue}>Saltar, usar estimativa SQV</Button>}
     </div>}
   </section>;
 }

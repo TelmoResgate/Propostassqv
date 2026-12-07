@@ -1,5 +1,5 @@
-import { AlertTriangle, ArrowRight, ArrowUpRight, Check, Lock, PlayCircle, Sparkles, Target, TrendingUp } from "lucide-react";
-import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, applyLeadNumbers, NUMBERS_ORIGIN_LABEL, findStoreExtra, needLabel, normalizeCalc, type Calc, hasOnlineStore, reservationUpgrade, AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, countLabel, physicalLabel, storefrontNote, withCommission, withPlatformMarkup } from "@/lib/sqv";
+import { AlertTriangle, ArrowRight, ArrowUpRight, CalendarClock, Check, Heart, Lock, PlayCircle, Share2, Sparkles, Target, TrendingUp } from "lucide-react";
+import { computeConfiguredBudget, computeDeliverySimulatorFee, computeLoss, computeMarkup, computeProfit, computeScenario, computeStrategy, type Tone, eur, applyLeadNumbers, NUMBERS_ORIGIN_LABEL, type NumbersOrigin as Origin, findStoreExtra, needLabel, normalizeCalc, type Calc, hasOnlineStore, reservationUpgrade, AVERAGE_LABEL, brandRowLabel, BUDGET_SUMMARY_TITLE, compositionLabel, countLabel, physicalLabel, storefrontNote, withCommission, withPlatformMarkup } from "@/lib/sqv";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { PLAN_KEY, SERVICE_NAME, includePatch, moduleSeenPatch, moduleTopic, shownServiceTopics, type ServiceTopic } from "@/lib/journey";
 import { useEffect } from "react";
@@ -38,6 +38,8 @@ export type DeckData = {
   extras: DeckExtra[];
   registerUrl: string;
   demoUrl: string | null;
+  /** Whose numbers feed the simulators, resolved by the viewer against the consultant's estimates. */
+  numbersOrigin?: Origin;
 };
 
 const asMedia = (v: unknown): Media[] => (Array.isArray(v) ? (v as Media[]).filter((m) => m && m.url) : []);
@@ -67,7 +69,7 @@ export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext, onEditNumbe
   const current = data.modules.find((x) => x.id === id);
   const currentTopic = current ? moduleTopic(current) : null;
   const serviceTopic = currentTopic === "reservas" || currentTopic === "mesa" ? currentTopic : null;
-  const origin = <NumbersOrigin answers={data.answers ?? {}} onEdit={onEditNumbers} />;
+  const origin = <NumbersOrigin answers={data.answers ?? {}} given={data.numbersOrigin} onEdit={onEditNumbers} />;
   return (
     <div key={id} className="@container animate-in fade-in slide-in-from-bottom-2 duration-500 h-full">
       {id === "intro" ? <Intro name={name} needs={data.needs} />
@@ -75,6 +77,7 @@ export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext, onEditNumbe
         : id === "estrategia" ? (hasOnlineStore(data.plan?.id) ? <StrategySlide calc={data.calc} onCalc={onCalc} origin={origin} /> : <NoStoreNotice plans={data.plans ?? []} onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined} />)
         : id === "lucro" ? <ProfitSlide calc={data.calc} onCalc={onCalc} />
         : id === "plano" ? <PlanSlide suggested={data.suggestedPlan ?? data.plan?.id ?? null} wantedReservations={data.wantedReservations ?? []} onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined} upgraded={data.planUpgraded === true} leftOut={shownServiceTopics(data.modules, answers).filter((topic) => !included(topic))} declined={(topic) => typeof answers[`${topic}.incluir_em`] === "string"} onInclude={onInclude} answers={data.answers ?? {}} plan={data.plan} plans={data.plans ?? (data.plan ? [data.plan] : [])} conditions={data.commercialConditions ?? null} reason={data.planReason} extras={data.extras} calc={data.calc} setupTotal={data.setupTotal} restaurant={data.restaurant} structure={data.structure} />
+        : id === "oportunidade" ? <OpportunitySlide name={name} onShowPlans={onShowPlans} onEditNumbers={onEditNumbers} />
         : id === "numeros" ? <LeadNumbersScreen answers={data.answers ?? {}} onChange={onAnswers} onContinue={onNext} />
         : id === "servicos" ? <CurrentServices answers={data.answers ?? {}} structure={data.structure ?? {}} onChange={onAnswers} onContinue={onNext} />
         : id === "fim" ? <Closing data={data} name={name} onJoin={onJoin} />
@@ -88,12 +91,47 @@ export function Slide({ id, data, onJoin, onCalc, onAnswers, onNext, onEditNumbe
 }
 
 /** Says whose numbers feed the simulator, so an estimate is never read as the lead's own data. */
-function NumbersOrigin({ answers, onEdit }: { answers: Answers; onEdit?: (() => void) | undefined }) {
-  const { origin } = applyLeadNumbers({}, answers);
+function NumbersOrigin({ answers, given, onEdit }: { answers: Answers; given?: Origin | undefined; onEdit?: (() => void) | undefined }) {
+  // Without the viewer's verdict only the lead's answers are known here, so an empty volume reads as an SQV estimate.
+  const own = applyLeadNumbers({}, answers).origin;
+  const origin = given ?? (own === "mercado" ? "estimativa" : own);
   return <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-    <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${origin === "estimativa" ? "border-border text-muted-foreground" : "border-primary/50 bg-primary/10 text-primary"}`}>{NUMBERS_ORIGIN_LABEL[origin]}</span>
+    <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${origin === "estimativa" || origin === "mercado" ? "border-border text-muted-foreground" : "border-primary/50 bg-primary/10 text-primary"}`}>{NUMBERS_ORIGIN_LABEL[origin]}</span>
     {onEdit && <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={onEdit}>Editar os meus números</Button>}
   </p>;
+}
+
+const OPPORTUNITY_PILLARS = [
+  { icon: Heart, title: "Clientes que voltam mais vezes", text: "Pontos e níveis de cliente, ofertas automáticas no carrinho e notificações que trazem de volta quem já o conhece." },
+  { icon: CalendarClock, title: "Casa cheia nos dias fracos", text: "Campanhas por dia e por horário, com destaques e banners que põem a mexer as horas mais paradas." },
+  { icon: Share2, title: "Boca-a-boca digital", text: "«Convide um amigo», parcerias locais e pedidos de avaliação depois da refeição, a trabalhar por si." },
+  { icon: TrendingUp, title: "Mais lucro por pedido", text: "Veja que pratos dão margem e quais a tiram, e ajuste a carta com números em vez de palpites." },
+];
+const OPPORTUNITY_STEPS = ["Montamos a sua loja online e app com a sua carta e a sua marca.", "Divulga o seu link nas redes sociais, no Google e no restaurante.", "Recebe os pedidos diretamente, com 0% de comissão."];
+
+/** Shown instead of the platform simulators to a restaurant that does not sell on delivery platforms: there is nothing to compare, only a channel to open. */
+function OpportunitySlide({ name, onShowPlans, onEditNumbers }: { name: string; onShowPlans?: (() => void) | undefined; onEditNumbers?: (() => void) | undefined }) {
+  return <div className="flex h-full flex-col justify-center py-4">
+    <Kicker>Novo canal de vendas</Kicker>
+    <h2 className="mt-3 max-w-4xl font-display text-3xl font-bold leading-tight sm:text-5xl">{name} em casa dos seus clientes, sem comissões.</h2>
+    <p className="mt-4 max-w-3xl text-lg text-muted-foreground">Ainda não vende nas plataformas de delivery? Começa com vantagem: abre o takeaway e o delivery num canal que é seu, com os seus clientes e sem pagar comissão por pedido.</p>
+    <div className="mt-8 grid gap-4 @2xl:grid-cols-2">
+      {OPPORTUNITY_PILLARS.map(({ icon: Icon, title, text }) => <div key={title} className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 rounded-2xl border border-border bg-card/70 p-5">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"><Icon aria-hidden="true" className="h-5 w-5" /></span>
+        <div className="min-w-0"><h3 className="font-display text-lg font-bold">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{text}</p></div>
+      </div>)}
+    </div>
+    <div className="mt-6 rounded-2xl border border-primary/40 bg-primary/10 p-5">
+      <p className="text-sm font-semibold uppercase tracking-wider text-primary">Como começa</p>
+      <ol className="mt-3 grid gap-3 @2xl:grid-cols-3">
+        {OPPORTUNITY_STEPS.map((step, i) => <li key={step} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 text-sm"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary font-bold text-primary-foreground" aria-hidden="true">{i + 1}</span><span className="min-w-0">{step}</span></li>)}
+      </ol>
+    </div>
+    <div className="mt-6 flex flex-wrap items-center gap-4">
+      {onShowPlans && <Button size="lg" onClick={onShowPlans}>Ver o plano recomendado <ArrowRight /></Button>}
+      {onEditNumbers && <Button type="button" variant="link" className="h-auto p-0 text-muted-foreground" onClick={onEditNumbers}>Afinal trabalho com plataformas de delivery</Button>}
+    </div>
+  </div>;
 }
 
 function Kicker({ children }: { children: React.ReactNode }) {

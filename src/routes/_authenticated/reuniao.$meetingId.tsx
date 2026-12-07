@@ -6,14 +6,14 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { extrasQ, leadQ, logActivity, presentationSent, meetingQ, modulesQ, plansQ, settingsQ, type Meeting } from "@/lib/queries";
 import { Slide, type DeckData } from "@/components/presentation/Slide";
-import { SPECIAL_SLIDES, applyLeadNumbers, computeConfiguredBudget, eur, findStoreExtra, formatLeadNumber, isSpecial, LEAD_NUMBER_FIELDS, LEAD_NUMBER_LABEL, LEAD_NUMBERS_AT, normalizeCalc, splitConsultantCalc, type Calc, type LeadCalcKey } from "@/lib/sqv";
+import { SPECIAL_SLIDES, applyLeadNumbers, computeConfiguredBudget, eur, findStoreExtra, formatLeadNumber, isSpecial, LEAD_NUMBER_FIELDS, LEAD_NUMBER_LABEL, LEAD_NUMBERS_AT, normalizeCalc, usesPlatforms, splitConsultantCalc, type Calc, type LeadCalcKey } from "@/lib/sqv";
 import { btn, Card } from "@/components/kit";
 import { runBackground } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
 import { MeetingLogo } from "@/components/MeetingLogo";
 import { Button } from "@/components/ui/button";
 import { SubscriptionConfigurator } from "@/components/pricing/SubscriptionConfigurator";
-import { discoveryCalc, discoveryDeck, hiddenSlides, moduleInterest, moduleTopic, PLAN_KEY, planChoice, SERVICE_NAME, SERVICE_TOPICS, serviceDecision } from "@/lib/journey";
+import { discoveryCalc, discoveryDeck, hiddenSlides, isDerivedSlide, platformDeck, moduleInterest, moduleTopic, PLAN_KEY, planChoice, SERVICE_NAME, SERVICE_TOPICS, serviceDecision } from "@/lib/journey";
 import { ConsultantServiceQuestions } from "@/components/presentation/ServiceQuestions";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { linkExpired, linkExpiry, presentationPath } from "@/lib/presentation-link";
@@ -74,7 +74,7 @@ function Control() {
   // What-if values the consultant tries on a number the lead gave: this screen only, never stored.
   const [whatIf, setWhatIf] = useState<Partial<Record<LeadCalcKey, number>>>({});
 
-  const deck = discoveryDeck(m?.modules ?? [], modules).filter((id) => !hiddenSlides((lead?.discovery_answers ?? {}) as Answers, modules, (lead?.business_structure ?? {}) as BusinessStructure).includes(id));
+  const deck = platformDeck(discoveryDeck(m?.modules ?? [], modules), (lead?.discovery_answers ?? {}) as Answers).filter((id) => !hiddenSlides((lead?.discovery_answers ?? {}) as Answers, modules, (lead?.business_structure ?? {}) as BusinessStructure).includes(id));
   const idx = Math.max(0, Math.min(m?.current_index ?? 0, deck.length - 1));
   const cur = deck[idx];
   useEffect(() => {
@@ -133,7 +133,7 @@ function Control() {
     answers: lead.discovery_answers as Answers,
     structure: (lead.business_structure ?? {}) as BusinessStructure,
     modules: modules.filter((x) => deck.includes(x.id)),
-    calc: shownCalc,
+    calc: shownCalc, numbersOrigin: numbers.origin,
     plan: choice.plan, plans: plans.filter((p) => p.validated), suggestedPlan: choice.suggestedId, wantedReservations: choice.wantedReservations, planUpgraded: choice.upgraded,
     commercialConditions: settings.commercial_conditions,
     planReason: choice.ownChoice ? null : m.plan_reason, extras: extras.filter((e) => e.validated),
@@ -143,7 +143,7 @@ function Control() {
   const publicUrl = publicPath ? `${window.location.origin}${publicPath}` : "";
   const expired = linkExpired(m.token_expires_at);
   const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : modules.find((x) => x.id === id)?.title ?? id);
-  const available = [...modules.filter((x) => x.active).map((x) => x.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => id !== "servicos" && id !== "numeros" && !deck.includes(id));
+  const available = [...modules.filter((x) => x.active).map((x) => x.id), ...Object.keys(SPECIAL_SLIDES)].filter((id) => !isDerivedSlide(id) && !deck.includes(id) && !m.modules.includes(id));
 
   const configureSubscription = (c: Calc) => {
     const b = computeConfiguredBudget(c, plan ?? { id: "", monthly: null, setup_fee: null }, catalog);
@@ -238,7 +238,7 @@ function Control() {
             <div className="mt-3 border-t border-border pt-3">
               <p className="px-2 text-xs text-muted-foreground">Surgiu outra necessidade? Mostrar já:</p>
               {available.map((id) => (
-                <button key={id} onClick={() => { const n = [...deck]; n.push(id); const ordered = discoveryDeck(n, modules); void save({ modules: ordered, current_index: ordered.indexOf(id) }); }}
+                <button key={id} onClick={() => { const ordered = discoveryDeck([...m.modules, id], modules); const shown = platformDeck(ordered, leadAnswers).filter((x) => !hiddenSlides(leadAnswers, modules, (lead.business_structure ?? {}) as BusinessStructure).includes(x)); void save({ modules: ordered, current_index: Math.max(0, shown.indexOf(id)) }); }}
                   className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/50 hover:text-primary"><Plus className="h-3 w-3" />{title(id)}</button>
               ))}
             </div>
@@ -297,14 +297,17 @@ function Control() {
           </Card>}
           <Card className="p-4 text-sm">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Números do simulador</p>
-            {numbers.origin === "estimativa"
+            {usesPlatforms(leadAnswers) === "nao" && <p className="mt-2 rounded-lg border border-border p-3 text-xs font-semibold">Não trabalha com plataformas de delivery: os simuladores dão lugar ao ecrã «Novo canal de vendas».</p>}
+            {numbers.origin === "mercado"
+              ? <p className="mt-2 text-xs text-muted-foreground">Sem volume indicado por si nem pela lead: o simulador usa a média de mercado SQV (400 encomendas/mês).</p>
+              : numbers.origin === "estimativa"
               ? <p className="mt-2 text-xs text-muted-foreground">A lead ainda não indicou números: o simulador usa as suas estimativas.</p>
               : <p className="mt-2 rounded-lg border border-primary/40 bg-primary/10 p-3 text-xs font-semibold">A lead indicou os números dela{typeof numbersAt === "string" ? ` em ${new Date(numbersAt).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}. São esses que o simulador usa.</p>}
             <dl className="mt-3 space-y-3">
               {LEAD_NUMBER_FIELDS.map((f) => { const n = numbers.fields[f]; return <div key={f}>
                 <dt className="font-semibold">{LEAD_NUMBER_LABEL[f]}</dt>
                 <dd className="mt-0.5 text-xs text-muted-foreground">Estimativa: {formatLeadNumber(f, n.estimate)} · Lead: {n.lead != null ? formatLeadNumber(f, n.lead) : n.source === "calculado" ? `${formatLeadNumber(f, n.used)} (calculado)` : "—"}</dd>
-                <dd className={cn("text-xs font-semibold", n.source === "estimativa" ? "text-muted-foreground" : "text-primary")}>Em uso: {n.source === "estimativa" ? "a sua estimativa" : "o número da lead"}</dd>
+                <dd className={cn("text-xs font-semibold", n.source === "estimativa" ? "text-muted-foreground" : "text-primary")}>Em uso: {n.source === "estimativa" ? "a sua estimativa" : n.source === "mercado" ? "a média de mercado SQV" : "o número da lead"}</dd>
               </div>; })}
             </dl>
             {numbers.mismatch && <p className="mt-3 text-xs text-warning">Encomendas × ticket não batem certo com a faturação indicada; prevalece a faturação.</p>}

@@ -103,6 +103,7 @@ export function adherenceByMonth(
 export const SPECIAL_SLIDES = {
   intro: "Desafios do restaurante",
   numeros: "Os seus números",
+  oportunidade: "Novo canal de vendas",
   calculadora: "Preços nas plataformas",
   estrategia: "Estratégia e poupança SQV",
   lucro: "Lucro do canal próprio",
@@ -555,12 +556,21 @@ export const LEAD_NUMBERS_UNKNOWN = "numeros.nao_sei";
 const LEAD_NUMBER_MAX: Record<LeadNumberField, number> = { orders: CALC_LIMITS.orders[1], ticket: CALC_LIMITS.orderTicket[1], commission: CALC_LIMITS.commission[1], revenue: 100_000_000 };
 export type LeadNumbers = Partial<Record<LeadNumberField, number>>;
 export type LeadCalcKey = "orders" | "orderTicket" | "commission" | "lossCommission" | "revenue";
-export type NumbersOrigin = "lead" | "misto" | "estimativa";
+export type NumbersOrigin = "lead" | "misto" | "estimativa" | "mercado";
 export const NUMBERS_ORIGIN_LABEL: Record<NumbersOrigin, string> = {
   lead: "Com base nos seus números",
   misto: "Com base nos seus números e estimativas SQV",
   estimativa: "Com base em estimativa SQV",
+  mercado: "Com base na estimativa média de mercado SQV",
 };
+/** Triage answer: whether the restaurant sells on delivery platforms today. Unanswered counts as working with them. */
+export const PLATFORMS_KEY = "plataformas.trabalha";
+export const usesPlatforms = (answers: Record<string, unknown>): "sim" | "nao" | undefined => {
+  const v = answers[PLATFORMS_KEY];
+  return v === "sim" || v === "nao" ? v : undefined;
+};
+/** SQV market average, used when neither the lead nor the consultant gave a volume: it keeps the simulators off zero. */
+export const MARKET_BENCHMARK = { orders: 400, ticket: 20 } as const;
 export const LEAD_NUMBER_LABEL: Record<LeadNumberField, string> = { orders: "Encomendas / mês", ticket: "Ticket médio", commission: "Comissão média", revenue: "Faturação mensal" };
 export const formatLeadNumber = (field: LeadNumberField, n: number) =>
   field === "orders" ? Math.round(n).toLocaleString("pt-PT") : field === "commission" ? `${n.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}%` : eur(n);
@@ -591,6 +601,7 @@ export function completeLeadNumbers(given: LeadNumbers) {
 /**
  * Per field the simulator uses the lead's number, then the consultant's estimate (already in the calculator, which
  * falls back to the system default). The indicated revenue prevails over orders × ticket.
+ * With no volume from either side, a restaurant that works with platforms gets the SQV market average.
  */
 export function applyLeadNumbers(value: Partial<Calc>, answers: Record<string, unknown>) {
   const base = normalizeCalc(value);
@@ -604,16 +615,21 @@ export function applyLeadNumbers(value: Partial<Calc>, answers: Record<string, u
     if (patch.orders != null) patch.orderTicket = round2(values.revenue / patch.orders);
   } else if (values.ticket != null) patch.orderTicket = values.ticket;
   if (values.commission != null) { patch.commission = values.commission; patch.lossCommission = values.commission; }
+  const benchmark = usesPlatforms(answers) !== "nao" && base.orders <= 0 && base.revenue <= 0 && values.orders == null && values.revenue == null;
+  if (benchmark) {
+    patch.orders = MARKET_BENCHMARK.orders;
+    patch.revenue = round2(MARKET_BENCHMARK.orders * (values.ticket ?? base.orderTicket));
+  }
   const calc = normalizeCalc({ ...base, ...patch });
   const read = (c: Calc): Record<LeadNumberField, number> => ({ orders: c.orders, ticket: c.orderTicket, commission: c.lossCommission, revenue: computeScenario(c).revenue });
   const estimate = read(base), used = read(calc);
   const fields = Object.fromEntries(LEAD_NUMBER_FIELDS.map((f) => [f, {
     ...(given[f] != null ? { lead: given[f] } : {}), estimate: estimate[f], used: used[f],
-    source: given[f] != null ? "lead" as const : values[f] != null ? "calculado" as const : "estimativa" as const,
-  }])) as Record<LeadNumberField, { lead?: number; estimate: number; used: number; source: "lead" | "calculado" | "estimativa" }>;
+    source: given[f] != null ? "lead" as const : values[f] != null ? "calculado" as const : benchmark && (f === "orders" || f === "revenue") ? "mercado" as const : "estimativa" as const,
+  }])) as Record<LeadNumberField, { lead?: number; estimate: number; used: number; source: "lead" | "calculado" | "estimativa" | "mercado" }>;
   const known = LEAD_NUMBER_FIELDS.filter((f) => values[f] != null).length;
-  const origin: NumbersOrigin = known === LEAD_NUMBER_FIELDS.length ? "lead" : known === 0 ? "estimativa" : "misto";
-  return { calc, fields, origin, calculated, mismatch, keys: Object.keys(patch) as LeadCalcKey[] };
+  const origin: NumbersOrigin = known === LEAD_NUMBER_FIELDS.length ? "lead" : known === 0 ? (benchmark ? "mercado" : "estimativa") : "misto";
+  return { calc, fields, origin, benchmark, calculated, mismatch, keys: Object.keys(patch) as LeadCalcKey[] };
 }
 
 /**
