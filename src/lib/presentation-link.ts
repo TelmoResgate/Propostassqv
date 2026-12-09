@@ -2,6 +2,10 @@ export const LINK_DAYS = 7;
 export const REACTIVATION_PHONE = "351916491770";
 export const CONTACT_NAME = "Telmo Resgate";
 export const CONTACT_PHONE_LABEL = "916 491 770";
+/** How the consultant signs the proposal: one line per role. */
+export const CONTACT_ROLES = ["Head of Growth and Sales · SQV", "CEO · Delivery Masters Portugal"] as const;
+/** WhatsApp chat with the consultant, optionally with a first message. */
+export const consultantWhatsAppUrl = (text = "") => `https://wa.me/${REACTIVATION_PHONE}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 /** Consultant's public booking page for a Google Meet presentation. */
 export const MEETING_URL = "https://calendar.app.google/F7ZtiUgBWBYGk5q68";
 

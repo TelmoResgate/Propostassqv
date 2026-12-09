@@ -450,6 +450,94 @@ export type Database = {
         }
         Relationships: []
       }
+      proposal_conversations: {
+        Row: {
+          contact: NonNullable<Json>
+          created_at: string
+          handoff: boolean
+          id: string
+          lead_id: string
+          meeting_id: string
+          qualification: string
+          session_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          contact?: NonNullable<Json>
+          created_at?: string
+          handoff?: boolean
+          id?: string
+          lead_id: string
+          meeting_id: string
+          qualification?: string
+          session_id: string
+          updated_at?: string
+        }
+        Update: {
+          contact?: NonNullable<Json>
+          created_at?: string
+          handoff?: boolean
+          id?: string
+          lead_id?: string
+          meeting_id?: string
+          qualification?: string
+          session_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "proposal_conversations_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "proposal_conversations_meeting_id_fkey"
+            columns: ["meeting_id"]
+            isOneToOne: false
+            referencedRelation: "meetings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      proposal_messages: {
+        Row: {
+          client_message_id: string | null
+          content: string
+          conversation_id: string
+          created_at: string
+          id: string
+          role: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_message_id?: string | null
+          content: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          role: string
+        }
+        Update: {
+          client_message_id?: string | null
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "proposal_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "proposal_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           id: string

@@ -107,6 +107,7 @@ export const SPECIAL_SLIDES = {
   calculadora: "Preços nas plataformas",
   estrategia: "Estratégia e poupança SQV",
   lucro: "Lucro do canal próprio",
+  testemunhos: "Quem já usa, recomenda",
   plano: "Plano recomendado",
   servicos: "Serviços atuais",
   fim: "Conclusão e adesão",
@@ -517,6 +518,12 @@ export function computeMarkup(value: Partial<Calc>) {
   const tone: Tone = profit <= 0 || platformProfit <= 0 ? "bad" : costPct <= 32 ? "good" : costPct <= 40 ? "fair" : "warn";
   return { cost, sale, profit, marginPct, markupPct, multiple: cost > 0 ? sale / cost : 0, costPct, platformSale, platformNet, platformProfit, platformMarginPct, platformMarkupPct, equilibriumPrice,
     ownLoss: profit < 0, platformLoss: platformProfit < 0, tone };
+}
+
+/** What the platforms keep each month at the average commission; plain volume × ticket × commission. */
+export function monthlyCommissions(value: Partial<Calc>) {
+  const c = normalizeCalc(value);
+  return c.orders * c.orderTicket * c.lossCommission / 100;
 }
 
 export const eur = (n: number | null | undefined, digits = 2) =>
