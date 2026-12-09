@@ -107,7 +107,6 @@ export const SPECIAL_SLIDES = {
   calculadora: "Preços nas plataformas",
   estrategia: "Estratégia e poupança SQV",
   lucro: "Lucro do canal próprio",
-  testemunhos: "Quem já usa, recomenda",
   plano: "Plano recomendado",
   servicos: "Serviços atuais",
   fim: "Conclusão e adesão",
