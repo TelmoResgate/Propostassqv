@@ -236,7 +236,10 @@ export function findStoreExtra<T extends { id: string; name: string; unit: strin
   return extras.find((e) => e.id === "multi") ?? extras.find((e) => /SQV Multi|loja.*adicion/i.test(e.name));
 }
 
-/** Services are charged per physical location; virtual brands only add a Multi subscription. */
+/** Only S3 includes reservations; every other plan pays the reservations add-on. */
+export const reservationsBundled = (planId: string | null | undefined) => planId === "S3";
+
+/** QR Code and reservations are charged once per NIF, however many of its restaurants use them; further restaurants and virtual brands only add a Multi subscription. S3 bundles reservations. */
 export function computeConfiguredBudget(value: Partial<Calc>, plan: { id: string; monthly: number | null; setup_fee: number | null }, extras: { id: string; price: number | null; name: string; unit: string | null }[]) {
   const c = normalizeCalc(value);
   const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -247,12 +250,9 @@ export function computeConfiguredBudget(value: Partial<Calc>, plan: { id: string
     const brands = c.virtualBrands[i]?.reduce((a, n) => a + n, 0) ?? 0;
     const qr = c.qrLocations.filter((id) => id.startsWith(`${i}:`)).length;
     const reservations = c.reservationLocations.filter((id) => id.startsWith(`${i}:`)).length;
-    const included = plan.id === "S3" || plan.id === "S1";
     const brandCost = r2(brands * store);
-    const qrCost = r2(qr ? price("mesa") + (qr - 1) * price("qr_multi") : 0);
-    const reservationCost = r2(included
-      ? c.reservationLocations.filter((id) => id.startsWith(`${i}:`) && id !== `${i}:0`).length * price("reservas_multi")
-      : reservations ? price("reservas") + (reservations - 1) * price("reservas_multi") : 0);
+    const qrCost = r2(qr ? price("mesa") : 0);
+    const reservationCost = r2(reservations && !reservationsBundled(plan.id) ? price("reservas") : 0);
     const total = r2(g.total + brandCost + qrCost + reservationCost);
     return { ...g, brands, brandCost, qr, qrCost, reservations, reservationCost, base: g.total, total, perLocation: r2(total / g.locations) };
   });
@@ -265,9 +265,7 @@ export function computeConfiguredBudget(value: Partial<Calc>, plan: { id: string
     averagePerLocation: r2(monthlyTotal / base.locations),
     missingPrices: [base.additional + groups.reduce((a, g) => a + g.brands, 0) > 0 && !findStoreExtra(extras) ? "SQV Multi" : "",
       groups.some((g) => g.qr > 0) && !extras.some((e) => e.id === "mesa") ? "QR Code Mesa" : "",
-      groups.some((g) => g.qr > 1) && !extras.some((e) => e.id === "qr_multi") ? "QR Code Multi" : "",
-      groups.some((g) => g.reservations > 0) && !["S1", "S3"].includes(plan.id) && !extras.some((e) => e.id === "reservas") ? "Sistema de Reservas" : "",
-      (groups.some((g) => g.reservations > 1) || (["S1", "S3"].includes(plan.id) && c.reservationLocations.some((id) => !id.endsWith(":0")))) && !extras.some((e) => e.id === "reservas_multi") ? "Reservas Multi" : ""].filter(Boolean) };
+      groups.some((g) => g.reservations > 0) && !reservationsBundled(plan.id) && !extras.some((e) => e.id === "reservas") ? "Sistema de Reservas" : ""].filter(Boolean) };
 }
 
 type CatalogPlan = { id: string; monthly: number | null; setup_fee: number | null };
@@ -412,18 +410,18 @@ export function compareServiceCost(topic: "reservas" | "mesa", answers: Record<s
   if (answers[`${topic}.servico_ativo`] !== "sim" || typeof indicated !== "number" || !Number.isFinite(indicated) || indicated < 0) return null;
   const r2 = (v: number) => Math.round(v * 100) / 100;
   const b = computeConfiguredBudget(value, plan, extras);
-  const included = plan.id === "S3" || plan.id === "S1";
+  const included = reservationsBundled(plan.id);
   const count = b.groups.reduce((sum, g) => sum + (topic === "mesa" ? g.qr : g.reservations), 0);
   if (count < 1) return null;
   const s2 = plans.find((p) => p.id === "S2")?.monthly;
   if (topic === "reservas" && plan.id === "S3" && s2 == null) return null;
-  const embedded = plan.id === "S3" ? Math.max(0, (plan.monthly ?? 0) - (s2 ?? 0)) : plan.id === "S1" ? plan.monthly ?? 0 : 0;
+  const embedded = included ? Math.max(0, (plan.monthly ?? 0) - (s2 ?? 0)) : 0;
   // The base plan remains payable per NIF even if reservations at its first location are unused.
   const monthly = r2(b.groups.reduce((sum, g) => sum + (topic === "mesa" ? g.qrCost : g.reservationCost + (included ? embedded : 0)), 0));
   const basis = serviceCostBasis(topic, answers);
   const current = r2(basis === "total_negocio" ? indicated : indicated * count);
   const service = typeof answers[`${topic}.servico_atual`] === "string" ? String(answers[`${topic}.servico_atual`]).trim() : "";
-  return { indicated, basis, count, current, perRestaurant: r2(current / count), monthly, difference: r2(current - monthly), service, bundledWebsite: topic === "reservas" && plan.id === "S1", visible: answers[`${topic}.mostrar_comparacao`] !== "nao" };
+  return { indicated, basis, count, current, perRestaurant: r2(current / count), monthly, difference: r2(current - monthly), service, visible: answers[`${topic}.mostrar_comparacao`] !== "nao" };
 }
 
 /** One migration scenario using the diagnostic inputs (single source of truth). */

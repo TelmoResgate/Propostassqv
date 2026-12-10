@@ -59,3 +59,4 @@ use the editor.
 - Per service, discovery answers hold three facts (uses today, wants to see, in quote), resolved only via `journey.ts` helpers; seeing a module never changes the budget, and `planChoice` flags a lead-chosen S2 upgraded to S3.
 - Keep CRM stage mapping and timing rules in `pipeline.ts` and reuse `moveLead` for board transitions; shared rules preserve the cold-outreach cycle and activity history.
 - Use `proposalMeeting` to resolve the original presentation in CRM views; editing a lead must preserve its first shared link.
+- Charge QR Code and the reservations add-on once per NIF in `computeConfiguredBudget`; resolve which plans bundle reservations only through `reservationsBundled` so every viewer and the PDF agree.

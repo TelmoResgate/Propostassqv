@@ -19,16 +19,28 @@ describe("regras comerciais por localização física", () => {
     expect(b.storefronts).toBe(3);
     expect(b.dailyPerStorefront).toBe(4.66);
   });
-  it("S3 Lisboa e Porto: 224,50€ mensais e uma adesão de 399,90€", () => {
-    const b = computeConfiguredBudget({ nifs: [2], qrLocations: ["0:0", "0:1"], reservationLocations: ["0:0", "0:1"] }, s3, extras);
-    expect(b.monthlyTotal).toBe(224.5);
+  it("S3 com 3 restaurantes no mesmo NIF, todos com reservas: 159,70€ mensais e adesão de 399,90€", () => {
+    const b = computeConfiguredBudget({ nifs: [3], reservationLocations: ["0:0", "0:1", "0:2"] }, s3, extras);
+    expect(b.monthlyTotal).toBe(159.7);
     expect(b.setupTotal).toBe(399.9);
-    expect(b.groups[0]).toMatchObject({ base: 144.8, qrCost: 64.8, reservationCost: 14.9 });
+    expect(b.groups[0]).toMatchObject({ base: 159.7, reservationCost: 0 });
   });
-  it("reservas adicionadas ao S2 custam 49,90€ na primeira e 14,90€ na segunda", () => {
-    const b = computeConfiguredBudget({ nifs: [2], reservationLocations: ["0:0", "0:1"] }, { ...s3, id: "S2", monthly: 100.8 }, extras);
-    expect(b.groups[0]?.reservationCost).toBe(64.8);
-    expect(b.monthlyTotal).toBe(180.5);
+  it("QR Code é cobrado uma vez por NIF, com oferta nas localizações seguintes", () => {
+    const b = computeConfiguredBudget({ nifs: [2], qrLocations: ["0:0", "0:1"], reservationLocations: ["0:0", "0:1"] }, s3, extras);
+    expect(b.groups[0]).toMatchObject({ base: 144.8, qrCost: 49.9, reservationCost: 0 });
+    expect(b.monthlyTotal).toBe(194.7);
+  });
+  it.each(["S1", "S2"])("reservas no %s custam 49,90€ uma vez por NIF, com oferta nas localizações seguintes", (id) => {
+    const b = computeConfiguredBudget({ nifs: [2], reservationLocations: ["0:0", "0:1"] }, { ...s3, id, monthly: 100.8 }, extras);
+    expect(b.groups[0]?.reservationCost).toBe(49.9);
+    expect(b.monthlyTotal).toBe(165.6);
+  });
+  it("S2 com 2 restaurantes, reservas e QR Code em ambos: 215,50€ mensais", () => {
+    const b = computeConfiguredBudget({ nifs: [2], qrLocations: ["0:0", "0:1"], reservationLocations: ["0:0", "0:1"] }, { ...s3, id: "S2", monthly: 100.8 }, extras);
+    expect(b.monthlyTotal).toBe(215.5);
+  });
+  it("cada NIF com QR Code paga o seu próprio adicional", () => {
+    expect(computeConfiguredBudget({ nifs: [1, 1], qrLocations: ["0:0", "1:0"] }, s3, extras).monthlyTotal).toBe(359.6);
   });
   it("marcas virtuais custam Multi mas não multiplicam reservas nem QR", () => {
     const b = computeConfiguredBudget({ nifs: [1], virtualBrands: [[2]], qrLocations: ["0:0"], reservationLocations: ["0:0"] }, s3, extras);
@@ -43,10 +55,10 @@ describe("regras comerciais por localização física", () => {
   it("serviços não selecionados não são cobrados", () => {
     expect(computeConfiguredBudget({ nifs: [2] }, s3, extras).monthlyTotal).toBe(144.8);
   });
-  it("reservas S3 só na segunda localização custam os 14,90€ adicionais", () => {
+  it("reservas S3 só na segunda localização não acrescentam nada ao Multi", () => {
     const b = computeConfiguredBudget({ nifs: [2], reservationLocations: ["0:1"] }, s3, extras);
-    expect(b.groups[0]?.reservationCost).toBe(14.9);
-    expect(b.monthlyTotal).toBe(159.7);
+    expect(b.groups[0]?.reservationCost).toBe(0);
+    expect(b.monthlyTotal).toBe(144.8);
   });
   it.each(SETUP_DISCOUNTS)("$code aplica $percent% só sobre a adesão", (discount) => {
     const b = computeConfiguredBudget({ setupDiscountCode: discount.code, setupDiscountPct: discount.percent }, s3, extras);

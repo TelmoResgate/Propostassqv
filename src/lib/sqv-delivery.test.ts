@@ -38,15 +38,15 @@ describe("mensalidade isolada do delivery", () => {
     const c = { nifs: [2], orders: 450, orderTicket: 28, monthly: 144.8 };
     expect(computeStrategy({ ...c, qrLocations: ["0:0", "0:1"], monthly: 209.6 })).toEqual(computeStrategy(c));
   });
-  it("a reunião mantém a proposta de 419,20€ e calcula delivery de 231,40€", () => {
-    const c = { nifs: [1, 2], virtualBrands: [[0], [0, 1]], qrLocations: ["0:0", "1:0", "1:1"], reservationLocations: ["0:0", "1:1"], orders: 450, orderTicket: 28, menuTicket: 21.3, platformTicket: 28, transfer: 30, monthly: 419.2 };
-    expect(computeConfiguredBudget(c, s3, extras).monthlyTotal).toBe(419.2);
+  it("a reunião mantém a proposta de 389,40€ e calcula delivery de 231,40€", () => {
+    const c = { nifs: [1, 2], virtualBrands: [[0], [0, 1]], qrLocations: ["0:0", "1:0", "1:1"], reservationLocations: ["0:0", "1:1"], orders: 450, orderTicket: 28, menuTicket: 21.3, platformTicket: 28, transfer: 30, monthly: 389.4 };
+    expect(computeConfiguredBudget(c, s3, extras).monthlyTotal).toBe(389.4);
     const r = computeStrategy(c);
     expect(r.strat.monthly).toBe(231.4);
     expect(r.strat.revenueDiff).toBeCloseTo(229.5);
     expect(r.strat.diff).toBeCloseTo(-1.9);
     expect(r.strat.annual).toBeCloseTo(-22.8);
-    expect(c.monthly).toBe(419.2);
+    expect(c.monthly).toBe(389.4);
   });
 });
 
@@ -57,14 +57,14 @@ describe("comparaison indépendante des services", () => {
   it("zero est une valeur renseignée et révèle le surcoût", () => {
     expect(compareServiceCost("mesa", { "mesa.servico_ativo": "sim", "mesa.custo_atual": 0 }, { qrLocations: ["0:0"] }, s3, extras, plans)).toMatchObject({ current: 0, monthly: 49.9, difference: -49.9 });
   });
-  it("réservations S3 incluent 29,10€ par NIF et les 14,90€ supplémentaires sans doublon", () => {
-    expect(compareServiceCost("reservas", { "reservas.servico_ativo": "sim", "reservas.custo_atual": 100, "reservas.servico_atual": "TheFork" }, { nifs: [1, 2], reservationLocations: ["0:0", "1:1"] }, s3, extras, plans)).toMatchObject({ monthly: 73.1, difference: 26.9, service: "TheFork", visible: true });
+  it("réservations S3 incluent 29,10€ par NIF, sans supplément pour les restaurants suivants", () => {
+    expect(compareServiceCost("reservas", { "reservas.servico_ativo": "sim", "reservas.custo_atual": 100, "reservas.servico_atual": "TheFork" }, { nifs: [1, 2], reservationLocations: ["0:0", "1:1"] }, s3, extras, plans)).toMatchObject({ monthly: 58.2, difference: 41.8, service: "TheFork", visible: true });
   });
   it("le commercial peut masquer le comparatif sans modifier les coûts", () => {
     expect(compareServiceCost("mesa", { "mesa.servico_ativo": "sim", "mesa.custo_atual": 25, "mesa.mostrar_comparacao": "nao" }, { qrLocations: ["0:0"] }, s3, extras, plans)).toMatchObject({ monthly: 49.9, difference: -24.9, visible: false });
   });
-  it("réservations S2 sont facturées séparément à 49,90€ plus 14,90€", () => {
-    expect(compareServiceCost("reservas", { "reservas.servico_ativo": "sim", "reservas.custo_atual": 100 }, { nifs: [2], reservationLocations: ["0:0", "0:1"] }, { ...s3, id: "S2", monthly: 100.8 }, extras, plans)?.monthly).toBe(64.8);
+  it("réservations S2 sont facturées 49,90€ une seule fois par NIF", () => {
+    expect(compareServiceCost("reservas", { "reservas.servico_ativo": "sim", "reservas.custo_atual": 100 }, { nifs: [2], reservationLocations: ["0:0", "0:1"] }, { ...s3, id: "S2", monthly: 100.8 }, extras, plans)?.monthly).toBe(49.9);
   });
   it("une réponse Non ne réutilise pas les anciens coûts", () => {
     expect(compareServiceCost("mesa", { "mesa.servico_ativo": "nao", "mesa.custo_atual": 100 }, {}, s3, extras, plans)).toBeNull();

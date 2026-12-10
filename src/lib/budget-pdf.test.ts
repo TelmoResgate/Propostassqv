@@ -13,12 +13,12 @@ const extras = [
 const calc = normalizeCalc({ nifs: [1, 2], virtualBrands: [[0], [0, 1]], qrLocations: ["0:0", "1:0", "1:1"], reservationLocations: ["0:0", "1:1"] });
 const flat = (v: unknown) => JSON.stringify(v).replace(/\u00a0/g, " ");
 
-it("o PDF mostra o mesmo orçamento do ecrã: 419,20 € mensais e 139,73 € por cada um dos 3 restaurantes físicos", () => {
+it("o PDF mostra o mesmo orçamento do ecrã: 389,40 € mensais e 129,80 € por cada um dos 3 restaurantes físicos", () => {
   const d = budgetDocument({ restaurant: "Art Poke Bowl", plan, extras, calc, structure: { nifs: [{ name: "NIF 1", locations: 1, locationNames: ["Art Poke Bowl"] }, { name: "NIF 2", locations: 2 }] } });
   expect(flat(d.summary)).toContain("799,80 €");
-  expect(flat(d.summary)).toContain("419,20 € / mês (+ IVA)");
-  expect(flat(d.summary)).toContain("139,73 € / mês");
-  expect(flat(d.note)).toContain("3,50 €");
+  expect(flat(d.summary)).toContain("389,40 € / mês (+ IVA)");
+  expect(flat(d.summary)).toContain("129,80 € / mês");
+  expect(flat(d.note)).toContain("3,25 €");
   expect(d.groups).toHaveLength(2);
   expect(flat(d.groups[0]?.rows)).toContain("Incluído no plano");
   expect(d.groups[0]?.names).toBe("Art Poke Bowl");

@@ -58,8 +58,8 @@ describe("nota do S2 com reservas", () => {
   it("um restaurante: 150,70 € no S2 com reservas contra 129,90 € no S3", () => {
     expect(reservationUpgrade(calc, ["0:0"], plans, extras)).toEqual({ withAddon: 150.7, bundled: 129.9, saving: 20.8 });
   });
-  it("dois restaurantes com reservas: 180,50 € contra 159,70 €", () => {
-    expect(reservationUpgrade(normalizeCalc({ nifs: [2] }), ["0:0", "0:1"], plans, extras)).toEqual({ withAddon: 180.5, bundled: 159.7, saving: 20.8 });
+  it("dois restaurantes com reservas: 165,60 € contra 144,80 €", () => {
+    expect(reservationUpgrade(normalizeCalc({ nifs: [2] }), ["0:0", "0:1"], plans, extras)).toEqual({ withAddon: 165.6, bundled: 144.8, saving: 20.8 });
   });
   it("não aparece sem restaurantes com reservas nem sem poupança", () => {
     expect(reservationUpgrade(calc, [], plans, extras)).toBeNull();

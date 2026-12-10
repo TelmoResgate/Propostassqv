@@ -20,12 +20,12 @@ describe("valor pago pelos serviços atuais", () => {
   it("QPlato a 39,90 € com 3 restaurantes físicos soma 119,70 €/mês", () => {
     const answers = { ...serviceAnswerPatch("mesa", "sim", {}, structure), "mesa.servico_atual": "QPlato", "mesa.custo_atual": 39.9 };
     const r = compareServiceCost("mesa", answers, discoveryCalc({}, structure, answers), s3, extras, plans);
-    expect(r).toMatchObject({ basis: "por_restaurante_fisico", count: 3, current: 119.7, monthly: 114.7, difference: 5 });
+    expect(r).toMatchObject({ basis: "por_restaurante_fisico", count: 3, current: 119.7, monthly: 99.8, difference: 19.9 });
   });
   it("TheFork a 650 € com 3 restaurantes físicos não multiplica e dá cerca de 216,67 € por restaurante", () => {
     const answers = { ...serviceAnswerPatch("reservas", "sim", {}, structure), "reservas.servico_atual": "TheFork", "reservas.custo_atual": 650 };
     const r = compareServiceCost("reservas", answers, discoveryCalc({}, structure, answers), s3, extras, plans);
-    expect(r).toMatchObject({ basis: "total_negocio", count: 3, current: 650, perRestaurant: 216.67, monthly: 73.1, difference: 576.9 });
+    expect(r).toMatchObject({ basis: "total_negocio", count: 3, current: 650, perRestaurant: 216.67, monthly: 58.2, difference: 591.8 });
   });
   it("outro serviço de reservas multiplica pelos restaurantes físicos", () => {
     const answers = { ...serviceAnswerPatch("reservas", "sim", {}, structure), "reservas.servico_atual": "Dish", "reservas.custo_atual": 50 };
@@ -38,7 +38,7 @@ describe("valor pago pelos serviços atuais", () => {
   it("marcas virtuais nunca contam para Reservas nem QR Code", () => {
     const answers = { ...serviceAnswerPatch("mesa", "sim", {}, structure), "mesa.custo_atual": 10 };
     const withBrands = { nifs: [{ name: "NIF 1", locations: 1, virtualBrands: [4] }, { name: "NIF 2", locations: 2, virtualBrands: [3, 2] }] };
-    expect(compareServiceCost("mesa", answers, discoveryCalc({}, withBrands, answers), s3, extras, plans)).toMatchObject({ count: 3, current: 30, monthly: 114.7 });
+    expect(compareServiceCost("mesa", answers, discoveryCalc({}, withBrands, answers), s3, extras, plans)).toMatchObject({ count: 3, current: 30, monthly: 99.8 });
   });
   it("os valores dos serviços não alteram a mensalidade do simulador de delivery", () => {
     const before = computeDeliverySimulatorFee(discoveryCalc({}, structure, {})).monthlyTotal;

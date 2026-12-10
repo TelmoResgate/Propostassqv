@@ -1,5 +1,10 @@
 # Melhorias SQV Sales Studio
-- [ ] Capa personalizada, prova social em vídeo antes do plano e clone SQV com conversa contínua por proposta visível na ficha da lead; incluir validação e testes.
+- [x] Reservas e QR Code cobrados uma vez por NIF (49,90 €), oferta nas localizações seguintes; S3 inclui reservas; S1 deixa de as incluir.
+- [x] Passo 1 — Capa pessoal do Telmo na abertura da proposta: aberta no navegador em computador e telemóvel com dados simulados, sem tocar em propostas reais.
+- [ ] Passo 2 — Prova social com os 5 vídeos antes do plano.
+- [ ] Passo 3 — Clone do Telmo na proposta pública (1.ª pessoa, pausa em dúvidas complexas, conversa contínua).
+- [ ] Passo 4 — Alertas de conversas e assunção manual no backoffice.
+- [ ] Novo S1 (Loja Online): aplicar simuladores de venda direta ao S1 e rever a recomendação automática do S1, que ainda fala em reservas.
 - [x] Quadro das Leads: 5 colunas, concluídas recolhíveis, ações rápidas, arrastar, Quadro/Tabela e pesquisa; 232 testes passaram; mudanças por menu e arrastar guardadas e recuperadas no navegador com conta de teste, preferência Tabela recuperada e ecrã de 719px sem alargar a página; lead temporária removida; as 19 leads antigas não foram movidas (revisão pelo utilizador).
 - [ ] Fase 1 de AI Sales Intelligence: reativação autónoma do link por 7 dias, alerta ao comercial e página Prioridades com score, filtros e ações — implementado; falta validação integral no navegador.
 - [x] Concluir o ticket médio partilhado: sobrepreço editável, comissão da lead com atalhos, limiar dinâmico e rentabilidade pré-preenchida; testes anteriores corrigidos e suite validada.

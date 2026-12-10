@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
+import { ArrowRight, Check, MessageCircle } from "lucide-react";
 import { BusinessEditor } from "./BusinessEditor";
 import { Button } from "@/components/ui/button";
 import { BRANDS_KEY, type Recommendation } from "@/lib/journey";
 import { nifComposition, SIMPLEST_STRUCTURE, type Answers, type BusinessStructure, type StructureNif } from "@/lib/discovery";
 import { compositionLabel, eur, physicalLabel } from "@/lib/sqv";
+import { CONTACT_NAME, CONTACT_ROLES, consultantWhatsAppUrl } from "@/lib/presentation-link";
+import photo from "@/assets/telmo-resgate.jpg.asset.json";
 
 export type LeadInfo = { services?: string[]; channels?: string[]; avg_orders?: number | null; avg_ticket?: number | null; num_locations?: number | null; location?: string | null };
 
@@ -15,6 +17,38 @@ function Brand({ restaurant, logo }: { restaurant: string | null; logo: string |
         : <p className="font-display text-3xl font-bold">sqv<span className="text-primary">.</span></p>}
       <p className="mt-6 text-sm uppercase tracking-widest text-muted-foreground">Apresentação estratégica SQV preparada para</p>
       <h1 className="mt-2 break-words font-display text-4xl font-bold">{restaurant || "o seu restaurante"}</h1>
+    </div>
+  );
+}
+
+/** Personal cover of the shared link: the consultant greets the lead before any question is asked. */
+function Cover({ restaurant, logo, mode, onStart }: { restaurant: string | null; logo: string | null; mode: "cold" | "seguimento"; onStart: () => void }) {
+  const name = restaurant || "o seu restaurante";
+  return (
+    <div className="grid min-h-screen place-items-center bg-[image:var(--gradient-stage)] px-5 py-10">
+      <div className="w-full max-w-3xl">
+        <div className="flex items-center justify-between gap-4">
+          <p className="font-display text-2xl font-bold">sqv<span className="text-primary">.</span></p>
+          {logo && <img src={logo} alt={`Logótipo de ${name}`} className="h-14 max-w-[160px] rounded-xl object-contain" />}
+        </div>
+        <p className="mt-10 text-sm font-semibold uppercase tracking-widest text-primary">Proposta preparada para</p>
+        <h1 className="mt-3 break-words font-display text-5xl font-bold leading-[1.05] tracking-tight md:text-6xl">{name}</h1>
+        <div className="mt-10 grid gap-6 rounded-3xl border border-border bg-card/80 p-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:p-8">
+          <img src={photo.url} alt={CONTACT_NAME} width={144} height={144} fetchPriority="high" className="h-28 w-28 shrink-0 rounded-full object-cover object-top sm:h-36 sm:w-36" />
+          <div className="min-w-0">
+            <p className="font-display text-2xl font-bold">Olá, sou o {CONTACT_NAME}.</p>
+            <p className="mt-3 text-lg text-muted-foreground">{mode === "seguimento"
+              ? `Obrigado pela nossa conversa. Reuni aqui o que falámos sobre ${name}, com os números e o plano que faz sentido para o seu negócio.`
+              : `Estive a ver ${name} e preparei esta proposta a pensar no seu negócio. Em poucos minutos mostro-lhe quanto pode ganhar ao vender no seu próprio canal, com os seus números.`}</p>
+            <p className="mt-5 font-semibold">{CONTACT_NAME}</p>
+            {CONTACT_ROLES.map((role) => <p key={role} className="text-sm text-muted-foreground">{role}</p>)}
+          </div>
+        </div>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Button size="lg" onClick={onStart}>Ver a minha proposta <ArrowRight /></Button>
+          <Button size="lg" variant="outline" asChild><a href={consultantWhatsAppUrl(`Olá Telmo, estou a ver a proposta de ${name}.`)} target="_blank" rel="noreferrer"><MessageCircle /> Falar comigo no WhatsApp</a></Button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -32,6 +66,7 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone, onDra
   const [nifs, setNifs] = useState<StructureNif[]>(defaultNifs(structure, info.num_locations ?? 1));
   const [orders] = useState<string>(info.avg_orders ? String(info.avg_orders) : "");
   const [ticket] = useState<string>(info.avg_ticket ? String(info.avg_ticket) : "");
+  const [cover, setCover] = useState(true);
   const parts = nifs.map(nifComposition);
   const physical = parts.reduce((a, c) => a + c.physical, 0);
   const virtual = parts.reduce((a, c) => a + c.virtual, 0);
@@ -46,6 +81,7 @@ export function Welcome({ mode, restaurant, logo, info, structure, onDone, onDra
   };
   const channels = [...(info.services ?? []), ...(info.channels ?? [])].filter(Boolean);
 
+  if (cover) return <Cover restaurant={restaurant} logo={logo} mode={mode} onStart={() => setCover(false)} />;
   return (
     <div className="grid min-h-screen place-items-center bg-[image:var(--gradient-stage)] px-5 py-10">
       <div className="w-full max-w-xl space-y-8">
