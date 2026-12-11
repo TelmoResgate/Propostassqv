@@ -401,14 +401,137 @@ export function ProposalChat({
   );
 }
 
-/** Floating shortcut with the consultant's photo; the green dot pulses to say he is online. */
+type Spot = { side: "left" | "right"; bottom: number };
+const SPOT_KEY = "sqv-chat-button-spot";
+const EDGE = 16;
+const DRAG_THRESHOLD = 6;
+
+function readSpot(): Spot {
+  try {
+    const raw = localStorage.getItem(SPOT_KEY);
+    if (raw) {
+      const s = JSON.parse(raw) as Partial<Spot>;
+      if ((s.side === "left" || s.side === "right") && typeof s.bottom === "number" && Number.isFinite(s.bottom))
+        return { side: s.side, bottom: s.bottom };
+    }
+  } catch {
+    /* storage blocked or corrupt value: use the default corner */
+  }
+  return { side: "right", bottom: EDGE };
+}
+
+/**
+ * Floating shortcut with the consultant's photo; the green dot pulses to say he is online.
+ * The lead can drag it out of the way (it would otherwise cover the slide navigation on a phone);
+ * it snaps to the nearest side and remembers where it was left.
+ */
 export function FloatingChatButton({ onClick }: { onClick: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [spot, setSpot] = useState<Spot>({ side: "right", bottom: EDGE });
+  const [dragAt, setDragAt] = useState<{ x: number; y: number } | null>(null);
+  const gesture = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    offX: number;
+    offY: number;
+    moved: boolean;
+  } | null>(null);
+  const lastDrag = useRef<{ x: number; y: number } | null>(null);
+  const droppedAt = useRef(0);
+
+  // Read after mount so the server render and the first client render agree.
+  useEffect(() => {
+    setSpot(readSpot());
+  }, []);
+
+  // After a rotation or a resize the saved height may fall outside the screen.
+  useEffect(() => {
+    const fit = () => {
+      const h = ref.current?.offsetHeight ?? 52;
+      setSpot((s) => {
+        const max = Math.max(EDGE, window.innerHeight - h - EDGE);
+        return s.bottom > max ? { ...s, bottom: max } : s;
+      });
+    };
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+
+  const down = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    gesture.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      offX: e.clientX - r.left,
+      offY: e.clientY - r.top,
+      moved: false,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const move = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) < DRAG_THRESHOLD) return;
+    g.moved = true;
+    const el = e.currentTarget;
+    const x = Math.min(Math.max(e.clientX - g.offX, 0), window.innerWidth - el.offsetWidth);
+    const y = Math.min(Math.max(e.clientY - g.offY, 0), window.innerHeight - el.offsetHeight);
+    lastDrag.current = { x, y };
+    setDragAt({ x, y });
+  };
+
+  const up = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    gesture.current = null;
+    const el = e.currentTarget;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    const at = lastDrag.current;
+    lastDrag.current = null;
+    if (!g.moved || !at) return;
+    // The click that follows a drag must not open the chat.
+    droppedAt.current = Date.now();
+    const side: Spot["side"] = at.x + el.offsetWidth / 2 < window.innerWidth / 2 ? "left" : "right";
+    const bottom = Math.min(
+      Math.max(window.innerHeight - at.y - el.offsetHeight, EDGE),
+      Math.max(EDGE, window.innerHeight - el.offsetHeight - EDGE),
+    );
+    const next: Spot = { side, bottom };
+    setSpot(next);
+    setDragAt(null);
+    try {
+      localStorage.setItem(SPOT_KEY, JSON.stringify(next));
+    } catch {
+      /* the spot just is not remembered */
+    }
+  };
+
+  const lift = `calc(${spot.bottom}px + env(safe-area-inset-bottom, 0px))`;
+  const style: React.CSSProperties = dragAt
+    ? { left: dragAt.x, top: dragAt.y }
+    : spot.side === "left"
+      ? { left: EDGE, bottom: lift }
+      : { right: EDGE, bottom: lift };
+
   return (
     <button
+      ref={ref}
       type="button"
-      onClick={onClick}
+      onClick={() => {
+        if (Date.now() - droppedAt.current > 400) onClick();
+      }}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
       aria-label="Abrir conversa com o Telmo"
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex items-center gap-2.5 rounded-full border border-border bg-card/95 py-1.5 pl-1.5 pr-4 shadow-xl backdrop-blur transition-transform hover:scale-105"
+      title="Arraste para mudar de sítio"
+      style={style}
+      className={`fixed z-50 flex touch-none select-none items-center gap-2.5 rounded-full border border-border bg-card/95 py-1.5 pl-1.5 pr-4 shadow-xl backdrop-blur ${dragAt ? "scale-105 cursor-grabbing" : "cursor-grab transition-transform hover:scale-105"}`}
     >
       <span className="relative shrink-0">
         <img
@@ -416,6 +539,7 @@ export function FloatingChatButton({ onClick }: { onClick: () => void }) {
           alt=""
           width={36}
           height={36}
+          draggable={false}
           className="h-9 w-9 rounded-full border border-border object-cover object-top"
         />
         <span className="absolute bottom-0 right-0 flex h-2.5 w-2.5" aria-hidden="true">
