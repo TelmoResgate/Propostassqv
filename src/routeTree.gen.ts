@@ -19,6 +19,7 @@ import { Route as AuthenticatedNovaRouteImport } from './routes/_authenticated/n
 import { Route as AuthenticatedPlanosRouteImport } from './routes/_authenticated/planos'
 import { Route as AuthenticatedPrioridadesRouteImport } from './routes/_authenticated/prioridades'
 import { Route as AuthenticatedReunioesRouteImport } from './routes/_authenticated/reunioes'
+import { Route as ApiProposalChatRouteImport } from './routes/api/proposal-chat'
 import { Route as PTokenRouteImport } from './routes/p.$token'
 import { Route as AuthenticatedLeadsIndexRouteImport } from './routes/_authenticated/leads.index'
 import { Route as AuthenticatedLeadsLeadIdRouteImport } from './routes/_authenticated/leads.$leadId'
@@ -77,6 +78,11 @@ const AuthenticatedReunioesRoute = AuthenticatedReunioesRouteImport.update({
   path: '/reunioes',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiProposalChatRoute = ApiProposalChatRouteImport.update({
+  id: '/api/proposal-chat',
+  path: '/api/proposal-chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PTokenRoute = PTokenRouteImport.update({
   id: '/p/$token',
   path: '/p/$token',
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/planos': typeof AuthenticatedPlanosRoute
   '/prioridades': typeof AuthenticatedPrioridadesRoute
   '/reunioes': typeof AuthenticatedReunioesRoute
+  '/api/proposal-chat': typeof ApiProposalChatRoute
   '/p/$token': typeof PTokenRoute
   '/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
   '/preparar/$leadId': typeof AuthenticatedPrepararLeadIdRoute
@@ -138,6 +145,7 @@ export interface FileRoutesByTo {
   '/planos': typeof AuthenticatedPlanosRoute
   '/prioridades': typeof AuthenticatedPrioridadesRoute
   '/reunioes': typeof AuthenticatedReunioesRoute
+  '/api/proposal-chat': typeof ApiProposalChatRoute
   '/p/$token': typeof PTokenRoute
   '/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
   '/preparar/$leadId': typeof AuthenticatedPrepararLeadIdRoute
@@ -157,6 +165,7 @@ export interface FileRoutesById {
   '/_authenticated/planos': typeof AuthenticatedPlanosRoute
   '/_authenticated/prioridades': typeof AuthenticatedPrioridadesRoute
   '/_authenticated/reunioes': typeof AuthenticatedReunioesRoute
+  '/api/proposal-chat': typeof ApiProposalChatRoute
   '/p/$token': typeof PTokenRoute
   '/_authenticated/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
   '/_authenticated/preparar/$leadId': typeof AuthenticatedPrepararLeadIdRoute
@@ -176,6 +185,7 @@ export interface FileRouteTypes {
     | '/planos'
     | '/prioridades'
     | '/reunioes'
+    | '/api/proposal-chat'
     | '/p/$token'
     | '/leads/$leadId'
     | '/preparar/$leadId'
@@ -193,6 +203,7 @@ export interface FileRouteTypes {
     | '/planos'
     | '/prioridades'
     | '/reunioes'
+    | '/api/proposal-chat'
     | '/p/$token'
     | '/leads/$leadId'
     | '/preparar/$leadId'
@@ -211,6 +222,7 @@ export interface FileRouteTypes {
     | '/_authenticated/planos'
     | '/_authenticated/prioridades'
     | '/_authenticated/reunioes'
+    | '/api/proposal-chat'
     | '/p/$token'
     | '/_authenticated/leads/$leadId'
     | '/_authenticated/preparar/$leadId'
@@ -223,6 +235,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiProposalChatRoute: typeof ApiProposalChatRoute
   PTokenRoute: typeof PTokenRoute
   PTokenRestaurantRoute: typeof PTokenRestaurantRoute
 }
@@ -298,6 +311,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/reunioes'
       preLoaderRoute: typeof AuthenticatedReunioesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/proposal-chat': {
+      id: '/api/proposal-chat'
+      path: '/api/proposal-chat'
+      fullPath: '/api/proposal-chat'
+      preLoaderRoute: typeof ApiProposalChatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/p/$token': {
       id: '/p/$token'
@@ -379,6 +399,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiProposalChatRoute: ApiProposalChatRoute,
   PTokenRoute: PTokenRoute,
   PTokenRestaurantRoute: PTokenRestaurantRoute,
 }

@@ -457,7 +457,9 @@ export type Database = {
           handoff: boolean
           id: string
           lead_id: string
+          manual: boolean
           meeting_id: string
+          pending_question: string | null
           qualification: string
           session_id: string
           updated_at: string
@@ -469,7 +471,9 @@ export type Database = {
           handoff?: boolean
           id?: string
           lead_id: string
+          manual?: boolean
           meeting_id: string
+          pending_question?: string | null
           qualification?: string
           session_id: string
           updated_at?: string
@@ -480,7 +484,9 @@ export type Database = {
           handoff?: boolean
           id?: string
           lead_id?: string
+          manual?: boolean
           meeting_id?: string
+          pending_question?: string | null
           qualification?: string
           session_id?: string
           updated_at?: string
