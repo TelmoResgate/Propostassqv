@@ -221,31 +221,31 @@ export function PresentationViewer({
         className="mx-auto flex w-full max-w-7xl items-center justify-center px-5 py-6"
         aria-label="Navegação da apresentação"
       >
-        <div className="inline-flex items-center gap-3 rounded-full border border-border bg-card/90 px-3 py-1.5 shadow-sm backdrop-blur">
+        <div className="inline-flex items-center gap-4 rounded-full border border-border/80 bg-card/95 px-4 py-2 shadow-md backdrop-blur">
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 rounded-full"
+            className="h-11 w-11 rounded-full text-foreground hover:bg-primary/10 hover:text-primary transition-colors"
             disabled={index <= 0 || !deck.length}
             onClick={() => go(index - 1)}
             aria-label="Diapositivo anterior"
             title="Anterior"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-5 w-5" />
           </Button>
-          <span className="px-2 text-xs font-semibold tabular-nums text-muted-foreground" aria-live="polite">
+          <span className="px-3 text-sm font-semibold tabular-nums text-foreground/80" aria-live="polite">
             {deck.length ? index + 1 : 0} / {deck.length}
           </span>
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 rounded-full"
+            className="h-11 w-11 rounded-full text-foreground hover:bg-primary/10 hover:text-primary transition-colors"
             disabled={!!currentGate || index >= deck.length - 1 || !deck.length}
             onClick={() => go(index + 1)}
             aria-label="Diapositivo seguinte"
             title="Seguinte"
           >
-            <ArrowRight className="h-4 w-4" />
+            <ArrowRight className="h-5 w-5" />
           </Button>
         </div>
 
