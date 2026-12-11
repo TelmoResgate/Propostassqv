@@ -17,11 +17,16 @@ export function moduleTopic(m: { id: string; title: string }): Topic | null {
 export function physicalLocations(s: BusinessStructure) {
   const nifs = s.nifs?.length ? s.nifs : [{ name: "NIF 1", locations: 1 }];
   const total = nifs.reduce((a, n) => a + n.locations, 0);
-  return nifs.flatMap((n, i) => Array.from({ length: Math.max(1, Math.min(100, n.locations)) }, (_, j) => ({
-    id: `${i}:${j}`, nif: i, location: j,
-    label: n.locationNames?.[j] || (total === 1 ? "O meu restaurante" : `${n.name || `NIF ${i + 1}`} · Loja ${j + 1}`),
-    brands: n.virtualBrands?.[j] ?? 0,
-  })));
+  return nifs.flatMap((n, i) =>
+    Array.from({ length: Math.max(1, Math.min(100, n.locations)) }, (_, j) => ({
+      id: `${i}:${j}`,
+      nif: i,
+      location: j,
+      label:
+        n.locationNames?.[j] || (total === 1 ? "O meu restaurante" : `${n.name || `NIF ${i + 1}`} · Loja ${j + 1}`),
+      brands: n.virtualBrands?.[j] ?? 0,
+    })),
+  );
 }
 export const locationLabels = (s: BusinessStructure) => physicalLocations(s).map((l) => l.label);
 export type Recommendation = { kind: "none" } | { kind: "compare" } | { kind: "S3" | "S2"; locations: number };
@@ -35,13 +40,24 @@ export function topicAnswer(topic: Topic, answers: Answers): string | number | s
   const key = topic === "reservas" ? RES_KEY : topic === "mesa" ? QR_KEY : BRANDS_KEY;
   return answers[key];
 }
-export function hiddenSlides(answers: Answers, modules: { id: string; title: string }[] = [{ id: "reservas", title: "Reservas" }, { id: "mesa", title: "QR Code" }, { id: "multi", title: "Vários restaurantes" }], structure: BusinessStructure = {}): string[] {
-  return modules.filter((m) => {
-    const topic = moduleTopic(m);
-    if (topic === "reservas" || topic === "mesa") return !moduleShown(topic, answers);
-    if (topic === "multi") return answers[BRANDS_KEY] === "sim" && physicalLocations(structure).reduce((a, l) => a + 1 + l.brands, 0) <= 1;
-    return false;
-  }).map((m) => m.id);
+export function hiddenSlides(
+  answers: Answers,
+  modules: { id: string; title: string }[] = [
+    { id: "reservas", title: "Reservas" },
+    { id: "mesa", title: "QR Code" },
+    { id: "multi", title: "Vários restaurantes" },
+  ],
+  structure: BusinessStructure = {},
+): string[] {
+  return modules
+    .filter((m) => {
+      const topic = moduleTopic(m);
+      if (topic === "reservas" || topic === "mesa") return !moduleShown(topic, answers);
+      if (topic === "multi")
+        return answers[BRANDS_KEY] === "sim" && physicalLocations(structure).reduce((a, l) => a + 1 + l.brands, 0) <= 1;
+      return false;
+    })
+    .map((m) => m.id);
 }
 export function discoveryCalc(value: Partial<Calc>, structure: BusinessStructure, answers: Answers): Calc {
   const locations = physicalLocations(structure);
@@ -52,14 +68,23 @@ export function discoveryCalc(value: Partial<Calc>, structure: BusinessStructure
     return locations.filter((l) => a.includes(l.id) || a.includes(l.label)).map((l) => l.id);
   };
   const c = normalizeCalc(value);
-  return normalizeCalc({ ...c,
-    ...(structure.nifs?.length ? { nifs: structure.nifs.map((n) => n.locations), virtualBrands: structure.nifs.map((n) => n.virtualBrands ?? []) } : {}),
-    qrLocations: picked(QR_LOCS, QR_KEY, c.qrLocations), reservationLocations: picked(RES_LOCS, RES_KEY, c.reservationLocations),
+  return normalizeCalc({
+    ...c,
+    ...(structure.nifs?.length
+      ? {
+          nifs: structure.nifs.map((n) => n.locations),
+          virtualBrands: structure.nifs.map((n) => n.virtualBrands ?? []),
+        }
+      : {}),
+    qrLocations: picked(QR_LOCS, QR_KEY, c.qrLocations),
+    reservationLocations: picked(RES_LOCS, RES_KEY, c.reservationLocations),
   });
 }
 export const SERVICES_SLIDE = "servicos";
 export const NUMBERS_SLIDE = "numeros";
-const isNumbersModule = (m: { id: string; title: string } | undefined) => !!m && (m.id === "estatisticas" || /decida com n[uú]meros/i.test(m.title));
+export const VIDEOS_SLIDE = "testemunhos";
+const isNumbersModule = (m: { id: string; title: string } | undefined) =>
+  !!m && (m.id === "estatisticas" || /decida com n[uú]meros/i.test(m.title));
 /** Answers only the consultant decides: the public link reads them but never writes them back. */
 export const consultantOnlyAnswer = (key: string) => /\.(mostrar_comparacao|base_valor)$/.test(key);
 export type ServiceTopic = "reservas" | "mesa";
@@ -69,9 +94,14 @@ export const SERVICE_NAME: Record<ServiceTopic, string> = { reservas: "Reservas"
  * Per service the answers hold three separate facts: whether the lead uses one today (`servico_ativo`),
  * whether a lead who does not still wants to see the module (`quer_ver`), and whether it is in the quote (`on`).
  */
-const serviceKeys = (topic: ServiceTopic) => ({ ...(topic === "reservas" ? { on: RES_KEY, locs: RES_LOCS } : { on: QR_KEY, locs: QR_LOCS }),
-  uses: `${topic}.servico_ativo`, wants: `${topic}.quer_ver`, decidedAt: `${topic}.incluir_em`, seenAt: `${topic}.visto_em` });
-const yesNo = (v: unknown): "sim" | "nao" | undefined => v === "sim" || v === "nao" ? v : undefined;
+const serviceKeys = (topic: ServiceTopic) => ({
+  ...(topic === "reservas" ? { on: RES_KEY, locs: RES_LOCS } : { on: QR_KEY, locs: QR_LOCS }),
+  uses: `${topic}.servico_ativo`,
+  wants: `${topic}.quer_ver`,
+  decidedAt: `${topic}.incluir_em`,
+  seenAt: `${topic}.visto_em`,
+});
+const yesNo = (v: unknown): "sim" | "nao" | undefined => (v === "sim" || v === "nao" ? v : undefined);
 /** Whether the lead uses such a service today; answers from before that question fall back to the quote flag. */
 export function serviceAnswer(topic: ServiceTopic, answers: Answers): "sim" | "nao" | undefined {
   const k = serviceKeys(topic);
@@ -86,23 +116,36 @@ export function moduleShown(topic: ServiceTopic, answers: Answers): boolean {
   return answers[k.uses] == null && answers[k.on] !== "nao";
 }
 /** Only an explicit choice at the end of the module (or in the answers editor) counts as a decision. */
-const includeDecided = (topic: ServiceTopic, answers: Answers) => typeof answers[serviceKeys(topic).decidedAt] === "string";
+const includeDecided = (topic: ServiceTopic, answers: Answers) =>
+  typeof answers[serviceKeys(topic).decidedAt] === "string";
 /** Physical restaurants where the service is wanted; every restaurant by default. Virtual brands never count. */
 export function serviceLocations(topic: ServiceTopic, answers: Answers, structure: BusinessStructure): string[] {
   const all = physicalLocations(structure);
   const stored = answers[serviceKeys(topic).locs];
-  const picked = Array.isArray(stored) ? all.filter((l) => stored.includes(l.id) || stored.includes(l.label)).map((l) => l.id) : [];
+  const picked = Array.isArray(stored)
+    ? all.filter((l) => stored.includes(l.id) || stored.includes(l.label)).map((l) => l.id)
+    : [];
   return picked.length ? picked : all.map((l) => l.id);
 }
 /**
  * Answer patch for "uses this service today". Using it puts the service in the quote and not using it leaves it out,
  * unless the lead already decided at the end of a module they still see. Picking restaurants always includes it.
  */
-export function serviceAnswerPatch(topic: ServiceTopic, active: "sim" | "nao", answers: Answers, structure: BusinessStructure, locations?: string[]): Answers {
+export function serviceAnswerPatch(
+  topic: ServiceTopic,
+  active: "sim" | "nao",
+  answers: Answers,
+  structure: BusinessStructure,
+  locations?: string[],
+): Answers {
   const k = serviceKeys(topic);
   const picked = locations?.length ? locations : serviceLocations(topic, answers, structure);
   const shown = active === "sim" || answers[k.wants] === "sim";
-  const include = locations?.length ? true : shown && includeDecided(topic, answers) ? answers[k.on] === "sim" : active === "sim";
+  const include = locations?.length
+    ? true
+    : shown && includeDecided(topic, answers)
+      ? answers[k.on] === "sim"
+      : active === "sim";
   return { [k.uses]: active, [k.on]: include ? "sim" : "nao", [k.locs]: include ? picked : [] };
 }
 /** Answer to "Quer ver…?": seeing the module never adds it to the quote; refusing skips it and takes it out. */
@@ -111,9 +154,19 @@ export function moduleInterestPatch(topic: ServiceTopic, wants: "sim" | "nao"): 
   return wants === "sim" ? { [k.wants]: "sim" } : { [k.wants]: "nao", [k.on]: "nao", [k.locs]: [] };
 }
 /** The lead's explicit "Quero incluir / Não quero incluir": leaving it out keeps every other answer. */
-export function includePatch(topic: ServiceTopic, include: boolean, answers: Answers, structure: BusinessStructure, at: string): Answers {
+export function includePatch(
+  topic: ServiceTopic,
+  include: boolean,
+  answers: Answers,
+  structure: BusinessStructure,
+  at: string,
+): Answers {
   const k = serviceKeys(topic);
-  return { [k.on]: include ? "sim" : "nao", [k.decidedAt]: at, ...(include ? { [k.locs]: serviceLocations(topic, answers, structure) } : {}) };
+  return {
+    [k.on]: include ? "sim" : "nao",
+    [k.decidedAt]: at,
+    ...(include ? { [k.locs]: serviceLocations(topic, answers, structure) } : {}),
+  };
 }
 /** Recorded the first time the lead opens the module; it never changes what the quote contains. */
 export const moduleSeenPatch = (topic: ServiceTopic, at: string): Answers => ({ [serviceKeys(topic).seenAt]: at });
@@ -121,9 +174,14 @@ export const isSeenAnswer = (key: string) => /\.visto_em$/.test(key);
 /** What the consultant needs to know per service: use today, module seen, and the quote decision with its date. */
 export function serviceDecision(topic: ServiceTopic, answers: Answers) {
   const k = serviceKeys(topic);
-  const at = (key: string) => typeof answers[key] === "string" ? String(answers[key]) : null;
-  return { uses: serviceAnswer(topic, answers), shown: moduleShown(topic, answers), seenAt: at(k.seenAt),
-    included: answers[k.on] === "sim", decidedAt: includeDecided(topic, answers) ? at(k.decidedAt) : null };
+  const at = (key: string) => (typeof answers[key] === "string" ? String(answers[key]) : null);
+  return {
+    uses: serviceAnswer(topic, answers),
+    shown: moduleShown(topic, answers),
+    seenAt: at(k.seenAt),
+    included: answers[k.on] === "sim",
+    decidedAt: includeDecided(topic, answers) ? at(k.decidedAt) : null,
+  };
 }
 /** Service modules presented in this deck, in deck order. */
 export function shownServiceTopics(modules: { id: string; title: string }[], answers: Answers): ServiceTopic[] {
@@ -131,30 +189,48 @@ export function shownServiceTopics(modules: { id: string; title: string }[], ans
 }
 /** Unanswered services count as "Não" once the lead continues. */
 export function completeServiceAnswers(answers: Answers, structure: BusinessStructure): Answers {
-  return Object.assign({}, ...(["reservas", "mesa"] as const).map((topic) =>
-    answers[`${topic}.servico_ativo`] == null ? serviceAnswerPatch(topic, serviceAnswer(topic, answers) ?? "nao", answers, structure) : {}));
+  return Object.assign(
+    {},
+    ...(["reservas", "mesa"] as const).map((topic) =>
+      answers[`${topic}.servico_ativo`] == null
+        ? serviceAnswerPatch(topic, serviceAnswer(topic, answers) ?? "nao", answers, structure)
+        : {},
+    ),
+  );
 }
 /** Selected library modules always follow library order; the current-services and own-numbers screens are derived, never stored, and financial slides close the deck. */
 export function discoveryDeck(deck: string[], modules: { id: string; title: string; sort?: number }[]): string[] {
   const selected = new Set(deck);
   const library = [...modules].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).filter((m) => selected.has(m.id));
   const ids = library.map((m) => m.id);
-  const first = library.findIndex((m) => { const t = moduleTopic(m); return t === "reservas" || t === "mesa"; });
+  const first = library.findIndex((m) => {
+    const t = moduleTopic(m);
+    return t === "reservas" || t === "mesa";
+  });
   if (first >= 0) ids.splice(first, 0, SERVICES_SLIDE);
   const closing = ["intro", "calculadora", "estrategia", "lucro", "plano", "fim"].filter((id) => selected.has(id));
   // The lead's own numbers only matter when a simulator follows; they come before "Decida com números" or, without it, before the first simulator.
   if (closing.some((id) => id === "calculadora" || id === "estrategia")) {
     const stats = ids.findIndex((id) => isNumbersModule(library.find((m) => m.id === id)));
     if (stats >= 0) ids.splice(stats, 0, NUMBERS_SLIDE);
-    else closing.splice(closing.findIndex((id) => id !== "intro"), 0, NUMBERS_SLIDE);
+    else
+      closing.splice(
+        closing.findIndex((id) => id !== "intro"),
+        0,
+        NUMBERS_SLIDE,
+      );
   }
+  // Testimonial videos are derived, never stored: they sit right before the plan screen.
+  const planAt = closing.indexOf("plano");
+  if (planAt >= 0) closing.splice(planAt, 0, VIDEOS_SLIDE);
   return [...ids, ...closing];
 }
 
 export const OPPORTUNITY_SLIDE = "oportunidade";
 const SIMULATOR_SLIDES = ["calculadora", "estrategia", "lucro"];
 /** Screens derived from the answers: the consultant never adds or stores them. */
-export const isDerivedSlide = (id: string) => id === SERVICES_SLIDE || id === NUMBERS_SLIDE || id === OPPORTUNITY_SLIDE;
+export const isDerivedSlide = (id: string) =>
+  id === SERVICES_SLIDE || id === NUMBERS_SLIDE || id === OPPORTUNITY_SLIDE || id === VIDEOS_SLIDE;
 /**
  * A restaurant that does not sell on delivery platforms has nothing to compare: the platform simulators give way
  * to one opportunity screen, in the place of the first. Display only; the stored deck keeps the simulators.
@@ -171,24 +247,42 @@ export function platformDeck(deck: string[], answers: Answers): string[] {
 export const PLAN_KEY = "plano.escolhido";
 /** Meeting plan in force when the lead chose: a later change by the consultant voids the choice. */
 export const PLAN_BASE_KEY = "plano.base";
-export const planChoicePatch = (planId: string, meetingPlan: { id: string } | null): Answers => ({ [PLAN_KEY]: planId, [PLAN_BASE_KEY]: meetingPlan?.id ?? "" });
+export const planChoicePatch = (planId: string, meetingPlan: { id: string } | null): Answers => ({
+  [PLAN_KEY]: planId,
+  [PLAN_BASE_KEY]: meetingPlan?.id ?? "",
+});
 /**
  * The plan in force is the lead's own choice when there is one, otherwise the meeting's plan.
  * The suggestion follows the answers and never moves with the choice. A lead who moves to S2
  * on their own gets no reservations add-on in the budget; one who explicitly asked to include
  * reservations is moved to S3, which already carries them. The wanted restaurants are returned apart.
  */
-export function planChoice<P extends { id: string }>(answers: Answers, meetingPlan: P | null, plans: P[], calc: Calc, structure: BusinessStructure) {
+export function planChoice<P extends { id: string }>(
+  answers: Answers,
+  meetingPlan: P | null,
+  plans: P[],
+  calc: Calc,
+  structure: BusinessStructure,
+) {
   const stored = answers[PLAN_KEY];
   const current = answers[PLAN_BASE_KEY] === (meetingPlan?.id ?? "");
   const chosen = current && typeof stored === "string" ? plans.find((p) => p.id === stored) : undefined;
   const wantsReservations = includeDecided("reservas", answers) && answers[RES_KEY] === "sim";
   const s3 = plans.find((p) => p.id === "S3");
   const upgraded = !!s3 && chosen?.id === "S2" && meetingPlan?.id !== "S2" && wantsReservations;
-  const plan = upgraded ? s3 : chosen ?? meetingPlan;
+  const plan = upgraded ? s3 : (chosen ?? meetingPlan);
   const rec = recommendPlan(answers, structure);
-  const suggestedId = (rec.kind === "S2" || rec.kind === "S3") && plans.some((p) => p.id === rec.kind) ? rec.kind : meetingPlan?.id ?? null;
+  const suggestedId =
+    (rec.kind === "S2" || rec.kind === "S3") && plans.some((p) => p.id === rec.kind)
+      ? rec.kind
+      : (meetingPlan?.id ?? null);
   const ownChoice = !!chosen && !!plan && plan.id !== meetingPlan?.id;
-  return { plan, suggestedId, ownChoice, upgraded, wantedReservations: calc.reservationLocations,
-    calc: ownChoice && plan.id === "S2" && !wantsReservations ? { ...calc, reservationLocations: [] } : calc };
+  return {
+    plan,
+    suggestedId,
+    ownChoice,
+    upgraded,
+    wantedReservations: calc.reservationLocations,
+    calc: ownChoice && plan.id === "S2" && !wantsReservations ? { ...calc, reservationLocations: [] } : calc,
+  };
 }
