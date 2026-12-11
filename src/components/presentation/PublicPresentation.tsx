@@ -95,12 +95,18 @@ export function PublicPresentation({ token }: { token: string }) {
   const q = useQuery({
     queryKey: ["public", token],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_public_presentation", { _token: token });
-      if (error) throw error;
-      if (!data) return null;
-      const state = await supabase.rpc("get_public_quote_state", { _token: token });
-      if (state.error) throw state.error;
-      return { ...(data as Record<string, unknown>), quote_state: state.data } as Record<string, unknown>;
+      // Pedidos em paralelo para carregar o dobro da velocidade
+      const [presentationRes, quoteStateRes] = await Promise.all([
+        supabase.rpc("get_public_presentation", { _token: token }),
+        supabase.rpc("get_public_quote_state", { _token: token }),
+      ]);
+      if (presentationRes.error) throw presentationRes.error;
+      if (!presentationRes.data) return null;
+      if (quoteStateRes.error) throw quoteStateRes.error;
+      return {
+        ...(presentationRes.data as Record<string, unknown>),
+        quote_state: quoteStateRes.data,
+      } as Record<string, unknown>;
     },
     refetchInterval: 1500,
   });
@@ -147,10 +153,25 @@ export function PublicPresentation({ token }: { token: string }) {
   useEffect(() => {
     if (sessionStorage.getItem(`sqv-welcome-${token}`)) setWelcomed(true);
   }, [token]);
-  if (q.isLoading) return <div className="grid min-h-screen place-items-center text-muted-foreground">A carregar…</div>;
+
+  // Ecrã de carregamento com marca e animação em vez de ecrã vazio
+  if (q.isLoading)
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[image:var(--gradient-stage)] px-6 text-center">
+        <div className="relative mb-6 flex items-center justify-center">
+          <div className="h-16 w-16 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />
+          <span className="absolute font-display text-lg font-bold text-foreground">
+            sqv<span className="text-primary">.</span>
+          </span>
+        </div>
+        <p className="font-display text-xl font-semibold text-foreground">A preparar a sua proposta…</p>
+        <p className="mt-2 text-sm text-muted-foreground">Estamos a carregar a apresentação personalizada</p>
+      </div>
+    );
+
   if (q.isError)
     return (
-      <div className="grid min-h-screen place-items-center text-muted-foreground">
+      <div className="grid min-h-screen place-items-center bg-background px-6 text-center text-muted-foreground">
         Não foi possível carregar a apresentação. Tente novamente.
       </div>
     );
