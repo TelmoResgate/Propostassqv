@@ -162,7 +162,7 @@ export function PublicPresentation({ token }: { token: string }) {
   // Same keyed element in every branch below, so the conversation survives the move from the cover to the presentation.
   const chat = (
     <Fragment key="proposal-chat">
-      {!coverVisible && <FloatingChatButton onClick={() => setChatOpen(true)} />}
+      {!coverVisible && !chatOpen && <FloatingChatButton onClick={() => setChatOpen(true)} />}
       <ProposalChat
         open={chatOpen}
         onClose={() => setChatOpen(false)}
