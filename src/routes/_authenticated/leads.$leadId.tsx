@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { AlertCircle, Bot, MessageSquare, Pencil, Play, Send, Trash2, User } from "lucide-react";
+import { AlertCircle, Bot, CheckCircle2, MessageSquare, Pencil, Play, Send, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { activitiesQ, extrasQ, leadMeetingsQ, logActivity, plansQ } from "@/lib/queries";
@@ -17,7 +17,8 @@ import { LogoField } from "@/components/LogoField";
 import { btn, Card, Field, fmtDate, inputCls, TextInput } from "@/components/kit";
 
 export const Route = createFileRoute("/_authenticated/leads/$leadId")({
-  validateSearch: (search: Record<string, unknown>): { c?: string } => typeof search["c"] === "string" ? { c: search["c"] } : {},
+  validateSearch: (search: Record<string, unknown>): { c?: string } =>
+    typeof search["c"] === "string" ? { c: search["c"] } : {},
   head: () => ({
     meta: [
       { title: "Lead — SQV Sales Studio" },
@@ -43,11 +44,12 @@ function LeadPage() {
   const extras = useQuery(extrasQ).data ?? [];
   // The lead's one proposal: every edit here changes it in place, so its link never changes.
   const proposal = proposalMeeting(meetings);
-  const [note, setNote] = useState("");
-  const [replyText, setReplyText] = useState("");
-  const [sendingReply, setSendingReply] = useState(false);
 
-  // Consulta das conversas do Clone AI desta lead
+  const [actType, setActType] = useState("nota");
+  const [actNote, setActNote] = useState("");
+  const [addingAct, setAddingAct] = useState(false);
+
+  // Conversas com o Clone AI nesta lead
   const { data: conversations = [], refetch: refetchConversations } = useQuery({
     queryKey: ["lead-clone-conversations", leadId],
     queryFn: async () => {
@@ -62,13 +64,18 @@ function LeadPage() {
     refetchInterval: 5000,
   });
 
-  const activeConv = conversations.find((conversation) => conversation.id === c) ?? conversations.find(hasPendingQuestion) ?? conversations[0] ?? null;
+  // Escolhe a conversa indicada pelo alerta do Dashboard ou Prioridades (?c=id),
+  // a primeira que tenha uma pergunta pendente, ou a mais recente.
+  const activeConv =
+    (c && conversations.find((conversation) => conversation.id === c)) ||
+    conversations.find(hasPendingQuestion) ||
+    conversations[0];
 
-  // Consulta das mensagens da conversa ativa
+  // Mensagens da conversa ativa
   const { data: messages = [], refetch: refetchMessages } = useQuery({
     queryKey: ["clone-messages", activeConv?.id],
     queryFn: async () => {
-      if (!activeConv?.id) return [];
+      if (!activeConv) return [];
       const { data, error } = await supabase
         .from("proposal_messages")
         .select("id, role, content, created_at")
@@ -77,26 +84,33 @@ function LeadPage() {
       if (error) throw error;
       return data ?? [];
     },
-    enabled: !!activeConv?.id,
+    enabled: !!activeConv,
     refetchInterval: 3000,
   });
 
-  if (!lead) return <p className="text-muted-foreground">A carregar…</p>;
+  const [replyText, setReplyText] = useState("");
+  const [sendingReply, setSendingReply] = useState(false);
+  const [togglingManual, setTogglingManual] = useState(false);
 
-  // Alternar entre assumir manualmente ou deixar o Clone no automático
+  // Alternar controlo manual (Assumir conversa / Ligar Clone)
   const toggleManualTakeover = async () => {
-    if (!activeConv) return;
-    const nextManual = !activeConv.manual;
-    const { error } = await supabase
-      .from("proposal_conversations")
-      .update({ manual: nextManual })
-      .eq("id", activeConv.id);
-    if (error) {
-      toast.error("Erro ao alterar controlo da conversa.");
-      return;
+    if (!activeConv || togglingManual) return;
+    setTogglingManual(true);
+    try {
+      const next = !activeConv.manual;
+      const { error } = await supabase
+        .from("proposal_conversations")
+        .update({ manual: next, handoff: false, updated_at: new Date().toISOString() })
+        .eq("id", activeConv.id);
+      if (error) throw error;
+      toast.success(next ? "Conversa assumida. O Clone não responderá automaticamente." : "Clone AI reativado.");
+      void qc.invalidateQueries({ queryKey: ["clone-conversations"] });
+      void refetchConversations();
+    } catch {
+      toast.error("Não foi possível alterar o estado da conversa.");
+    } finally {
+      setTogglingManual(false);
     }
-    toast.success(nextManual ? "Assumiu a conversa. O Clone está em pausa." : "Clone AI reativado.");
-    void refetchConversations();
   };
 
   // Enviar mensagem manual como Telmo diretamente para a apresentação da lead
@@ -131,6 +145,23 @@ function LeadPage() {
     }
   };
 
+  // Marcar a pergunta pendente como resolvida (sem precisar de enviar nova mensagem)
+  const resolvePendingQuestion = async () => {
+    if (!activeConv) return;
+    try {
+      const { error } = await supabase
+        .from("proposal_conversations")
+        .update({ updated_at: new Date().toISOString(), pending_question: null, handoff: false })
+        .eq("id", activeConv.id);
+      if (error) throw error;
+      toast.success("Pergunta marcada como resolvida.");
+      void qc.invalidateQueries({ queryKey: ["clone-conversations"] });
+      void refetchConversations();
+    } catch {
+      toast.error("Não foi possível atualizar o estado da pergunta.");
+    }
+  };
+
   const setStatus = async (s: string) => {
     update("status", s);
     await logActivity(leadId, "estado", `Estado alterado para ${statusLabel(s)}`);
@@ -148,101 +179,104 @@ function LeadPage() {
         return;
       }
       const { data: fresh } = await supabase.from("leads").select("discovery_answers").eq("id", leadId).single();
-      const answers = (fresh?.discovery_answers ?? {}) as Answers;
-      if (answers[PLAN_KEY]) update("discovery_answers", { ...answers, [PLAN_KEY]: "" });
-      qc.removeQueries({ queryKey: ["meeting", proposal.id] });
-      for (const key of [["lead-meetings", leadId], ["meetings"]]) void qc.invalidateQueries({ queryKey: key });
+      const current = (fresh?.discovery_answers ?? {}) as Answers;
+      if (current[PLAN_KEY] && current[PLAN_KEY] !== id) {
+        const { [PLAN_KEY]: _, ...rest } = current;
+        await supabase.from("leads").update({ discovery_answers: rest }).eq("id", leadId);
+      }
+      qc.invalidateQueries({ queryKey: ["lead-meetings", leadId] });
+      toast.success("Plano atualizado na apresentação existente.");
     }
-    await logActivity(
-      leadId,
-      "plano_alterado",
-      id
-        ? `Plano alterado para ${id} pelo comercial${patch ? " · mesmo link da proposta" : ""}`
-        : "Plano recomendado retirado pelo comercial",
-      proposal?.id,
-    );
-    qc.invalidateQueries({ queryKey: ["activities", leadId] });
-    if (patch) toast.success(`Plano ${id} aplicado à proposta. O link mantém-se.`);
   };
 
-  const addNote = async () => {
-    if (!note.trim()) return;
-    await logActivity(leadId, "nota", note);
-    setNote("");
+  const addActivity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actNote.trim()) return;
+    setAddingAct(true);
+    await logActivity(leadId, actType, actNote.trim());
+    setActNote("");
+    setAddingAct(false);
     qc.invalidateQueries({ queryKey: ["activities", leadId] });
   };
 
-  const del = async () => {
-    if (!confirm("Eliminar esta lead e todas as reuniões associadas?")) return;
-    await supabase.from("leads").delete().eq("id", leadId);
-    qc.invalidateQueries({ queryKey: ["leads"] });
+  const deleteLead = async () => {
+    if (!confirm(`Tens a certeza que queres eliminar "${lead.restaurant}"?`)) return;
+    const { error } = await supabase.from("leads").delete().eq("id", leadId);
+    if (error) {
+      toast.error("Erro ao eliminar lead.");
+      return;
+    }
     toast.success("Lead eliminada.");
     navigate({ to: "/leads" });
   };
 
-  const presented = Array.from(new Set(meetings.flatMap((m) => m.modules)));
-
   return (
-    <div className="mx-auto max-w-7xl">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-6">
+      {/* Topo: Título + Ações */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <Link to="/leads" className="text-sm text-muted-foreground">
-            ← Leads
-          </Link>
-          <h1 className="font-display text-3xl font-bold">{lead.restaurant || "Sem nome"}</h1>
-          <p className="text-xs text-muted-foreground">
-            {saving === "saving" ? "A guardar…" : "Alterações guardadas automaticamente"}
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-bold tracking-tight">{lead.restaurant || "Sem nome"}</h1>
+            {saving && <span className="text-xs text-muted-foreground animate-pulse">A guardar...</span>}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Criada a {fmtDate(lead.created_at)}
+            {lead.city ? ` · ${lead.city}` : ""}
           </p>
         </div>
-        <div className="flex gap-2">
-          <Link to="/preparar/$leadId" params={{ leadId }} search={{ step: 0 }} className={btn.ghost}>
-            <Pencil className="h-4 w-4" /> Diagnóstico
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link to="/preparar/$leadId" params={{ leadId }} className={`${btn.primary} inline-flex items-center gap-2`}>
+            <Pencil className="h-4 w-4" />
+            {proposal ? "Editar Apresentação" : "Criar Apresentação"}
           </Link>
-          {proposal ? (
-            <Link to="/reuniao/$meetingId" params={{ meetingId: proposal.id }} className={btn.primary}>
-              <Play className="h-4 w-4" /> Abrir apresentação
-            </Link>
-          ) : (
-            <Link to="/preparar/$leadId" params={{ leadId }} search={{ step: 4 }} className={btn.primary}>
-              <Play className="h-4 w-4" /> Preparar apresentação
+
+          {proposal && (
+            <Link
+              to="/reuniao/$meetingId"
+              params={{ meetingId: proposal.id }}
+              className={`${btn.outline} inline-flex items-center gap-2`}
+            >
+              <Play className="h-4 w-4" />
+              Apresentar
             </Link>
           )}
-          <button onClick={del} className={btn.danger}>
-            <Trash2 className="h-4 w-4" /> Eliminar
+
+          <button
+            onClick={deleteLead}
+            className="p-2 text-muted-foreground hover:text-destructive transition-colors rounded-lg hover:bg-muted"
+            title="Eliminar lead"
+          >
+            <Trash2 className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <div className="space-y-6">
-          {proposal && (
-            <ProposalLink
-              leadId={leadId}
-              restaurant={lead.restaurant}
-              meeting={proposal}
-              status={lead.status}
-              phone={lead.phone}
-              onSent={(s) => {
-                if (s !== lead.status) update("status", s);
-              }}
-            />
-          )}
+      {/* Cartão de Acesso à Proposta */}
+      <ProposalLink proposal={proposal} leadCity={lead.city} />
 
-          {/* PAINEL DO CLONE AI: Conversa, Alertas e Assunção Manual */}
-          <section id="clone-chat" className="scroll-mt-6">
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+      {/* Grelha Principal: 2 colunas */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Coluna Esquerda: Radar + Ficha da Lead (2 cols) */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Radar Comercial: engajamento na proposta */}
+          <LeadRadar leadId={leadId} />
+
+          {/* Cartão: Conversa com o Clone AI */}
+          <Card id="clone-chat">
+            <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <Bot className="h-5 w-5 text-primary" />
-                <h2 className="font-display font-bold">Conversa com o Clone AI</h2>
-                {activeConv?.manual && (
-                  <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-500">
-                    Em direto (Assumido por ti)
-                  </span>
-                )}
-                {!activeConv?.manual && activeConv && (
-                  <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                    Clone Automático
+                <h2 className="font-semibold">Conversa com o Clone AI</h2>
+                {activeConv && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      activeConv.manual
+                        ? "bg-amber-500/15 text-amber-500 border border-amber-500/30"
+                        : "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
+                    }`}
+                  >
+                    {activeConv.manual ? "Em direto (Assumido por ti)" : "Clone Automático"}
                   </span>
                 )}
               </div>
@@ -261,15 +295,35 @@ function LeadPage() {
               )}
             </div>
 
-            {conversations.length > 1 && <div className="mt-3">
-              <label htmlFor="clone-conversation" className="text-sm text-muted-foreground">Conversa</label>
-              <select id="clone-conversation" value={activeConv?.id ?? ""} className={inputCls}
-                onChange={(event) => { setReplyText(""); void navigate({ to: "/leads/$leadId", params: { leadId }, search: { c: event.target.value }, hash: "clone-chat" }); }}>
-                {conversations.map((conversation) => <option key={conversation.id} value={conversation.id}>
-                  {hasPendingQuestion(conversation) ? "Pendente · " : ""}{fmtDate(conversation.updated_at)} · {conversation.id.slice(0, 8)}
-                </option>)}
-              </select>
-            </div>}
+            {conversations.length > 1 && (
+              <div className="mt-3">
+                <label htmlFor="clone-conversation" className="text-sm text-muted-foreground">
+                  Conversa
+                </label>
+                <select
+                  id="clone-conversation"
+                  value={activeConv?.id ?? ""}
+                  className={inputCls}
+                  onChange={(event) => {
+                    setReplyText("");
+                    void navigate({
+                      to: "/leads/$leadId",
+                      params: { leadId },
+                      search: { c: event.target.value },
+                      hash: "clone-chat",
+                    });
+                  }}
+                >
+                  {conversations.map((conversation) => (
+                    <option key={conversation.id} value={conversation.id}>
+                      {hasPendingQuestion(conversation) ? "Pendente · " : ""}
+                      {fmtDate(conversation.updated_at)} · {conversation.id.slice(0, 8)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* Alerta de Pergunta Pendente */}
             {activeConv && hasPendingQuestion(activeConv) && (
               <div className="mt-3 flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-500">
@@ -280,8 +334,17 @@ function LeadPage() {
                     «{activeConv.pending_question || "Dúvida a aguardar confirmação"}»
                   </p>
                   <p className="mt-1 text-xs opacity-80">
-                    O Clone respondeu que ias verificar. Podes responder diretamente abaixo.
+                    O Clone respondeu que ias verificar. Podes responder diretamente abaixo ou marcar como resolvida se
+                    já foi tratada.
                   </p>
+                  <button
+                    type="button"
+                    onClick={resolvePendingQuestion}
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-600 dark:text-amber-300 hover:bg-amber-500/30 transition-colors"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Marcar pergunta como resolvida
+                  </button>
                 </div>
               </div>
             )}
@@ -308,22 +371,25 @@ function LeadPage() {
                             : "self-end bg-primary/15 border border-primary/20 text-foreground"
                       }`}
                     >
-                      <div className="mb-1 flex items-center gap-1 text-[10px] opacity-75 font-semibold">
+                      <div className="flex items-center gap-1.5 font-semibold text-[11px] mb-1 opacity-80">
                         {isUser ? (
                           <>
-                            <User className="h-3 w-3" /> {lead.contact_name || lead.restaurant || "Lead"}
+                            <User className="h-3 w-3" />
+                            {lead.contact_name || lead.restaurant || "Lead"}
                           </>
                         ) : isTelmo ? (
                           <>
-                            <User className="h-3 w-3 text-amber-500" /> Tu (Telmo Resgate)
+                            <User className="h-3 w-3 text-amber-400" />
+                            Tu (Telmo)
                           </>
                         ) : (
                           <>
-                            <Bot className="h-3 w-3 text-primary" /> Telmo (Clone AI)
+                            <Bot className="h-3 w-3 text-primary" />
+                            Clone AI
                           </>
                         )}
-                        <span className="ml-auto font-normal opacity-60">
-                          {new Date(m.created_at).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}
+                        <span className="font-normal opacity-50 ml-auto">
+                          {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                         </span>
                       </div>
                       <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
@@ -333,43 +399,133 @@ function LeadPage() {
               )}
             </div>
 
-            {/* Campo de Envio de Resposta Manual */}
+            {/* Campo de Resposta Direta */}
             {activeConv && (
               <div className="mt-3 flex gap-2">
                 <input
-                  className={inputCls}
-                  placeholder={
-                    activeConv.manual
-                      ? "Escreve a tua resposta direta à lead…"
-                      : "Escreve aqui para assumir e responder à lead…"
-                  }
+                  type="text"
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
-                      void sendManualReply();
+                      sendManualReply();
                     }
                   }}
+                  placeholder="Responde como Telmo diretamente na proposta..."
+                  className={`${inputCls} text-xs`}
+                  disabled={sendingReply}
                 />
                 <button
                   type="button"
+                  onClick={sendManualReply}
                   disabled={!replyText.trim() || sendingReply}
-                  onClick={() => void sendManualReply()}
-                  className={btn.primary}
+                  className={`${btn.primary} px-3 text-xs shrink-0 inline-flex items-center gap-1`}
                 >
-                  <Send className="h-4 w-4" /> {sendingReply ? "…" : "Responder"}
+                  <Send className="h-3.5 w-3.5" />
+                  {sendingReply ? "A enviar..." : "Responder"}
                 </button>
               </div>
             )}
           </Card>
-          </section>
 
-          <LeadRadar leadId={leadId} />
-
+          {/* Dados do Restaurante */}
           <Card>
-            <div className="grid gap-4 md:grid-cols-2">
-              <Field label="Estado comercial">
+            <h2 className="font-semibold border-b border-border pb-3 mb-4">Dados do Restaurante</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Nome do Restaurante">
+                <TextInput
+                  value={lead.restaurant}
+                  onChange={(v) => update("restaurant", v)}
+                  placeholder="Ex: Restaurante Central"
+                />
+              </Field>
+              <Field label="Cidade">
+                <TextInput
+                  value={lead.city ?? ""}
+                  onChange={(v) => update("city", v || null)}
+                  placeholder="Ex: Lisboa"
+                />
+              </Field>
+              <Field label="Tipo de Cozinha">
+                <TextInput
+                  value={lead.cuisine ?? ""}
+                  onChange={(v) => update("cuisine", v || null)}
+                  placeholder="Ex: Tradicional Portuguesa"
+                />
+              </Field>
+              <Field label="Website / Instagram">
+                <TextInput
+                  value={lead.website ?? ""}
+                  onChange={(v) => update("website", v || null)}
+                  placeholder="Ex: instagram.com/restaurante"
+                />
+              </Field>
+              <div className="sm:col-span-2">
+                <LogoField
+                  url={lead.logo_url}
+                  restaurant={lead.restaurant}
+                  onChange={(url) => update("logo_url", url)}
+                />
+              </div>
+            </div>
+          </Card>
+
+          {/* Contacto Principal */}
+          <Card>
+            <h2 className="font-semibold border-b border-border pb-3 mb-4">Contacto Principal</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Nome">
+                <TextInput
+                  value={lead.contact_name ?? ""}
+                  onChange={(v) => update("contact_name", v || null)}
+                  placeholder="Ex: João Silva"
+                />
+              </Field>
+              <Field label="Cargo">
+                <TextInput
+                  value={lead.contact_role ?? ""}
+                  onChange={(v) => update("contact_role", v || null)}
+                  placeholder="Ex: Proprietário / Gerente"
+                />
+              </Field>
+              <Field label="Telefone">
+                <TextInput
+                  value={lead.phone ?? ""}
+                  onChange={(v) => update("phone", v || null)}
+                  placeholder="Ex: 912 345 678"
+                />
+              </Field>
+              <Field label="Email">
+                <TextInput
+                  value={lead.email ?? ""}
+                  onChange={(v) => update("email", v || null)}
+                  placeholder="Ex: joao@restaurante.pt"
+                />
+              </Field>
+            </div>
+          </Card>
+
+          {/* Notas Internas */}
+          <Card>
+            <h2 className="font-semibold border-b border-border pb-3 mb-4">Notas Internas</h2>
+            <textarea
+              rows={4}
+              className={`${inputCls} resize-none`}
+              value={lead.notes ?? ""}
+              onChange={(e) => update("notes", e.target.value || null)}
+              placeholder="Notas sobre o restaurante, dores identificadas, objeções, próximos passos..."
+            />
+          </Card>
+        </div>
+
+        {/* Coluna Direita: Estado + Ações + Atividade (1 col) */}
+        <div className="space-y-6">
+          {/* Cartão de Estado */}
+          <Card>
+            <h2 className="font-semibold border-b border-border pb-3 mb-4">Estado Comercial</h2>
+            <div className="space-y-4">
+              <Field label="Fase do Pipeline">
                 <select className={inputCls} value={lead.status} onChange={(e) => setStatus(e.target.value)}>
                   {LEAD_STATUSES.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -378,131 +534,98 @@ function LeadPage() {
                   ))}
                 </select>
               </Field>
-              <Field label="Plano recomendado">
+
+              <Field label="Plano Recomendado">
                 <select
-                  aria-label="Plano recomendado"
                   className={inputCls}
                   value={lead.recommended_plan ?? ""}
-                  onChange={(e) => void changePlan(e.target.value)}
+                  onChange={(e) => changePlan(e.target.value)}
                 >
-                  <option value="">— Sem plano —</option>
-                  {lead.recommended_plan && !plans.some((p) => p.id === lead.recommended_plan) && (
-                    <option value={lead.recommended_plan}>{lead.recommended_plan}</option>
-                  )}
+                  <option value="">Nenhum / A definir</option>
                   {plans.map((p) => (
-                    <option key={p.id} value={p.id} disabled={!p.validated || p.monthly == null}>
-                      {p.id} — {p.name}
-                      {!p.validated || p.monthly == null ? " (preços por validar)" : ""}
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.price_monthly.toFixed(2).replace(".", ",")} €/mês)
                     </option>
                   ))}
                 </select>
               </Field>
-              <LogoField value={lead.logo_url} onChange={(v) => update("logo_url", v)} />
-              <Field label="Contacto">
-                <TextInput value={lead.contact_name} onChange={(v) => update("contact_name", v)} />
-              </Field>
-              <Field label="Cargo">
-                <TextInput value={lead.contact_role} onChange={(v) => update("contact_role", v)} />
-              </Field>
-              <Field label="Email">
-                <TextInput value={lead.email} onChange={(v) => update("email", v)} />
-              </Field>
-              <Field label="Telefone">
-                <TextInput value={lead.phone} onChange={(v) => update("phone", v)} />
-              </Field>
-              <Field label="Próxima ação">
-                <TextInput value={lead.next_action} onChange={(v) => update("next_action", v)} />
-              </Field>
-              <Field label="Data da próxima ação">
-                <TextInput
-                  type="date"
-                  value={lead.next_action_date}
-                  onChange={(v) => update("next_action_date", v || null)}
-                />
-              </Field>
-            </div>
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              <Field label="Notas internas">
-                <textarea
-                  rows={4}
-                  className={inputCls}
-                  value={lead.notes ?? ""}
-                  onChange={(e) => update("notes", e.target.value)}
-                />
-              </Field>
-              <Field label="Objeções">
-                <textarea
-                  rows={4}
-                  className={inputCls}
-                  value={lead.objections ?? ""}
-                  onChange={(e) => update("objections", e.target.value)}
-                />
-              </Field>
+
+              {lead.primary_need && (
+                <Field label="Necessidade Principal">
+                  <p className="text-sm font-medium">{needLabel(lead.primary_need)}</p>
+                </Field>
+              )}
             </div>
           </Card>
 
+          {/* Registo de Atividade */}
           <Card>
-            <h2 className="font-display font-bold">Diagnóstico</h2>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {lead.needs.map((n) => (
-                <span key={n} className="rounded-full bg-primary/15 px-3 py-1 text-xs text-primary">
-                  {needLabel(n)}
-                </span>
-              ))}
-            </div>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Serviços: {lead.services.join(", ") || "—"} · Canais: {lead.channels.join(", ") || "—"}
-            </p>
-            {lead.biggest_pain && <p className="mt-2 text-sm">Dificuldade: {lead.biggest_pain}</p>}
-            {lead.main_goal && <p className="mt-1 text-sm">Objetivo: {lead.main_goal}</p>}
-            <p className="mt-3 text-sm text-muted-foreground">Módulos apresentados: {presented.join(", ") || "—"}</p>
-          </Card>
+            <h2 className="font-semibold border-b border-border pb-3 mb-4">Registar Atividade</h2>
+            <form onSubmit={addActivity} className="space-y-3">
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+                {[
+                  { id: "nota", label: "Nota" },
+                  { id: "chamada", label: "Chamada" },
+                  { id: "email", label: "Email" },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setActType(t.id)}
+                    className={`rounded-md py-1 text-xs font-medium transition-colors ${
+                      actType === t.id
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
 
-          <Card>
-            <h2 className="mb-3 font-display font-bold">Apresentações ({meetings.length})</h2>
-            {meetings.map((m) => (
-              <Link
-                key={m.id}
-                to="/reuniao/$meetingId"
-                params={{ meetingId: m.id }}
-                className="flex justify-between border-t border-border py-2.5 text-sm hover:text-primary"
-              >
-                <span>
-                  {fmtDate(m.created_at)} · {m.selected_plan ?? "—"}
-                  {m.id === proposal?.id && (
-                    <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">
-                      Proposta em vigor
-                    </span>
-                  )}
-                </span>
-                <span className="text-muted-foreground">{m.status === "concluida" ? "Concluída" : "Abrir →"}</span>
-              </Link>
-            ))}
+              <textarea
+                rows={3}
+                className={`${inputCls} resize-none text-xs`}
+                value={actNote}
+                onChange={(e) => setActNote(e.target.value)}
+                placeholder={
+                  actType === "chamada"
+                    ? "Resumo da chamada telefónica..."
+                    : actType === "email"
+                      ? "Resumo do email enviado/recebido..."
+                      : "Escreve uma nota sobre esta lead..."
+                }
+              />
+
+              <button type="submit" disabled={addingAct || !actNote.trim()} className={`${btn.primary} w-full text-xs`}>
+                {addingAct ? "A registar..." : "Registar"}
+              </button>
+            </form>
+
+            {/* Linha do Tempo */}
+            <div className="mt-6 border-t border-border pt-4">
+              <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
+                Histórico ({acts.length})
+              </h3>
+
+              {acts.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-2">Sem atividade registada.</p>
+              ) : (
+                <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+                  {acts.map((a) => (
+                    <div key={a.id} className="text-xs border-l-2 border-primary/40 pl-3 py-1">
+                      <div className="flex items-center justify-between text-muted-foreground">
+                        <span className="font-medium capitalize">{a.type}</span>
+                        <span>{fmtDate(a.created_at)}</span>
+                      </div>
+                      <p className="mt-1 whitespace-pre-wrap">{a.notes}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </Card>
         </div>
-
-        <Card>
-          <h2 className="font-display font-bold">Histórico de atividades</h2>
-          <div className="mt-3 flex gap-2">
-            <input
-              className={inputCls}
-              placeholder="Adicionar nota…"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-            <button onClick={addNote} className={btn.primary}>
-              Adicionar
-            </button>
-          </div>
-          <ol className="mt-5 space-y-4 border-l border-border pl-4">
-            {acts.map((a) => (
-              <li key={a.id}>
-                <p className="text-sm">{a.description}</p>
-                <p className="text-xs text-muted-foreground">{fmtDate(a.created_at)}</p>
-              </li>
-            ))}
-          </ol>
-        </Card>
       </div>
     </div>
   );
