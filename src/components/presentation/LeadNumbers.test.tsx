@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { LeadNumbersScreen } from "./LeadNumbers";
 import { LEAD_NUMBER_KEYS } from "@/lib/sqv";
@@ -10,8 +10,9 @@ describe("comissão no ecrã Os seus números", () => {
     const field = screen.getByLabelText("Comissão média que paga às plataformas (%)");
     fireEvent.change(field, { target: { value: "27,5" } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ [LEAD_NUMBER_KEYS.commission]: 27.5 }));
+    const group = screen.getByRole("group", { name: "Atalhos de comissão média" });
     for (const option of [20, 25, 30, 33]) {
-      fireEvent.click(screen.getByRole("button", { name: `${option}%` }));
+      fireEvent.click(within(group).getByRole("button", { name: `${option}%` }));
       expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ [LEAD_NUMBER_KEYS.commission]: option }));
     }
     expect(screen.getByText("Se paga comissões diferentes, indique a média.")).toBeInTheDocument();
