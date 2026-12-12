@@ -1,7 +1,25 @@
 import { describe, it, expect } from "vitest";
-import { recommendPlan, locationLabels, hiddenSlides, RES_KEY, RES_LOCS, QR_KEY, BRANDS_KEY, discoveryCalc, discoveryDeck, moduleTopic } from "./journey";
+import {
+  recommendPlan,
+  locationLabels,
+  hiddenSlides,
+  RES_KEY,
+  RES_LOCS,
+  QR_KEY,
+  BRANDS_KEY,
+  discoveryCalc,
+  discoveryDeck,
+  isDerivedSlide,
+  moduleTopic,
+} from "./journey";
 
-const group = { kind: "group" as const, nifs: [{ name: "NIF 1", locations: 2 }, { name: "NIF 2", locations: 1 }] };
+const group = {
+  kind: "group" as const,
+  nifs: [
+    { name: "NIF 1", locations: 2 },
+    { name: "NIF 2", locations: 1 },
+  ],
+};
 
 describe("journey", () => {
   it("labels locations per NIF", () => {
@@ -9,14 +27,20 @@ describe("journey", () => {
     expect(locationLabels({ kind: "single", nifs: [{ name: "NIF 1", locations: 1 }] })).toEqual(["O meu restaurante"]);
   });
   it("reservas em todas as lojas sugere S3", () => {
-    expect(recommendPlan({ [RES_KEY]: "sim", [RES_LOCS]: locationLabels(group) }, group)).toEqual({ kind: "S3", locations: 3 });
+    expect(recommendPlan({ [RES_KEY]: "sim", [RES_LOCS]: locationLabels(group) }, group)).toEqual({
+      kind: "S3",
+      locations: 3,
+    });
   });
   it("sem reservas sugere S2 e oculta o slide", () => {
     expect(recommendPlan({ [RES_KEY]: "nao" }, group)).toEqual({ kind: "S2", locations: 3 });
     expect(hiddenSlides({ [RES_KEY]: "nao" })).toEqual(["reservas"]);
   });
   it("reservas parciais sugerem S3 sem cobrar um plano por restaurante", () => {
-    expect(recommendPlan({ [RES_KEY]: "sim", [RES_LOCS]: ["NIF 1 · Loja 1"] }, group)).toEqual({ kind: "S3", locations: 3 });
+    expect(recommendPlan({ [RES_KEY]: "sim", [RES_LOCS]: ["NIF 1 · Loja 1"] }, group)).toEqual({
+      kind: "S3",
+      locations: 3,
+    });
   });
   it("saltar mostra comparador", () => {
     expect(recommendPlan({ [RES_KEY]: "saltar" }, group)).toEqual({ kind: "compare" });
@@ -39,10 +63,16 @@ describe("descoberta progressiva", () => {
     expect(hiddenSlides({ [QR_KEY]: "nao" }, modules)).toEqual(["mod_qr"]);
   });
   it("um restaurante sem marcas não vê Multi", () => {
-    expect(hiddenSlides({ [BRANDS_KEY]: "sim" }, modules, { nifs: [{ name: "NIF 1", locations: 1, virtualBrands: [0] }] })).toEqual(["mod_multi"]);
+    expect(
+      hiddenSlides({ [BRANDS_KEY]: "sim" }, modules, { nifs: [{ name: "NIF 1", locations: 1, virtualBrands: [0] }] }),
+    ).toEqual(["mod_multi"]);
   });
   it("um restaurante com marcas virtuais continua com uma única localização física", () => {
-    const c = discoveryCalc({}, { nifs: [{ name: "NIF 1", locations: 1, virtualBrands: [2] }] }, { [RES_KEY]: "sim", [RES_LOCS]: ["0:0"] });
+    const c = discoveryCalc(
+      {},
+      { nifs: [{ name: "NIF 1", locations: 1, virtualBrands: [2] }] },
+      { [RES_KEY]: "sim", [RES_LOCS]: ["0:0"] },
+    );
     expect(c.nifs).toEqual([1]);
     expect(c.virtualBrands).toEqual([[2]]);
     expect(c.reservationLocations).toEqual(["0:0"]);
@@ -53,6 +83,24 @@ describe("descoberta progressiva", () => {
     expect(c.qrLocations).toEqual([]);
   });
   it("segue a ordem da Biblioteca, preservando as exclusões explícitas do comercial", () => {
-    expect(discoveryDeck(["plano", "mod_multi", "mod_res", "fim"], modules)).toEqual(["servicos", "mod_res", "mod_multi", "plano", "fim"]);
+    expect(discoveryDeck(["plano", "mod_multi", "mod_res", "fim"], modules)).toEqual([
+      "servicos",
+      "mod_res",
+      "mod_multi",
+      "testemunhos",
+      "plano",
+      "fim",
+    ]);
+  });
+  it("os testemunhos ficam antes do plano e só existem quando há plano", () => {
+    expect(discoveryDeck(["mod_res", "plano", "fim"], modules)).toEqual([
+      "servicos",
+      "mod_res",
+      "testemunhos",
+      "plano",
+      "fim",
+    ]);
+    expect(discoveryDeck(["mod_res", "fim"], modules)).toEqual(["servicos", "mod_res", "fim"]);
+    expect(isDerivedSlide("testemunhos")).toBe(true);
   });
 });
