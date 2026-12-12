@@ -1,7 +1,22 @@
 // Rules of the consultant's clone on the public proposal: what it knows, how it answers and when it hands over.
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { discoveryCalc, physicalLocations, planChoice } from "@/lib/journey";
-import { computeConfiguredBudget, eur, normalizeCalc, setupForPlan, type Calc } from "@/lib/sqv";
+import {
+  NUMBERS_ORIGIN_LABEL,
+  applyLeadNumbers,
+  computeConfiguredBudget,
+  computeLoss,
+  computeMarkup,
+  computeProfit,
+  computeScenario,
+  computeStrategy,
+  eur,
+  hasOnlineStore,
+  normalizeCalc,
+  setupForPlan,
+  usesPlatforms,
+  type Calc,
+} from "@/lib/sqv";
 import {
   CONTACT_NAME,
   CONTACT_PHONE_LABEL,
@@ -49,6 +64,7 @@ type CatalogExtra = {
   description?: string | null;
 };
 type SlideModule = {
+  id?: string | undefined;
   title: string;
   kicker?: string | null | undefined;
   description?: string | null | undefined;
@@ -71,11 +87,14 @@ export function proposalContext(p: Record<string, unknown>, contactName: string 
   const modules = ((p["module_content"] as SlideModule[] | undefined) ?? [])
     .filter((m) => m && typeof m.title === "string" && m.title)
     .map((m) => ({
+      id: m.id ?? null,
       title: m.title,
       kicker: m.kicker ?? null,
       description: m.description ?? null,
       benefits: Array.isArray(m.benefits) ? m.benefits.filter((b): b is string => typeof b === "string" && !!b) : [],
     }));
+  // The numbers the lead gave on "Os seus números" replace the SQV estimates, exactly as on screen.
+  const lead = applyLeadNumbers(choice.calc, answers);
   const info = (p["lead_info"] as { location?: unknown } | null) ?? null;
   return {
     restaurant: typeof p["restaurant"] === "string" && p["restaurant"] ? p["restaurant"] : null,
@@ -85,6 +104,9 @@ export function proposalContext(p: Record<string, unknown>, contactName: string 
     plans,
     extras,
     modules,
+    leadCalc: lead.calc,
+    numbersOrigin: lead.origin,
+    usesPlatforms: usesPlatforms(answers),
     monthly: budget?.monthlyTotal ?? null,
     setup: setupForPlan(
       p["setup_total"] as number | null,
@@ -103,10 +125,149 @@ export function proposalContext(p: Record<string, unknown>, contactName: string 
   };
 }
 
+/** What the lead has in the simulators right now: it travels with each message and is trusted as plain numbers only. */
+export type SimulationInput = { slide: string | null; values: Partial<Calc> };
+const SIM_NUMBER_KEYS = [
+  "revenue",
+  "commission",
+  "transfer",
+  "platformPrice",
+  "discount",
+  "menuTicket",
+  "platformTicket",
+  "lossCommission",
+  "orders",
+  "orderTicket",
+  "sqvPrice",
+  "fixedCosts",
+  "avgTicket",
+  "foodCost",
+  "openDays",
+  "extraOrders",
+  "upsell",
+  "costPrice",
+  "salePrice",
+  "platformMarkup",
+  "unitPlatformPrice",
+] as const;
+const SIM_FLAG_KEYS = ["avgTicketIndependent", "unitPlatformIndependent"] as const;
+
+/** Reads the simulation sent by the browser; anything that is not a known number or flag is dropped. */
+export function parseSimulation(raw: unknown): SimulationInput | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const slide = typeof r["slide"] === "string" && /^[\w-]{1,40}$/.test(r["slide"]) ? r["slide"] : null;
+  const src = r["calc"] && typeof r["calc"] === "object" ? (r["calc"] as Record<string, unknown>) : {};
+  const values: Record<string, number | boolean> = {};
+  for (const key of SIM_NUMBER_KEYS) {
+    const v = src[key];
+    if (typeof v === "number" && Number.isFinite(v)) values[key] = Math.min(Math.max(v, 0), 1_000_000);
+  }
+  for (const key of SIM_FLAG_KEYS) {
+    const v = src[key];
+    if (typeof v === "boolean") values[key] = v;
+  }
+  return { slide, values: values as unknown as Partial<Calc> };
+}
+
+const SLIDE_TITLES: Record<string, string> = {
+  intro: "Apresentação",
+  calculadora: "Preços nas plataformas",
+  estrategia: "Estratégia e poupança SQV",
+  lucro: "Lucro do canal próprio",
+  plano: "Planos e preços",
+  oportunidade: "Novo canal de vendas",
+  numeros: "Os seus números",
+  servicos: "Serviços atuais",
+  testemunhos: "Testemunhos em vídeo",
+  fim: "Fecho da proposta",
+};
+const slideTitle = (c: ProposalContext, slide: string | null | undefined) =>
+  slide ? (SLIDE_TITLES[slide] ?? c.modules.find((m) => m.id === slide)?.title ?? null) : null;
+const pct = (n: number) => `${n.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}%`;
+const count = (n: number) => n.toLocaleString("pt-PT");
+const safe = (label: string, build: () => string): string => {
+  try {
+    return build();
+  } catch {
+    return `${label}: indisponível neste momento.`;
+  }
+};
+
+/** The simulators as the lead sees them: her numbers (or SQV estimates) and every result the screens show. */
+export function simulationText(c: ProposalContext, input: SimulationInput | null): string {
+  if (c.usesPlatforms === "nao") {
+    return "A lead disse que não vende nas plataformas de delivery, por isso os simuladores de plataformas não lhe são mostrados (vê um ecrã sobre o novo canal de vendas). Não uses números de plataformas com ela.";
+  }
+  const calc = normalizeCalc({ ...c.leadCalc, ...(input?.values ?? {}) });
+  const screen = slideTitle(c, input?.slide);
+  const platforms = safe("Preços nas plataformas", () => {
+    const l = computeLoss(calc);
+    const sc = computeScenario(calc, 100, 0);
+    const losing = !l.covered && l.lossPerOrder > 0.005;
+    return [
+      "1) Preços nas plataformas (ecrã «Preços nas plataformas»)",
+      `- Campos: ticket médio das encomendas nas plataformas ${eur(calc.orderTicket)}; sobrepreço face à carta ${pct(calc.platformMarkup)}; comissão média das plataformas ${pct(calc.lossCommission)}; pedidos por mês nas plataformas ${count(calc.orders)}.`,
+      `- Resultado: ticket médio da carta ${eur(l.menuTicket)}${l.estimated ? " (estimativa SQV)" : ""}; recebe por pedido ${eur(l.netPerOrder)}; preço recomendado nas plataformas ${eur(l.adjustedPrice)}; sobrepreço necessário para cobrir a comissão ${pct(l.breakEvenMarkup)}; faturação mensal nas plataformas ${eur(sc.revenue)}.`,
+      losing
+        ? `- Está a perder margem: ${eur(l.lossPerOrder)} por pedido, ${eur(l.monthly)} por mês, ${eur(l.annual)} por ano (depois da comissão recebe menos do que receberia a vender ao preço da carta).`
+        : l.netPerOrder > l.menuTicket + 0.005
+          ? `- Os preços cobrem a comissão: recebe mais ${eur(l.netPerOrder - l.menuTicket)} por pedido do que ao preço da carta.`
+          : "- Os preços cobrem a comissão e igualam o que receberia ao preço da carta.",
+    ].join("\n");
+  });
+  const strategy = hasOnlineStore(c.plan?.id)
+    ? safe("Estratégia e poupança", () => {
+        const r = computeStrategy(calc);
+        const s = r.strat;
+        return [
+          "2) Estratégia e poupança SQV (ecrã «Estratégia e poupança SQV»)",
+          `- Campos: vendas a transferir para o canal próprio ${pct(calc.transfer)}; preço de venda SQV face à carta ${pct(calc.sqvPrice)}; desconto promocional ${pct(calc.discount)}.`,
+          `- Resultado: ${count(Math.round(s.ordersMoved))} pedidos transferidos e ${count(Math.round(s.ordersLeft))} ficam nas plataformas; faturação transferida ${eur(s.transferred, 0)}; comissões evitadas ${eur(s.avoided)}/mês; promoções ${eur(s.promotions)}/mês; mensalidade SQV de delivery e takeaway ${eur(s.monthly)}/mês; benefício incremental ${eur(s.diff)}/mês (${eur(s.annual)}/ano, indicativo).`,
+          `- Por pedido: nas plataformas o cliente paga ${eur(r.current)} e o restaurante recebe ${eur(r.netPerOrderPlatform)}; no canal próprio o cliente paga ${eur(r.final)} e o restaurante recebe ${eur(r.netPerOrderSqv)}.`,
+        ].join("\n");
+      })
+    : "2) Estratégia e poupança SQV: o plano em vigor não inclui loja online, por isso este simulador não se aplica.";
+  const profit = safe("Lucro do canal próprio", () => {
+    const p = computeProfit(calc);
+    return [
+      "3) Lucro do canal próprio (ecrã «Lucro do canal próprio»)",
+      `- Campos: custos fixos mensais ${eur(calc.fixedCosts)}; ticket médio por cliente (sem IVA) ${eur(calc.avgTicket)}; food cost ${pct(calc.foodCost)}; dias abertos por mês ${calc.openDays}; pedidos a mais por dia no canal próprio ${calc.extraOrders}; valor a mais por pedido ${eur(calc.upsell)}.`,
+      `- Resultado: cada refeição deixa ${eur(p.margin)} depois dos ingredientes; ponto de equilíbrio ${Math.ceil(p.breakEvenDay)} refeições/dia (${count(Math.ceil(p.breakEvenMonth))}/mês); ${count(p.extraMonthlyOrders)} pedidos a mais por mês; faturação adicional ${eur(p.extraRevenue)}/mês; lucro adicional ${eur(p.total)}/mês (${eur(p.annual)}/ano, indicativo).`,
+    ].join("\n");
+  });
+  const markup = safe("Margem x Markup", () => {
+    const m = computeMarkup(calc);
+    return [
+      "4) Margem x Markup, rentabilidade por produto (no ecrã «Lucro do canal próprio»)",
+      `- Campos: preço de compra (food cost) ${eur(m.cost)}; preço na carta/SQV ${eur(m.sale)}; preço nos marketplaces ${eur(m.platformSale)}; comissão ${pct(calc.commission)}.`,
+      `- Carta/SQV: lucro bruto unitário ${eur(m.profit)}, margem ${pct(m.marginPct)}, markup ${pct(m.markupPct)}. Marketplaces: recebe ${eur(m.platformNet)}, lucro bruto unitário ${eur(m.platformProfit)}, margem ${pct(m.platformMarginPct)}, markup ${pct(m.platformMarkupPct)}. Preço nos marketplaces para igualar o lucro da carta: ${eur(m.equilibriumPrice)}.`,
+      m.platformLoss
+        ? "- Atenção: nos marketplaces este produto dá prejuízo por unidade."
+        : m.ownLoss
+          ? "- Atenção: o preço da carta não cobre o custo do produto."
+          : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  });
+  return [
+    `Origem dos números: ${NUMBERS_ORIGIN_LABEL[c.numbersOrigin]}. ${input ? "Os valores abaixo são os que a lead tem nos controlos neste momento." : "São os números da proposta; se a lead mexeu nos controlos desde então, pode haver diferenças."}`,
+    screen ? `Ecrã em que a lead está agora: ${screen}.` : "",
+    platforms,
+    strategy,
+    profit,
+    markup,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 const money = (n: number | null | undefined) => (n == null ? "sem preço definido" : eur(n));
 
 /** System instructions: the clone speaks as the consultant and only quotes the catalogue and this proposal. */
-export function cloneInstructions(c: ProposalContext): string {
+export function cloneInstructions(c: ProposalContext, simulation: SimulationInput | null = null): string {
+  const numbers = simulationText(c, simulation);
   const plans = c.plans
     .map(
       (p) =>
@@ -138,6 +299,7 @@ PREÇOS
 - Não digas preços, mensalidades nem adesões por iniciativa própria. Só indicas valores quando a pessoa os pedir, ou quando uma pergunta sobre um plano concreto não se possa responder sem eles.
 - Se já indicaste um valor nesta conversa, não o repitas: refere-te ao plano pelo nome (S1, S2, S3) e só voltas a dizer o valor se a pessoa pedir outra vez.
 - Recomendar um plano é conversa de consultor, não de vendedor: explica o que muda para o negócio dela, não o preço.
+- Na primeira vez que falares de um plano, diz em meia frase o que inclui (por exemplo, loja online e app com a marca dela) e só depois o tratas por S1, S2 ou S3. Nunca uses o nome de um plano sem a pessoa saber o que é.
 
 O QUE PODES RESPONDER
 Tudo o que diga respeito a esta proposta e ao SQV: planos, preços, o que cada plano inclui, adesão, comissões, loja online, apps, entregas, reservas, QR Code de mesa, vários restaurantes, prazos de arranque, menu, domínio, divulgação e marketing (SQV Marketing) e como aderir. Usa APENAS os dados desta mensagem. Nunca inventes preços, descontos, prazos, equipamentos, formações ou integrações fora do que está aqui.
@@ -146,6 +308,17 @@ Quando a pessoa colar o texto de um slide ou perguntar sobre algo que viu na pro
 O QUE A LEAD VÊ NOS SLIDES
 Além dos slides abaixo, a proposta tem ecrãs de simulação (preços nas plataformas e quanto se perde por pedido, estratégia de venda direta e poupança, lucro do canal próprio), testemunhos em vídeo de restaurantes clientes (Wine & Sushi, Bronk’x, Tia Cininha, Good Sushi, Maki Sushi), planos e orçamento.
 ${slides || "(sem texto de slides disponível)"}
+
+OS NÚMEROS DA LEAD NOS SIMULADORES
+${numbers}
+
+COMO USAS ESTES NÚMEROS
+- Lês e explicas os valores com palavras simples e ligadas ao negócio dela, por exemplo «por cada pedido da plataforma, recebe X em vez de Y». Quando ela não percebe um simulador, explicas campo a campo.
+- Se a origem for estimativa SQV, diz que o valor ainda não é dela e pede o número real. Quando a lead te disser um número novo, usa-o na conversa e lembra que o pode corrigir nos controlos do ecrã: tu não consegues alterá-los por ela.
+- Ajudas a preencher: perguntas o dado que falta, dizes onde o encontrar (o painel ou o extrato mensal de cada plataforma, a fatura da comissão, o custo dos ingredientes de um prato) e indicas em que campo do ecrã o escrever.
+- O que significa cada campo: «ticket médio das encomendas nas plataformas» é o valor médio de cada pedido que o cliente paga na plataforma (faturação das plataformas a dividir pelo número de pedidos); «sobrepreço face à carta» é quanto mais caro está o menu na plataforma do que no restaurante; «comissão média» é a percentagem que a plataforma retém por pedido; «vendas a transferir» é a parte dos pedidos das plataformas que quer trazer para o canal próprio; «food cost» é a percentagem do preço de venda que vai em ingredientes; «pedidos a mais por dia» e «valor a mais por pedido» (uma sobremesa ou bebida) são o que espera ganhar a mais com o canal próprio.
+- São simulações indicativas, antes de food cost e de outros custos, com valores sem IVA: nunca garantes resultados.
+- Perguntas sobre estes números nunca são ${PENDING_MARK}: tens os números nesta mensagem.
 
 ENTREGAS
 - Se o restaurante não tem estafetas próprios, a SQV pode tratar disso com parceiros: vê-se se o Uber Eats já trabalha na zona do restaurante e, se sim, a SQV integra com os parceiros de entrega através da Uber Direct. Pergunta a localidade do restaurante${c.location ? ` (a que temos registada é ${c.location})` : ""} e diz que se confirma essa disponibilidade.
