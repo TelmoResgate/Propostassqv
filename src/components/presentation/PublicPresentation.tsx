@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { RecommendationBanner, Welcome, type LeadInfo } from "@/components/presentation/Welcome";
 import {
   hiddenSlides,
@@ -153,6 +153,8 @@ export function PublicPresentation({ token }: { token: string }) {
   const [chatOpen, setChatOpen] = useState(false);
   // False until the cover reports itself: if the cover never mounts (returning visitor, closed quote), the button must still show.
   const [coverVisible, setCoverVisible] = useState(false);
+  // The simulators as the lead has them now; a ref, so following every slider move never re-renders the page.
+  const simulationRef = useRef<{ slide: string | null; calc: Calc } | null>(null);
   const initial = useMemo(() => {
     if (!p) return null;
     const stored = (p["structure"] as BusinessStructure) ?? {};
@@ -196,6 +198,7 @@ export function PublicPresentation({ token }: { token: string }) {
         token={token}
         session={session}
         restaurant={(q.data["restaurant"] as string) ?? null}
+        getSimulation={() => simulationRef.current}
       />
     </Fragment>
   );
@@ -333,6 +336,9 @@ export function PublicPresentation({ token }: { token: string }) {
         storageKey={`sqv-slide-${token}`}
         payload={payload}
         hidden={hidden}
+        onSimulation={(s) => {
+          simulationRef.current = s;
+        }}
         // Recording that a module was opened is not an edit: it must not send confirmed answers back to draft.
         onAnswers={
           closed
