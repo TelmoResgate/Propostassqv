@@ -419,6 +419,7 @@ export function ProposalChat({
 type Spot = { side: "left" | "right"; bottom: number };
 const SPOT_KEY = "sqv-chat-button-spot";
 const EDGE = 16;
+const DEFAULT_BOTTOM = 88;
 const DRAG_THRESHOLD = 6;
 
 function readSpot(): Spot {
@@ -426,13 +427,15 @@ function readSpot(): Spot {
     const raw = localStorage.getItem(SPOT_KEY);
     if (raw) {
       const s = JSON.parse(raw) as Partial<Spot>;
-      if ((s.side === "left" || s.side === "right") && typeof s.bottom === "number" && Number.isFinite(s.bottom))
-        return { side: s.side, bottom: s.bottom };
+      if ((s.side === "left" || s.side === "right") && typeof s.bottom === "number" && Number.isFinite(s.bottom)) {
+        const bottom = s.bottom <= 24 ? DEFAULT_BOTTOM : s.bottom;
+        return { side: s.side, bottom };
+      }
     }
   } catch {
     /* storage blocked or corrupt value: use the default corner */
   }
-  return { side: "right", bottom: EDGE };
+  return { side: "right", bottom: DEFAULT_BOTTOM };
 }
 
 /**
@@ -442,7 +445,7 @@ function readSpot(): Spot {
  */
 export function FloatingChatButton({ onClick }: { onClick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const [spot, setSpot] = useState<Spot>({ side: "right", bottom: EDGE });
+  const [spot, setSpot] = useState<Spot>({ side: "right", bottom: DEFAULT_BOTTOM });
   const [dragAt, setDragAt] = useState<{ x: number; y: number } | null>(null);
   const gesture = useRef<{
     id: number;
