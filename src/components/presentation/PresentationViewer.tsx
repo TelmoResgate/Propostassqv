@@ -9,6 +9,40 @@ import type { Answers } from "@/lib/discovery";
 
 export type TrackFn = (type: "slide" | "video" | "link", slide: string | null, data?: Record<string, unknown>) => void;
 
+/** The slide the lead is on and the numbers in the simulators, as she has them now (sliders included). */
+export type SimulationSnapshot = { slide: string | null; calc: Calc };
+
+/**
+ * The slide the lead was on is remembered per proposal link. localStorage survives a phone discarding the tab
+ * or opening the link in a new window; sessionStorage is the fallback (and where older visits saved it).
+ */
+function readSavedSlide(key: string | undefined): string | null {
+  if (!key || typeof window === "undefined") return null;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved) return saved;
+  } catch {
+    /* storage blocked */
+  }
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writeSavedSlide(key: string, slide: string) {
+  try {
+    localStorage.setItem(key, slide);
+  } catch {
+    /* storage blocked */
+  }
+  try {
+    sessionStorage.setItem(key, slide);
+  } catch {
+    /* storage blocked */
+  }
+}
+
 export function PresentationViewer({
   payload,
   onJoin,
@@ -18,6 +52,7 @@ export function PresentationViewer({
   banner,
   storageKey,
   onAnswers,
+  onSimulation,
 }: {
   payload: Record<string, unknown>;
   onJoin?: () => void;
@@ -27,6 +62,8 @@ export function PresentationViewer({
   banner?: (slide: string) => ReactNode | null;
   storageKey?: string;
   onAnswers?: ((patch: Answers) => void) | undefined;
+  /** Called whenever the slide or the simulator numbers change, so the chat can read what the lead is looking at. */
+  onSimulation?: ((snapshot: SimulationSnapshot) => void) | undefined;
 }) {
   const { data: shared, deck: fullDeck, index: consultantIndex } = deckFromPublic(payload);
   const deck = fullDeck.filter((d) => !hidden.includes(d));
@@ -66,7 +103,8 @@ export function PresentationViewer({
         },
       }
     : shared;
-  const [selected, setSelected] = useState<string | null>(null);
+  // Starts on the slide saved for this link, so a lead who comes back continues where she left off.
+  const [selected, setSelected] = useState<string | null>(() => readSavedSlide(storageKey));
   const initial = Math.max(0, Math.min(consultantIndex, deck.length - 1));
   const selectedIndex = selected == null ? -1 : deck.indexOf(selected);
   const removedAt = selected == null ? -1 : fullDeck.indexOf(selected);
@@ -83,22 +121,17 @@ export function PresentationViewer({
   const currentGate = id ? gate?.(id) : null;
 
   // Capture the first slide once. Later consultant updates cannot take over this viewer.
+  // A saved slide that no longer exists falls back to the opening slide.
   useEffect(() => {
-    if (selected == null && storageKey) {
-      const saved = sessionStorage.getItem(storageKey);
-      if (saved && fullDeck.includes(saved)) {
-        setSelected(saved);
-        return;
-      }
-    }
     if (id && (selected == null || !deck.includes(selected))) setSelected(id);
-  }, [id, selected, deck, fullDeck, storageKey]);
+  }, [id, selected, deck]);
+  // Remember where the lead is, whichever way she got there (arrows, buttons, "ver plano"...).
+  useEffect(() => {
+    if (storageKey && selected) writeSavedSlide(storageKey, selected);
+  }, [storageKey, selected]);
   const go = (next: number) => {
     const slide = deck[Math.max(0, Math.min(next, deck.length - 1))];
-    if (slide) {
-      setSelected(slide);
-      if (storageKey) sessionStorage.setItem(storageKey, slide);
-    }
+    if (slide) setSelected(slide);
   };
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
@@ -116,6 +149,13 @@ export function PresentationViewer({
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
   });
+  // Tell the parent what the simulators hold now; keyed on the content, so a re-render alone never fires it.
+  const simulationRef = useRef(onSimulation);
+  simulationRef.current = onSimulation;
+  const simulationKey = JSON.stringify([id ?? null, data.calc]);
+  useEffect(() => {
+    simulationRef.current?.({ slide: id ?? null, calc: data.calc });
+  }, [simulationKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Behaviour telemetry: time per slide, link clicks and video plays (only when onTrack is given).
   const rootRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef(onTrack);
