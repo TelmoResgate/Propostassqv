@@ -188,7 +188,13 @@ export function ProposalChat({
 
         // JSON instead of a stream: the consultant answers by hand, or the server replied in one piece.
         if ((res.headers.get("Content-Type") ?? "").includes("application/json")) {
-          const data = (await res.json().catch(() => null)) as { manual?: boolean; reply?: unknown } | null;
+          const data = (await res.json().catch(() => null)) as {
+            manual?: boolean;
+            duplicate?: boolean;
+            reply?: unknown;
+          } | null;
+          // The server already has this message and is answering it (a double tap): nothing to show.
+          if (data?.duplicate) return;
           if (data?.manual) {
             setManual(true);
             add("Obrigado pela mensagem! Já a recebi e respondo assim que possível.");
