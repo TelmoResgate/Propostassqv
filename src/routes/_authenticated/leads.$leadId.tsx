@@ -535,10 +535,15 @@ function LeadPage() {
         </div>
 
         {/* Coluna Direita: Estado + Ações + Atividade (1 col) */}
+        {/* Coluna Direita: Estado + Ações + Atividade (1 col) */}
         <div className="space-y-6">
+          {/* Sales Intelligence & WhatsApp 1-Clique */}
+          <SalesIntelCard lead={lead} proposal={proposal} />
+
           {/* Cartão de Estado */}
           <Card>
             <h2 className="font-semibold border-b border-border pb-3 mb-4">Estado Comercial</h2>
+            ...
             <div className="space-y-4">
               <Field label="Fase do Pipeline">
                 <select className={inputCls} value={lead.status} onChange={(e) => setStatus(e.target.value)}>
