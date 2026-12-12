@@ -16,6 +16,8 @@ const input = z.object({
   clientMessageId: z.string().regex(/^[\w-]{8,64}$/),
   simulation: z.unknown().optional(),
 });
+/** A message plus the simulators' numbers is a few KB; anything much bigger is not the browser's request. */
+const MAX_BODY_BYTES = 20_000;
 const json = (body: Record<string, unknown>, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -24,6 +26,7 @@ export const Route = createFileRoute("/api/proposal-chat")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return json({ error: "invalid" }, 413);
         const parsed = input.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return json({ error: "invalid" }, 400);
         const { token, session, message, clientMessageId, simulation: rawSimulation } = parsed.data;
@@ -35,13 +38,19 @@ export const Route = createFileRoute("/api/proposal-chat")({
         const before = await conversationMessages(conversation.id);
         if (before.filter((m) => m.role === "user").length >= MAX_VISITOR_MESSAGES)
           return json({ error: "limit" }, 429);
-        if (!(await addMessage(conversation.id, "user", message, clientMessageId))) return json({ duplicate: true });
+        const added = await addMessage(conversation.id, "user", message, clientMessageId);
+        // The same message again, with no answer after it, is the lead's "Tentar outra vez": answer it instead of dropping it.
+        const last = before[before.length - 1];
+        const retry = !added && last?.role === "user" && last.content === message;
+        if (!added && !retry) return json({ duplicate: true });
         await touchConversation(conversation.id);
         // While the consultant holds the conversation himself, nothing answers automatically.
         if (conversation.manual) return json({ manual: true });
 
         const context = proposalContext(proposal.payload, proposal.contactName);
         const simulation = parseSimulation(rawSimulation);
+        // On a retry the message is already the last one stored, so it is not added to the prompt twice.
+        const history = retry ? before.slice(0, -1) : before;
         const { streamResponse } = await import("@lovable.dev/ai-gateway");
         let events;
         try {
@@ -50,7 +59,7 @@ export const Route = createFileRoute("/api/proposal-chat")({
             instructions: cloneInstructions(context, simulation),
             reasoning: { effort: "low" },
             input: [
-              ...before
+              ...history
                 .slice(-30)
                 .map((m) => ({
                   role: m.role === "user" ? ("user" as const) : ("assistant" as const),
