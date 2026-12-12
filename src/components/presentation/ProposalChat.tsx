@@ -42,12 +42,15 @@ export function ProposalChat({
   token,
   session,
   restaurant,
+  getSimulation,
 }: {
   open: boolean;
   onClose: () => void;
   token: string;
   session: string;
   restaurant?: string | null | undefined;
+  /** The simulators as the lead has them now (slide and numbers); read when a message is sent so the answer can use them. */
+  getSimulation?: (() => unknown) | undefined;
 }) {
   const [chatSession] = useState(() => stableSession(token, session));
   const [messages, setMessages] = useState<Message[]>([]);
@@ -163,7 +166,13 @@ export function ProposalChat({
         const res = await fetch("/api/proposal-chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token, session: chatSession, message: text, clientMessageId: userId }),
+          body: JSON.stringify({
+            token,
+            session: chatSession,
+            message: text,
+            clientMessageId: userId,
+            simulation: getSimulation?.() ?? undefined,
+          }),
           signal: controller.signal,
         });
         clearTimeout(timer);
@@ -221,7 +230,7 @@ export function ProposalChat({
         if (aliveRef.current) setSending(false);
       }
     },
-    [token, chatSession],
+    [token, chatSession, getSimulation],
   );
 
   const send = (override?: string) => {
