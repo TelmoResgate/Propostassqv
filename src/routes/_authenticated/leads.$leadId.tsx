@@ -92,6 +92,8 @@ function LeadPage() {
   const [sendingReply, setSendingReply] = useState(false);
   const [togglingManual, setTogglingManual] = useState(false);
 
+  if (!lead) return <p className="text-muted-foreground">A carregar…</p>;
+
   // Alternar controlo manual (Assumir conversa / Ligar Clone)
   const toggleManualTakeover = async () => {
     if (!activeConv || togglingManual) return;
@@ -217,16 +219,16 @@ function LeadPage() {
         <div>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight">{lead.restaurant || "Sem nome"}</h1>
-            {saving && <span className="text-xs text-muted-foreground animate-pulse">A guardar...</span>}
+            {saving === "saving" && <span className="text-xs text-muted-foreground animate-pulse">A guardar...</span>}
           </div>
           <p className="text-sm text-muted-foreground">
             Criada a {fmtDate(lead.created_at)}
-            {lead.city ? ` · ${lead.city}` : ""}
+            {lead.location ? ` · ${lead.location}` : ""}
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <Link to="/preparar/$leadId" params={{ leadId }} className={`${btn.primary} inline-flex items-center gap-2`}>
+          <Link to="/preparar/$leadId" params={{ leadId }} search={{ step: 0 }} className={`${btn.primary} inline-flex items-center gap-2`}>
             <Pencil className="h-4 w-4" />
             {proposal ? "Editar Apresentação" : "Criar Apresentação"}
           </Link>
@@ -235,7 +237,7 @@ function LeadPage() {
             <Link
               to="/reuniao/$meetingId"
               params={{ meetingId: proposal.id }}
-              className={`${btn.outline} inline-flex items-center gap-2`}
+              className={`${btn.ghost} inline-flex items-center gap-2`}
             >
               <Play className="h-4 w-4" />
               Apresentar
@@ -253,7 +255,7 @@ function LeadPage() {
       </div>
 
       {/* Cartão de Acesso à Proposta */}
-      <ProposalLink proposal={proposal} leadCity={lead.city} />
+      {proposal && <ProposalLink leadId={leadId} restaurant={lead.restaurant} meeting={proposal} status={lead.status} phone={lead.phone} onSent={(status) => update("status", status)} />}
 
       {/* Grelha Principal: 2 colunas */}
       <div className="grid gap-6 lg:grid-cols-3">
@@ -263,7 +265,8 @@ function LeadPage() {
           <LeadRadar leadId={leadId} />
 
           {/* Cartão: Conversa com o Clone AI */}
-          <Card id="clone-chat">
+          <div id="clone-chat">
+          <Card>
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <Bot className="h-5 w-5 text-primary" />
@@ -428,6 +431,7 @@ function LeadPage() {
               </div>
             )}
           </Card>
+          </div>
 
           {/* Dados do Restaurante */}
           <Card>
@@ -442,15 +446,15 @@ function LeadPage() {
               </Field>
               <Field label="Cidade">
                 <TextInput
-                  value={lead.city ?? ""}
-                  onChange={(v) => update("city", v || null)}
+                  value={lead.location ?? ""}
+                  onChange={(v) => update("location", v || null)}
                   placeholder="Ex: Lisboa"
                 />
               </Field>
               <Field label="Tipo de Cozinha">
                 <TextInput
-                  value={lead.cuisine ?? ""}
-                  onChange={(v) => update("cuisine", v || null)}
+                  value={lead.cuisine_type ?? ""}
+                  onChange={(v) => update("cuisine_type", v || null)}
                   placeholder="Ex: Tradicional Portuguesa"
                 />
               </Field>
@@ -463,8 +467,7 @@ function LeadPage() {
               </Field>
               <div className="sm:col-span-2">
                 <LogoField
-                  url={lead.logo_url}
-                  restaurant={lead.restaurant}
+                  value={lead.logo_url}
                   onChange={(url) => update("logo_url", url)}
                 />
               </div>
@@ -544,15 +547,15 @@ function LeadPage() {
                   <option value="">Nenhum / A definir</option>
                   {plans.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({p.price_monthly.toFixed(2).replace(".", ",")} €/mês)
+                      {p.name}{p.monthly !== null ? ` (${p.monthly.toFixed(2).replace(".", ",")} €/mês)` : " (Preço por validar)"}
                     </option>
                   ))}
                 </select>
               </Field>
 
-              {lead.primary_need && (
+              {lead.needs.length > 0 && (
                 <Field label="Necessidade Principal">
-                  <p className="text-sm font-medium">{needLabel(lead.primary_need)}</p>
+                  <p className="text-sm font-medium">{lead.needs.map(needLabel).join(", ")}</p>
                 </Field>
               )}
             </div>
@@ -618,7 +621,7 @@ function LeadPage() {
                         <span className="font-medium capitalize">{a.type}</span>
                         <span>{fmtDate(a.created_at)}</span>
                       </div>
-                      <p className="mt-1 whitespace-pre-wrap">{a.notes}</p>
+                      <p className="mt-1 whitespace-pre-wrap">{a.description}</p>
                     </div>
                   ))}
                 </div>
