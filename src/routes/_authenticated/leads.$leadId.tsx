@@ -1,3 +1,4 @@
+import { SalesIntelCard } from "@/components/lead/SalesIntelCard";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -228,7 +229,12 @@ function LeadPage() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <Link to="/preparar/$leadId" params={{ leadId }} search={{ step: 0 }} className={`${btn.primary} inline-flex items-center gap-2`}>
+          <Link
+            to="/preparar/$leadId"
+            params={{ leadId }}
+            search={{ step: 0 }}
+            className={`${btn.primary} inline-flex items-center gap-2`}
+          >
             <Pencil className="h-4 w-4" />
             {proposal ? "Editar Apresentação" : "Criar Apresentação"}
           </Link>
@@ -255,7 +261,16 @@ function LeadPage() {
       </div>
 
       {/* Cartão de Acesso à Proposta */}
-      {proposal && <ProposalLink leadId={leadId} restaurant={lead.restaurant} meeting={proposal} status={lead.status} phone={lead.phone} onSent={(status) => update("status", status)} />}
+      {proposal && (
+        <ProposalLink
+          leadId={leadId}
+          restaurant={lead.restaurant}
+          meeting={proposal}
+          status={lead.status}
+          phone={lead.phone}
+          onSent={(status) => update("status", status)}
+        />
+      )}
 
       {/* Grelha Principal: 2 colunas */}
       <div className="grid gap-6 lg:grid-cols-3">
@@ -266,171 +281,171 @@ function LeadPage() {
 
           {/* Cartão: Conversa com o Clone AI */}
           <div id="clone-chat">
-          <Card>
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div className="flex items-center gap-2">
-                <Bot className="h-5 w-5 text-primary" />
-                <h2 className="font-semibold">Conversa com o Clone AI</h2>
-                {activeConv && (
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      activeConv.manual
-                        ? "bg-amber-500/15 text-amber-500 border border-amber-500/30"
-                        : "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
-                    }`}
-                  >
-                    {activeConv.manual ? "Em direto (Assumido por ti)" : "Clone Automático"}
-                  </span>
-                )}
-              </div>
-              {activeConv && (
-                <button
-                  type="button"
-                  onClick={toggleManualTakeover}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    activeConv.manual
-                      ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                      : "border border-amber-500/50 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20"
-                  }`}
-                >
-                  {activeConv.manual ? "Ligar Clone AI" : "Assumir conversa"}
-                </button>
-              )}
-            </div>
-
-            {conversations.length > 1 && (
-              <div className="mt-3">
-                <label htmlFor="clone-conversation" className="text-sm text-muted-foreground">
-                  Conversa
-                </label>
-                <select
-                  id="clone-conversation"
-                  value={activeConv?.id ?? ""}
-                  className={inputCls}
-                  onChange={(event) => {
-                    setReplyText("");
-                    void navigate({
-                      to: "/leads/$leadId",
-                      params: { leadId },
-                      search: { c: event.target.value },
-                      hash: "clone-chat",
-                    });
-                  }}
-                >
-                  {conversations.map((conversation) => (
-                    <option key={conversation.id} value={conversation.id}>
-                      {hasPendingQuestion(conversation) ? "Pendente · " : ""}
-                      {fmtDate(conversation.updated_at)} · {conversation.id.slice(0, 8)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Alerta de Pergunta Pendente */}
-            {activeConv && hasPendingQuestion(activeConv) && (
-              <div className="mt-3 flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-500">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <div className="flex-1">
-                  <p className="font-semibold">A lead fez uma pergunta complexa ou fora do catálogo:</p>
-                  <p className="mt-1 italic text-foreground/90">
-                    «{activeConv.pending_question || "Dúvida a aguardar confirmação"}»
-                  </p>
-                  <p className="mt-1 text-xs opacity-80">
-                    O Clone respondeu que ias verificar. Podes responder diretamente abaixo ou marcar como resolvida se
-                    já foi tratada.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={resolvePendingQuestion}
-                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-600 dark:text-amber-300 hover:bg-amber-500/30 transition-colors"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Marcar pergunta como resolvida
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Histórico de Mensagens */}
-            <div className="mt-4 flex max-h-[350px] flex-col gap-2 overflow-y-auto rounded-lg border border-border/60 bg-muted/20 p-3">
-              {!messages.length ? (
-                <div className="py-8 text-center text-xs text-muted-foreground">
-                  <MessageSquare className="mx-auto mb-2 h-6 w-6 opacity-40" />
-                  Ainda não existem mensagens trocadas nesta proposta.
-                </div>
-              ) : (
-                messages.map((m) => {
-                  const isUser = m.role === "user";
-                  const isTelmo = m.role === "telmo";
-                  return (
-                    <div
-                      key={m.id}
-                      className={`flex flex-col max-w-[85%] rounded-lg p-2.5 text-xs ${
-                        isUser
-                          ? "self-start bg-card border border-border text-foreground"
-                          : isTelmo
-                            ? "self-end bg-amber-500/15 border border-amber-500/30 text-amber-200"
-                            : "self-end bg-primary/15 border border-primary/20 text-foreground"
+            <Card>
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <div className="flex items-center gap-2">
+                  <Bot className="h-5 w-5 text-primary" />
+                  <h2 className="font-semibold">Conversa com o Clone AI</h2>
+                  {activeConv && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                        activeConv.manual
+                          ? "bg-amber-500/15 text-amber-500 border border-amber-500/30"
+                          : "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
                       }`}
                     >
-                      <div className="flex items-center gap-1.5 font-semibold text-[11px] mb-1 opacity-80">
-                        {isUser ? (
-                          <>
-                            <User className="h-3 w-3" />
-                            {lead.contact_name || lead.restaurant || "Lead"}
-                          </>
-                        ) : isTelmo ? (
-                          <>
-                            <User className="h-3 w-3 text-amber-400" />
-                            Tu (Telmo)
-                          </>
-                        ) : (
-                          <>
-                            <Bot className="h-3 w-3 text-primary" />
-                            Clone AI
-                          </>
-                        )}
-                        <span className="font-normal opacity-50 ml-auto">
-                          {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                        </span>
-                      </div>
-                      <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Campo de Resposta Direta */}
-            {activeConv && (
-              <div className="mt-3 flex gap-2">
-                <input
-                  type="text"
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      sendManualReply();
-                    }
-                  }}
-                  placeholder="Responde como Telmo diretamente na proposta..."
-                  className={`${inputCls} text-xs`}
-                  disabled={sendingReply}
-                />
-                <button
-                  type="button"
-                  onClick={sendManualReply}
-                  disabled={!replyText.trim() || sendingReply}
-                  className={`${btn.primary} px-3 text-xs shrink-0 inline-flex items-center gap-1`}
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  {sendingReply ? "A enviar..." : "Responder"}
-                </button>
+                      {activeConv.manual ? "Em direto (Assumido por ti)" : "Clone Automático"}
+                    </span>
+                  )}
+                </div>
+                {activeConv && (
+                  <button
+                    type="button"
+                    onClick={toggleManualTakeover}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      activeConv.manual
+                        ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                        : "border border-amber-500/50 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20"
+                    }`}
+                  >
+                    {activeConv.manual ? "Ligar Clone AI" : "Assumir conversa"}
+                  </button>
+                )}
               </div>
-            )}
-          </Card>
+
+              {conversations.length > 1 && (
+                <div className="mt-3">
+                  <label htmlFor="clone-conversation" className="text-sm text-muted-foreground">
+                    Conversa
+                  </label>
+                  <select
+                    id="clone-conversation"
+                    value={activeConv?.id ?? ""}
+                    className={inputCls}
+                    onChange={(event) => {
+                      setReplyText("");
+                      void navigate({
+                        to: "/leads/$leadId",
+                        params: { leadId },
+                        search: { c: event.target.value },
+                        hash: "clone-chat",
+                      });
+                    }}
+                  >
+                    {conversations.map((conversation) => (
+                      <option key={conversation.id} value={conversation.id}>
+                        {hasPendingQuestion(conversation) ? "Pendente · " : ""}
+                        {fmtDate(conversation.updated_at)} · {conversation.id.slice(0, 8)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Alerta de Pergunta Pendente */}
+              {activeConv && hasPendingQuestion(activeConv) && (
+                <div className="mt-3 flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-500">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div className="flex-1">
+                    <p className="font-semibold">A lead fez uma pergunta complexa ou fora do catálogo:</p>
+                    <p className="mt-1 italic text-foreground/90">
+                      «{activeConv.pending_question || "Dúvida a aguardar confirmação"}»
+                    </p>
+                    <p className="mt-1 text-xs opacity-80">
+                      O Clone respondeu que ias verificar. Podes responder diretamente abaixo ou marcar como resolvida
+                      se já foi tratada.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={resolvePendingQuestion}
+                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-600 dark:text-amber-300 hover:bg-amber-500/30 transition-colors"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Marcar pergunta como resolvida
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Histórico de Mensagens */}
+              <div className="mt-4 flex max-h-[350px] flex-col gap-2 overflow-y-auto rounded-lg border border-border/60 bg-muted/20 p-3">
+                {!messages.length ? (
+                  <div className="py-8 text-center text-xs text-muted-foreground">
+                    <MessageSquare className="mx-auto mb-2 h-6 w-6 opacity-40" />
+                    Ainda não existem mensagens trocadas nesta proposta.
+                  </div>
+                ) : (
+                  messages.map((m) => {
+                    const isUser = m.role === "user";
+                    const isTelmo = m.role === "telmo";
+                    return (
+                      <div
+                        key={m.id}
+                        className={`flex flex-col max-w-[85%] rounded-lg p-2.5 text-xs ${
+                          isUser
+                            ? "self-start bg-card border border-border text-foreground"
+                            : isTelmo
+                              ? "self-end bg-amber-500/15 border border-amber-500/30 text-amber-200"
+                              : "self-end bg-primary/15 border border-primary/20 text-foreground"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 font-semibold text-[11px] mb-1 opacity-80">
+                          {isUser ? (
+                            <>
+                              <User className="h-3 w-3" />
+                              {lead.contact_name || lead.restaurant || "Lead"}
+                            </>
+                          ) : isTelmo ? (
+                            <>
+                              <User className="h-3 w-3 text-amber-400" />
+                              Tu (Telmo)
+                            </>
+                          ) : (
+                            <>
+                              <Bot className="h-3 w-3 text-primary" />
+                              Clone AI
+                            </>
+                          )}
+                          <span className="font-normal opacity-50 ml-auto">
+                            {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Campo de Resposta Direta */}
+              {activeConv && (
+                <div className="mt-3 flex gap-2">
+                  <input
+                    type="text"
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        sendManualReply();
+                      }
+                    }}
+                    placeholder="Responde como Telmo diretamente na proposta..."
+                    className={`${inputCls} text-xs`}
+                    disabled={sendingReply}
+                  />
+                  <button
+                    type="button"
+                    onClick={sendManualReply}
+                    disabled={!replyText.trim() || sendingReply}
+                    className={`${btn.primary} px-3 text-xs shrink-0 inline-flex items-center gap-1`}
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {sendingReply ? "A enviar..." : "Responder"}
+                  </button>
+                </div>
+              )}
+            </Card>
           </div>
 
           {/* Dados do Restaurante */}
@@ -466,10 +481,7 @@ function LeadPage() {
                 />
               </Field>
               <div className="sm:col-span-2">
-                <LogoField
-                  value={lead.logo_url}
-                  onChange={(url) => update("logo_url", url)}
-                />
+                <LogoField value={lead.logo_url} onChange={(url) => update("logo_url", url)} />
               </div>
             </div>
           </Card>
@@ -547,7 +559,10 @@ function LeadPage() {
                   <option value="">Nenhum / A definir</option>
                   {plans.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}{p.monthly !== null ? ` (${p.monthly.toFixed(2).replace(".", ",")} €/mês)` : " (Preço por validar)"}
+                      {p.name}
+                      {p.monthly !== null
+                        ? ` (${p.monthly.toFixed(2).replace(".", ",")} €/mês)`
+                        : " (Preço por validar)"}
                     </option>
                   ))}
                 </select>
