@@ -64,6 +64,19 @@ export const engagementQ = queryOptions({
   queryFn: async () => must(await supabase.rpc("lead_engagement", { _decision: DECISION_SLIDES })),
 });
 
+/** Read only recent conversations or unresolved questions; never load message histories here. */
+export const proposalConversationsQ = queryOptions({
+  queryKey: ["clone-conversations"],
+  queryFn: async () => {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    return must(await supabase.from("proposal_conversations")
+      .select("id, lead_id, meeting_id, pending_question, manual, handoff, updated_at, created_at")
+      .or(`pending_question.not.is.null,updated_at.gte.${since}`)
+      .order("updated_at", { ascending: false }));
+  },
+  refetchInterval: 10000,
+});
+
 export function useMe() {
   return useQuery({
     queryKey: ["me"],

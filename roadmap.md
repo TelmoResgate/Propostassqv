@@ -1,4 +1,5 @@
 # Melhorias SQV Sales Studio
+- [x] Alertas do Clone: contador e perguntas no Dashboard, filtros 24h/pendentes e prioridade no acompanhamento, atalho para a conversa certa; 246 testes passaram, navegador validado com conta temporária em computador e telemóvel; Taberna intacta.
 - [x] Reservas e QR Code cobrados uma vez por NIF (49,90 €), oferta nas localizações seguintes; S3 inclui reservas; S1 deixa de as incluir.
 - [x] Passo 1 — Capa pessoal do Telmo na abertura da proposta: aberta no navegador em computador e telemóvel com dados simulados, sem tocar em propostas reais.
 - [ ] Passo 2 — Prova social com os 5 vídeos antes do plano.

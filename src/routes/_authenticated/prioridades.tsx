@@ -1,18 +1,19 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { BellRing, ExternalLink, MessageCircle, Phone, RefreshCw } from "lucide-react";
-import { engagementQ, leadsQ, meetingsQ } from "@/lib/queries";
+import { engagementQ, leadsQ, meetingsQ, proposalConversationsQ } from "@/lib/queries";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { leadIntent, NO_ENGAGEMENT, scoreLead, TEMPERATURE_LABEL, type Engagement, type Temperature } from "@/lib/scoring";
 import { leadWhatsAppUrl, linkExpired } from "@/lib/presentation-link";
 import { proposalMeeting } from "@/lib/meeting-edit";
+import { cloneAlertsByLead, pendingFirst } from "@/lib/clone-alerts";
 import { statusLabel } from "@/lib/sqv";
 import { btn, Card, PageHeader, StatusPill } from "@/components/kit";
 import { cn } from "@/lib/utils";
 
-const FILTERS = ["todas", "a_ferver", "quente", "morno", "frio"] as const;
+const FILTERS = ["todas", "a_ferver", "quente", "morno", "frio", "perguntas_clone", "chat_24h"] as const;
 type Filter = (typeof FILTERS)[number];
-const FILTER_LABEL: Record<Filter, string> = { todas: "Todas", a_ferver: "A ferver", quente: "Quentes", morno: "Mornas", frio: "Frias" };
+const FILTER_LABEL: Record<Filter, string> = { todas: "Todas", a_ferver: "A ferver", quente: "Quentes", morno: "Mornas", frio: "Frias", perguntas_clone: "Aguardam resposta", chat_24h: "Chat nas últimas 24h" };
 const TONE: Record<Temperature, string> = {
   a_ferver: "bg-destructive/15 text-destructive",
   quente: "bg-warning/20 text-foreground",
@@ -33,20 +34,24 @@ function Prioridades() {
   const leads = useQuery(leadsQ);
   const meetings = useQuery(meetingsQ);
   const engagement = useQuery(engagementQ);
-  const loading = leads.isLoading || meetings.isLoading || engagement.isLoading;
-  const failed = leads.isError || meetings.isError || engagement.isError;
-  const refreshing = leads.isFetching || meetings.isFetching || engagement.isFetching;
-  const refresh = () => { void leads.refetch(); void meetings.refetch(); void engagement.refetch(); };
+  const conversations = useQuery(proposalConversationsQ);
+  const loading = leads.isLoading || meetings.isLoading || engagement.isLoading || conversations.isLoading;
+  const failed = leads.isError || meetings.isError || engagement.isError || conversations.isError;
+  const refreshing = leads.isFetching || meetings.isFetching || engagement.isFetching || conversations.isFetching;
+  const refresh = () => { void leads.refetch(); void meetings.refetch(); void engagement.refetch(); void conversations.refetch(); };
 
   const byLead = new Map((engagement.data ?? []).map((e) => [e.lead_id, { sessions: e.sessions, lastAt: e.last_at, decisionSeconds: e.decision_seconds, lastDecisionAt: e.last_decision_at, joins: e.joins, videos: e.videos, reactivatedAt: e.reactivated_at } satisfies Engagement]));
   const now = new Date();
-  const rows = (leads.data ?? []).filter((l) => !CLOSED.includes(l.status)).map((lead) => {
+  const alerts = cloneAlertsByLead(conversations.data ?? [], now.getTime());
+  const rows = (leads.data ?? []).filter((l) => !CLOSED.includes(l.status) || (alerts.get(l.id)?.pending.length ?? 0) > 0).map((lead) => {
     const meeting = proposalMeeting((meetings.data ?? []).filter((m) => m.lead_id === lead.id));
     const priority = scoreLead(byLead.get(lead.id) ?? NO_ENGAGEMENT, leadIntent(lead.discovery_answers as Answers | null, lead.business_structure as BusinessStructure | null), now);
-    return { lead, meeting, priority, expired: !!meeting?.public_token && linkExpired(meeting.token_expires_at, now) };
-  }).sort((a, b) => b.priority.score - a.priority.score || (Date.parse(b.priority.lastAt ?? "") || 0) - (Date.parse(a.priority.lastAt ?? "") || 0));
-  const count = (f: Filter) => f === "todas" ? rows.length : rows.filter((r) => r.priority.temperature === f).length;
-  const shown = t === "todas" ? rows : rows.filter((r) => r.priority.temperature === t);
+    return { lead, meeting, priority, chat: alerts.get(lead.id), expired: !!meeting?.public_token && linkExpired(meeting.token_expires_at, now) };
+  }).sort((a, b) => pendingFirst(a.chat?.pending.length ?? 0, b.chat?.pending.length ?? 0) || b.priority.score - a.priority.score || (Date.parse(b.priority.lastAt ?? "") || 0) - (Date.parse(a.priority.lastAt ?? "") || 0));
+  const matches = (row: (typeof rows)[number], filter: Filter) => filter === "todas" ||
+    (filter === "perguntas_clone" ? (row.chat?.pending.length ?? 0) > 0 : filter === "chat_24h" ? !!row.chat?.recent : row.priority.temperature === filter);
+  const count = (f: Filter) => rows.filter((row) => matches(row, f)).length;
+  const shown = rows.filter((row) => matches(row, t));
   const woke = rows.filter((r) => r.priority.alert === "reativou");
   const joining = rows.filter((r) => r.priority.alert === "aderir");
 
@@ -77,14 +82,14 @@ function Prioridades() {
 
       {loading && <Card><p className="text-muted-foreground">A carregar prioridades…</p></Card>}
       {failed && <Card><p className="text-destructive">Não foi possível carregar as prioridades.</p><button type="button" onClick={refresh} className={cn(btn.ghost, "mt-3")}>Tentar novamente</button></Card>}
-      {!loading && !failed && shown.length === 0 && <Card><p className="text-muted-foreground">{rows.length === 0 ? "Ainda não há leads em aberto." : "Nenhuma lead com esta temperatura."}</p></Card>}
+      {!loading && !failed && shown.length === 0 && <Card><p className="text-muted-foreground">{rows.length === 0 ? "Ainda não há leads em aberto." : "Nenhuma lead corresponde a este filtro."}</p></Card>}
 
       <ol className="space-y-3">
-        {!loading && !failed && shown.map(({ lead, meeting, priority, expired }, i) => {
+        {!loading && !failed && shown.map(({ lead, meeting, priority, chat, expired }, i) => {
           const whatsapp = leadWhatsAppUrl(lead.phone);
           return (
             <li key={lead.id}>
-              <Card className="p-5">
+              <Card className={cn("p-5", !!chat?.pending.length && "border-warning/50 bg-warning/5")}>
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
                   <div className="text-center">
                     <p className="font-display text-3xl font-bold leading-none" aria-label={`Prioridade ${priority.score} em 100`}>{priority.score}</p>
@@ -95,13 +100,21 @@ function Prioridades() {
                       <h2 className="truncate font-display text-lg font-bold">{lead.restaurant || "Sem nome"}</h2>
                       <span className={cn("inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", TONE[priority.temperature])}>{TEMPERATURE_LABEL[priority.temperature]}</span>
                       <StatusPill label={statusLabel(lead.status)} />
+                      {!!chat?.pending.length && <StatusPill label="Aguardam a tua resposta no chat" />}
                       {expired && <StatusPill label="Link expirado" tone="danger" />}
                     </div>
                     {lead.contact_name && <p className="truncate text-sm text-muted-foreground">{lead.contact_name.trim()}{lead.phone ? ` · ${lead.phone}` : ""}</p>}
+                    {!!chat?.pending.length && <div className="mt-3 space-y-2">{chat.pending.map((conversation) => (
+                      <div key={conversation.id} className="rounded-lg border border-warning/30 p-3">
+                        <p className="whitespace-pre-wrap break-words text-sm">{conversation.pending_question}</p>
+                        <Link to="/leads/$leadId" params={{ leadId: lead.id }} search={{ c: conversation.id }} hash="clone-chat" className="mt-2 inline-flex text-sm font-semibold text-primary">Responder a esta pergunta</Link>
+                      </div>
+                    ))}</div>}
                     <p className="mt-3 text-sm font-semibold">{priority.action}</p>
                     <p className="mt-1 text-sm text-muted-foreground">{priority.reasons.join(" · ")}</p>
                   </div>
                   <div className="col-span-2 flex flex-wrap items-start gap-2 lg:col-span-1 lg:flex-col lg:items-stretch">
+                    {chat && <Link to="/leads/$leadId" params={{ leadId: lead.id }} search={chat.pending[0] ? { c: chat.pending[0].id } : {}} hash="clone-chat" className={btn.ghost}><MessageCircle className="h-4 w-4" /> Abrir Chat</Link>}
                     {whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer" className={btn.primary}><MessageCircle className="h-4 w-4" /> WhatsApp</a>}
                     {lead.phone && <a href={`tel:${lead.phone.replace(/[^\d+]/g, "")}`} className={btn.ghost}><Phone className="h-4 w-4" /> Ligar</a>}
                     {meeting

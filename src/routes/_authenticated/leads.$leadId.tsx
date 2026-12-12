@@ -5,6 +5,7 @@ import { AlertCircle, Bot, MessageSquare, Pencil, Play, Send, Trash2, User } fro
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { activitiesQ, extrasQ, leadMeetingsQ, logActivity, plansQ } from "@/lib/queries";
+import { hasPendingQuestion, MANUAL_REPLY_PATCH } from "@/lib/clone-alerts";
 import { planChangePatch, proposalMeeting } from "@/lib/meeting-edit";
 import { PLAN_KEY } from "@/lib/journey";
 import type { Answers } from "@/lib/discovery";
@@ -16,6 +17,7 @@ import { LogoField } from "@/components/LogoField";
 import { btn, Card, Field, fmtDate, inputCls, TextInput } from "@/components/kit";
 
 export const Route = createFileRoute("/_authenticated/leads/$leadId")({
+  validateSearch: (search: Record<string, unknown>): { c?: string } => typeof search["c"] === "string" ? { c: search["c"] } : {},
   head: () => ({
     meta: [
       { title: "Lead — SQV Sales Studio" },
@@ -31,6 +33,7 @@ export const Route = createFileRoute("/_authenticated/leads/$leadId")({
 
 function LeadPage() {
   const { leadId } = Route.useParams();
+  const { c } = Route.useSearch();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { lead, update, saving } = useLeadDraft(leadId);
@@ -59,7 +62,7 @@ function LeadPage() {
     refetchInterval: 5000,
   });
 
-  const activeConv = conversations[0] ?? null;
+  const activeConv = conversations.find((conversation) => conversation.id === c) ?? conversations.find(hasPendingQuestion) ?? conversations[0] ?? null;
 
   // Consulta das mensagens da conversa ativa
   const { data: messages = [], refetch: refetchMessages } = useQuery({
@@ -86,7 +89,7 @@ function LeadPage() {
     const nextManual = !activeConv.manual;
     const { error } = await supabase
       .from("proposal_conversations")
-      .update({ manual: nextManual, handoff: false })
+      .update({ manual: nextManual })
       .eq("id", activeConv.id);
     if (error) {
       toast.error("Erro ao alterar controlo da conversa.");
@@ -108,10 +111,14 @@ function LeadPage() {
       });
       if (msgErr) throw msgErr;
 
-      await supabase
+      const { error: updateError } = await supabase
         .from("proposal_conversations")
-        .update({ updated_at: new Date().toISOString(), manual: true, handoff: false })
+        .update({ updated_at: new Date().toISOString(), ...MANUAL_REPLY_PATCH })
         .eq("id", activeConv.id);
+      if (updateError) {
+        toast.error("A resposta foi enviada, mas não foi possível resolver o alerta. Atualiza a conversa.");
+      }
+      void qc.invalidateQueries({ queryKey: ["clone-conversations"] });
 
       setReplyText("");
       toast.success("Mensagem enviada para a apresentação da lead.");
@@ -222,6 +229,7 @@ function LeadPage() {
           )}
 
           {/* PAINEL DO CLONE AI: Conversa, Alertas e Assunção Manual */}
+          <section id="clone-chat" className="scroll-mt-6">
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
               <div className="flex items-center gap-2">
@@ -253,8 +261,17 @@ function LeadPage() {
               )}
             </div>
 
+            {conversations.length > 1 && <div className="mt-3">
+              <label htmlFor="clone-conversation" className="text-sm text-muted-foreground">Conversa</label>
+              <select id="clone-conversation" value={activeConv?.id ?? ""} className={inputCls}
+                onChange={(event) => { setReplyText(""); void navigate({ to: "/leads/$leadId", params: { leadId }, search: { c: event.target.value }, hash: "clone-chat" }); }}>
+                {conversations.map((conversation) => <option key={conversation.id} value={conversation.id}>
+                  {hasPendingQuestion(conversation) ? "Pendente · " : ""}{fmtDate(conversation.updated_at)} · {conversation.id.slice(0, 8)}
+                </option>)}
+              </select>
+            </div>}
             {/* Alerta de Pergunta Pendente */}
-            {activeConv?.handoff && (
+            {activeConv && hasPendingQuestion(activeConv) && (
               <div className="mt-3 flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-500">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <div className="flex-1">
@@ -346,6 +363,7 @@ function LeadPage() {
               </div>
             )}
           </Card>
+          </section>
 
           <LeadRadar leadId={leadId} />
 

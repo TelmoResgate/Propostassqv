@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CalendarCheck, FileText, Link2, Plus, Trophy, Users, type LucideIcon } from "lucide-react";
+import { ArrowRight, CalendarCheck, FileText, Link2, Plus, MessageCircle, Trophy, Users, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { leadsQ, meetingsQ } from "@/lib/queries";
+import { leadsQ, meetingsQ, proposalConversationsQ } from "@/lib/queries";
+import { hasPendingQuestion } from "@/lib/clone-alerts";
 import { adherenceByMonth, statusLabel } from "@/lib/sqv";
 import { btn, Card, fmtDate, PageHeader, StatusPill } from "@/components/kit";
 
@@ -12,6 +13,8 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 function Dashboard() {
+  const conversations = useQuery(proposalConversationsQ);
+  const pending = (conversations.data ?? []).filter(hasPendingQuestion);
   const leads = useQuery(leadsQ).data ?? [];
   const meetings = useQuery(meetingsQ).data ?? [];
   const acts = useQuery({
@@ -24,6 +27,7 @@ function Dashboard() {
   const followUp = leads.filter((l) => (l.next_action_date && l.next_action_date <= today) || ["acompanhamento", "link_enviado", "proposta"].includes(l.status)).slice(0, 6);
 
   const stats: { label: string; value: number; icon: LucideIcon; sub?: string }[] = [
+    { label: "Perguntas pendentes do Clone", value: pending.length, icon: MessageCircle },
     { label: "Leads registadas", value: leads.length, icon: Users },
     { label: "Apresentações preparadas", value: meetings.filter((m) => m.status !== "rascunho").length, icon: CalendarCheck },
     { label: "Propostas apresentadas", value: distinct(["proposta_apresentada"]), icon: FileText },
@@ -40,7 +44,7 @@ function Dashboard() {
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Dashboard" sub="A sua atividade comercial num relance."
         actions={<Link to="/nova" className={`${btn.primary} px-7 py-3.5 text-base font-bold uppercase tracking-wide shadow-[var(--shadow-glow)]`}><Plus className="h-5 w-5" /> Nova Apresentação</Link>} />
-      <div className="grid gap-4 md:grid-cols-5">
+      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
         {stats.map((s) => (
           <Card key={s.label} className="p-5">
             <s.icon className="h-5 w-5 text-primary" />
@@ -50,6 +54,25 @@ function Dashboard() {
           </Card>
         ))}
       </div>
+      <Card className="mt-6 border-warning/40 bg-warning/5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-lg font-bold">Alertas do Clone AI</h2>
+          <Link to="/prioridades" search={{ t: "perguntas_clone" }} className={btn.ghost}>Ver perguntas pendentes</Link>
+        </div>
+        {conversations.isLoading ? <p className="mt-3 text-sm text-muted-foreground">A carregar conversas…</p>
+          : conversations.isError ? <p role="alert" className="mt-3 text-sm text-destructive">Não foi possível carregar os alertas. <button onClick={() => void conversations.refetch()} className="underline">Tentar novamente</button></p>
+          : pending.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Não há perguntas à espera da tua resposta.</p>
+          : <ul className="mt-3 divide-y divide-border">{pending.map((conversation) => (
+            <li key={conversation.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="min-w-0">
+                <p className="font-semibold">{leads.find((lead) => lead.id === conversation.lead_id)?.restaurant || "Lead"}</p>
+                <p className="text-xs text-muted-foreground">Última atividade: {fmtDate(conversation.updated_at)}</p>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm">{conversation.pending_question}</p>
+              </div>
+              <Link to="/leads/$leadId" params={{ leadId: conversation.lead_id }} search={{ c: conversation.id }} hash="clone-chat" className={`${btn.primary} self-start`}>Responder na Lead</Link>
+            </li>
+          ))}</ul>}
+      </Card>
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <Card>
           <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-lg font-bold">Últimas apresentações</h2><Link to="/reunioes" className="text-sm text-primary">Ver todas</Link></div>

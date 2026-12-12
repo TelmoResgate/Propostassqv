@@ -60,3 +60,6 @@ use the editor.
 - Keep CRM stage mapping and timing rules in `pipeline.ts` and reuse `moveLead` for board transitions; shared rules preserve the cold-outreach cycle and activity history.
 - Use `proposalMeeting` to resolve the original presentation in CRM views; editing a lead must preserve its first shared link.
 - Charge QR Code and the reservations add-on once per NIF in `computeConfiguredBudget`; resolve which plans bundle reservations only through `reservationsBundled` so every viewer and the PDF agree.
+
+- Keep Clone alert aggregation in `src/lib/clone-alerts.ts` and use `proposalConversationsQ` for dashboard and priorities; pending questions must survive other activity and only resolve after a successful human reply.
+- Link Clone alerts with a conversation search parameter and the chat anchor so older unresolved threads remain reachable.
