@@ -101,11 +101,7 @@ function Wizard() {
                 <TextInput value={lead.contact_name} onChange={(v) => update("contact_name", v)} autoFocus />
               </Field>
               <Field label="Cargo / função">
-                <TextInput
-                  value={lead.contact_role}
-                  onChange={(v) => update("contact_role", v)}
-                  placeholder="Ex.: Proprietário"
-                />
+                <ContactRoleSelect value={lead.contact_role} onChange={(v) => update("contact_role", v)} />
               </Field>
               <Field label="Restaurante ou grupo">
                 <TextInput value={lead.restaurant} onChange={(v) => update("restaurant", v)} />
