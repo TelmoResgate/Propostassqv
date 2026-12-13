@@ -683,15 +683,25 @@ function CustomerSuccessPage() {
                     </div>
 
                     {/* Notas Internas de Onboarding */}
-<div className="pt-2">
-  <label className="text-xs font-medium text-muted-foreground mb-1 block">
-    Notas Internas de Suporte / Particularidades do Restaurante:
-  </label>
-  <textarea
-    rows={2}
-    defaultValue={ob.notes || ""}
-    onBlur={(e) => updateOnboarding(lead, { notes: e.target.value })}
-    placeholder="Ex: Contacto do técnico/gerente, particularidades da ementa e requisitos de equipamento. (Nota de segurança: guarde senhas apenas no seu gestor de senhas)."
-    className={cn(inputCls, "text-xs resize-none")}
-  />
-</div>
+                    <div className="pt-2">
+                      <label className="text-xs font-medium text-muted-foreground mb-1 block">
+                        Notas Internas de Suporte / Particularidades do Restaurante:
+                      </label>
+                      <textarea
+                        rows={2}
+                        defaultValue={ob.notes || ""}
+                        onBlur={(e) => updateOnboarding(lead, { notes: e.target.value })}
+                        placeholder="Ex: Contacto do técnico/gerente, particularidades da ementa e requisitos de equipamento. (Nota de segurança: guarde senhas apenas no seu gestor de senhas)."
+                        className={cn(inputCls, "text-xs resize-none")}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
