@@ -1,8 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
+  AlertTriangle,
   ArrowRight,
   CalendarCheck,
+  Clock,
   FileText,
   Link2,
   Plus,
@@ -19,6 +21,7 @@ import { adherenceByMonth, statusLabel } from "@/lib/sqv";
 import { leadWhatsAppUrl } from "@/lib/presentation-link";
 import { computeSalesIntel } from "@/lib/sales-intel";
 import { proposalMeeting } from "@/lib/meeting-edit";
+import { countBusinessDays, type OnboardingState } from "./customer-success";
 import { Button } from "@/components/ui/button";
 import { btn, Card, fmtDate, PageHeader, StatusPill } from "@/components/kit";
 
@@ -77,6 +80,17 @@ function Dashboard() {
     },
   ];
 
+  // Alertas de Onboarding em Risco (limite de 15 dias úteis após entrega de documentação)
+  const urgentOnboarding = leads
+    .filter((l) => l.status === "confirmada")
+    .map((l) => {
+      const ans = (l.discovery_answers ?? {}) as Record<string, unknown>;
+      const ob = (ans["onboarding"] as OnboardingState) || {};
+      const days = countBusinessDays(ob.docs_received_at);
+      return { lead: l, ob, days };
+    })
+    .filter(({ ob, days }) => !ob.go_live && ob.docs_received && days >= 12);
+
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
@@ -91,6 +105,8 @@ function Dashboard() {
           </Link>
         }
       />
+
+      {/* Cartões Principais do Funil Comercial */}
       <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
         {stats.map((s) => (
           <Card key={s.label} className="p-5">
@@ -101,6 +117,47 @@ function Dashboard() {
           </Card>
         ))}
       </div>
+
+      {/* Alerta de Onboarding em Risco (15 dias úteis) */}
+      {urgentOnboarding.length > 0 && (
+        <Card className="mt-6 border-amber-500/40 bg-amber-500/5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-lg font-bold flex items-center gap-2 text-amber-500">
+              <AlertTriangle className="h-5 w-5" />
+              Atenção ao Prazo de Onboarding ({urgentOnboarding.length})
+            </h2>
+            <Link to="/customer-success" className={btn.ghost}>
+              Ver em Customer Success
+            </Link>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Clientes com documentação completa perto ou acima do limite contratual de 15 dias úteis.
+          </p>
+          <ul className="mt-3 divide-y divide-border">
+            {urgentOnboarding.map(({ lead, days }) => {
+              const isOver = days > 15;
+              return (
+                <li key={lead.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-semibold">{lead.restaurant}</p>
+                    <p
+                      className={`text-xs font-medium flex items-center gap-1 ${isOver ? "text-destructive" : "text-amber-400"}`}
+                    >
+                      <Clock className="h-3.5 w-3.5" />
+                      Dia {days} de 15 dias úteis {isOver ? "(Prazo Contratual Ultrapassado!)" : "(Prazo a Terminar)"}
+                    </p>
+                  </div>
+                  <Link to="/customer-success" className={`${btn.primary} text-xs py-1.5 px-3`}>
+                    Gerir Arranque
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+
+      {/* Bloco de Alertas do Clone AI */}
       <Card className="mt-6 border-warning/40 bg-warning/5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-lg font-bold">Alertas do Clone AI</h2>
@@ -144,6 +201,8 @@ function Dashboard() {
           </ul>
         )}
       </Card>
+
+      {/* Secção Inferior: Últimas Apresentações & Acompanhamento */}
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <Card>
           <div className="mb-4 flex items-center justify-between">
@@ -172,6 +231,7 @@ function Dashboard() {
             ))}
           </div>
         </Card>
+
         <Card>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-display text-lg font-bold">Precisam de acompanhamento</h2>
