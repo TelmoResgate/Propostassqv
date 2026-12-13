@@ -68,11 +68,7 @@ function EstatisticasPage() {
       (await supabase.from("activities").select("type, meeting_id, lead_id, description, created_at")).data ?? [],
   });
 
-  const loading =
-    leadsQuery.isLoading ||
-    meetingsQuery.isLoading ||
-    engagementQuery.isLoading ||
-    plansQuery.isLoading;
+  const loading = leadsQuery.isLoading || meetingsQuery.isLoading || engagementQuery.isLoading || plansQuery.isLoading;
 
   const leads = leadsQuery.data ?? [];
   const meetings = meetingsQuery.data ?? [];
@@ -87,7 +83,7 @@ function EstatisticasPage() {
   const adherence = adherenceByMonth(leads, acts);
   const confirmedLeads = leads.filter((l) => l.status === "confirmada");
   const confirmedMRR = confirmedLeads.reduce((acc, l) => {
-    const p = l.recommended_plan ? planPrices.get(l.recommended_plan) ?? defaultMonthly : defaultMonthly;
+    const p = l.recommended_plan ? (planPrices.get(l.recommended_plan) ?? defaultMonthly) : defaultMonthly;
     return acc + p;
   }, 0);
 
@@ -95,7 +91,7 @@ function EstatisticasPage() {
     ["apresentada", "link_enviado", "proposta", "acompanhamento"].includes(l.status),
   );
   const pipelineMRR = activePipelineLeads.reduce((acc, l) => {
-    const p = l.recommended_plan ? planPrices.get(l.recommended_plan) ?? defaultMonthly : defaultMonthly;
+    const p = l.recommended_plan ? (planPrices.get(l.recommended_plan) ?? defaultMonthly) : defaultMonthly;
     return acc + p;
   }, 0);
 
@@ -117,7 +113,7 @@ function EstatisticasPage() {
 
   const now = new Date();
   const scoredLeads = leads
-    .filter((l) => l.status !== "nao_avancou")
+    .filter((l) => l.status !== "nao_avancou" && l.status !== "confirmada")
     .map((lead) => {
       const eng = byLead.get(lead.id) ?? NO_ENGAGEMENT;
       const intent = leadIntent(
@@ -180,7 +176,8 @@ function EstatisticasPage() {
             <Trophy className="h-5 w-5 text-emerald-500" />
           </div>
           <p className="mt-2 font-display text-3xl font-bold text-foreground">
-            {confirmedMRR.toLocaleString("pt-PT")} € <span className="text-xs font-normal text-muted-foreground">/ mês</span>
+            {confirmedMRR.toLocaleString("pt-PT")} €{" "}
+            <span className="text-xs font-normal text-muted-foreground">/ mês</span>
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {confirmedLeads.length} {confirmedLeads.length === 1 ? "adesão confirmada" : "adesões confirmadas"}
@@ -193,11 +190,10 @@ function EstatisticasPage() {
             <DollarSign className="h-5 w-5 text-primary" />
           </div>
           <p className="mt-2 font-display text-3xl font-bold text-foreground">
-            {pipelineMRR.toLocaleString("pt-PT")} € <span className="text-xs font-normal text-muted-foreground">/ mês</span>
+            {pipelineMRR.toLocaleString("pt-PT")} €{" "}
+            <span className="text-xs font-normal text-muted-foreground">/ mês</span>
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {activePipelineLeads.length} propostas em negociação
-          </p>
+          <p className="mt-1 text-xs text-muted-foreground">{activePipelineLeads.length} propostas em negociação</p>
         </Card>
 
         <Card className="p-5">
@@ -205,9 +201,7 @@ function EstatisticasPage() {
             <p className="text-sm font-medium text-muted-foreground">Adesões Este Mês</p>
             <CheckCircle2 className="h-5 w-5 text-primary" />
           </div>
-          <p className="mt-2 font-display text-3xl font-bold text-foreground">
-            {adherence.thisMonth}
-          </p>
+          <p className="mt-2 font-display text-3xl font-bold text-foreground">{adherence.thisMonth}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             Mês passado: {adherence.lastMonth} · Histórico: {adherence.total}
           </p>
@@ -218,9 +212,7 @@ function EstatisticasPage() {
             <p className="text-sm font-medium text-muted-foreground">Taxa Link → Adesão</p>
             <ArrowUpRight className="h-5 w-5 text-emerald-500" />
           </div>
-          <p className="mt-2 font-display text-3xl font-bold text-foreground">
-            {convConfirmed}%
-          </p>
+          <p className="mt-2 font-display text-3xl font-bold text-foreground">{convConfirmed}%</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {confirmedCount} fechadas em {linksSentCount} propostas interativas
           </p>
@@ -230,7 +222,9 @@ function EstatisticasPage() {
       {/* 2. RADAR TÉRMICO DE LEADS */}
       <div className="mt-8">
         <h2 className="font-display text-xl font-bold">Radar Térmico do Pipeline</h2>
-        <p className="text-sm text-muted-foreground">Classificação em tempo real pelo interesse e atividade na proposta.</p>
+        <p className="text-sm text-muted-foreground">
+          Classificação em tempo real pelo interesse e atividade na proposta.
+        </p>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card className="border-destructive/30 bg-destructive/5 p-4">
@@ -247,9 +241,7 @@ function EstatisticasPage() {
 
           <Card className="border-amber-500/30 bg-amber-500/5 p-4">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-semibold text-amber-500">
-                ⚡ Quentes (60–79)
-              </span>
+              <span className="flex items-center gap-1.5 font-semibold text-amber-500">⚡ Quentes (60–79)</span>
               <span className="font-display text-2xl font-bold text-amber-500">{tempCounts.quente}</span>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
@@ -259,21 +251,15 @@ function EstatisticasPage() {
 
           <Card className="border-primary/30 bg-primary/5 p-4">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-semibold text-primary">
-                ☕ Mornas (40–59)
-              </span>
+              <span className="flex items-center gap-1.5 font-semibold text-primary">☕ Mornas (40–59)</span>
               <span className="font-display text-2xl font-bold text-primary">{tempCounts.morno}</span>
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">
-              Consultaram a proposta mas sem interação profunda.
-            </p>
+            <p className="mt-2 text-xs text-muted-foreground">Consultaram a proposta mas sem interação profunda.</p>
           </Card>
 
           <Card className="border-border bg-card p-4">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-semibold text-muted-foreground">
-                ❄️ Frias (&lt;40)
-              </span>
+              <span className="flex items-center gap-1.5 font-semibold text-muted-foreground">❄️ Frias (&lt;40)</span>
               <span className="font-display text-2xl font-bold text-muted-foreground">{tempCounts.frio}</span>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
@@ -334,7 +320,10 @@ function EstatisticasPage() {
             const waUrl =
               intel?.scripts[0]?.waUrl ??
               (lead.phone
-                ? leadWhatsAppUrl(lead.phone, `Olá! Gostaria de falar consigo sobre a proposta SQV para ${lead.restaurant || "o seu restaurante"}.`)
+                ? leadWhatsAppUrl(
+                    lead.phone,
+                    `Olá! Gostaria de falar consigo sobre a proposta SQV para ${lead.restaurant || "o seu restaurante"}.`,
+                  )
                 : undefined);
 
             return (
@@ -351,7 +340,14 @@ function EstatisticasPage() {
                     >
                       {lead.restaurant || "Sem nome"}
                     </Link>
-                    <span className={cn("rounded-full border px-2 py-0.5 text-xs font-semibold", tone.bg, tone.text, tone.border)}>
+                    <span
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 text-xs font-semibold",
+                        tone.bg,
+                        tone.text,
+                        tone.border,
+                      )}
+                    >
                       {TEMPERATURE_LABEL[priority.temperature]} · {priority.score} pts
                     </span>
                     <StatusPill label={statusLabel(lead.status)} />
@@ -375,7 +371,12 @@ function EstatisticasPage() {
 
                 <div className="flex shrink-0 items-center gap-1">
                   {waUrl ? (
-                    <Button asChild variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-emerald-500">
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-emerald-500"
+                    >
                       <a href={waUrl} target="_blank" rel="noreferrer" title="WhatsApp Web com guião">
                         <MessageCircle className="h-4 w-4" />
                       </a>
@@ -387,7 +388,12 @@ function EstatisticasPage() {
                   )}
 
                   {telHref ? (
-                    <Button asChild variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary">
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-primary"
+                    >
                       <a href={telHref} title="Ligar diretamente">
                         <Phone className="h-4 w-4" />
                       </a>

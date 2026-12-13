@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedBibliotecaRouteImport } from './routes/_authenticated/biblioteca'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
+import { Route as AuthenticatedCustomerSuccessRouteImport } from './routes/_authenticated/customer-success'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedEstatisticasRouteImport } from './routes/_authenticated/estatisticas'
 import { Route as AuthenticatedNovaRouteImport } from './routes/_authenticated/nova'
@@ -51,6 +52,12 @@ const AuthenticatedConfiguracoesRoute =
   AuthenticatedConfiguracoesRouteImport.update({
     id: '/configuracoes',
     path: '/configuracoes',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCustomerSuccessRoute =
+  AuthenticatedCustomerSuccessRouteImport.update({
+    id: '/customer-success',
+    path: '/customer-success',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
@@ -129,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/biblioteca': typeof AuthenticatedBibliotecaRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/customer-success': typeof AuthenticatedCustomerSuccessRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/estatisticas': typeof AuthenticatedEstatisticasRoute
   '/nova': typeof AuthenticatedNovaRoute
@@ -148,6 +156,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/biblioteca': typeof AuthenticatedBibliotecaRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/customer-success': typeof AuthenticatedCustomerSuccessRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/estatisticas': typeof AuthenticatedEstatisticasRoute
   '/nova': typeof AuthenticatedNovaRoute
@@ -169,6 +178,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/_authenticated/biblioteca': typeof AuthenticatedBibliotecaRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
+  '/_authenticated/customer-success': typeof AuthenticatedCustomerSuccessRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/estatisticas': typeof AuthenticatedEstatisticasRoute
   '/_authenticated/nova': typeof AuthenticatedNovaRoute
@@ -190,6 +200,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/biblioteca'
     | '/configuracoes'
+    | '/customer-success'
     | '/dashboard'
     | '/estatisticas'
     | '/nova'
@@ -209,6 +220,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/biblioteca'
     | '/configuracoes'
+    | '/customer-success'
     | '/dashboard'
     | '/estatisticas'
     | '/nova'
@@ -229,6 +241,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/_authenticated/biblioteca'
     | '/_authenticated/configuracoes'
+    | '/_authenticated/customer-success'
     | '/_authenticated/dashboard'
     | '/_authenticated/estatisticas'
     | '/_authenticated/nova'
@@ -288,6 +301,13 @@ declare module '@tanstack/react-router' {
       path: '/configuracoes'
       fullPath: '/configuracoes'
       preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/customer-success': {
+      id: '/_authenticated/customer-success'
+      path: '/customer-success'
+      fullPath: '/customer-success'
+      preLoaderRoute: typeof AuthenticatedCustomerSuccessRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard': {
@@ -387,6 +407,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedBibliotecaRoute: typeof AuthenticatedBibliotecaRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
+  AuthenticatedCustomerSuccessRoute: typeof AuthenticatedCustomerSuccessRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedEstatisticasRoute: typeof AuthenticatedEstatisticasRoute
   AuthenticatedNovaRoute: typeof AuthenticatedNovaRoute
@@ -402,6 +423,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedBibliotecaRoute: AuthenticatedBibliotecaRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
+  AuthenticatedCustomerSuccessRoute: AuthenticatedCustomerSuccessRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedEstatisticasRoute: AuthenticatedEstatisticasRoute,
   AuthenticatedNovaRoute: AuthenticatedNovaRoute,
