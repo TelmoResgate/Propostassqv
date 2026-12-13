@@ -265,6 +265,8 @@ function LeadPage() {
         <ProposalLink
           leadId={leadId}
           restaurant={lead.restaurant}
+          contactName={lead.contact_name}
+          email={lead.email}
           meeting={proposal}
           status={lead.status}
           phone={lead.phone}
