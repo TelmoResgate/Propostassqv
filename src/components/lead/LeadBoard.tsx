@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useDraggable, useDroppable } from "@dnd-kit/core";
+import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import {
+  ChevronLeft,
+  ChevronRight,
   Phone,
   MessageCircle,
   Presentation,
@@ -21,22 +23,27 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { LEAD_STATUSES, isStalled, statusLabel, stageOf, daysInStage } from "@/lib/sqv";
+import { LEAD_STATUSES, statusLabel } from "@/lib/sqv";
+import { daysInStage, isHot, isStalled, stageOf, statusForDrop, STAGES } from "@/lib/pipeline";
+import { proposalMeeting } from "@/lib/meeting-edit";
 import { leadWhatsAppUrl } from "@/lib/presentation-link";
 import { computeSalesIntel } from "@/lib/sales-intel";
-import type { Lead, ProposalMeeting } from "@/types";
+import type { Lead, Meeting } from "@/lib/queries";
+
+type Signal = { lead_id: string; last_at: string | null; reactivated_at: string | null };
+type Props = { leads: Lead[]; meetings: Meeting[]; signals: Signal[]; pendingId: string | null; onMove: (lead: Lead, status: string) => void };
 
 interface LeadCardProps {
   lead: Lead;
-  meeting?: ProposalMeeting;
+  meeting: Meeting | null | undefined;
   hot?: boolean;
   onMove: (lead: Lead, status: string) => void;
   pending?: boolean;
 }
 
 export function LeadCard({ lead, meeting, hot, onMove, pending }: LeadCardProps) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id });
-  const name = lead.restaurant_name;
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id, disabled: pending ?? false });
+  const name = lead.restaurant || "Sem nome";
   const since = lead.stage_changed_at || lead.updated_at;
   const stalled = isStalled(lead.status, since);
 
@@ -210,51 +217,50 @@ function DropArea({ id, children, className }: { id: string; children: React.Rea
   );
 }
 
-export function LeadBoard({
-  leads,
-  meetings,
-  hotLeadIds,
-  onMove,
-  pendingLeadId,
-}: {
-  leads: Lead[];
-  meetings?: ProposalMeeting[];
-  hotLeadIds: Set<string>;
-  onMove: (lead: Lead, status: string) => void;
-  pendingLeadId?: string;
-}) {
-  const meetingsByLead = new Map<string, ProposalMeeting>();
-  meetings?.forEach((m) => {
-    if (!meetingsByLead.has(m.lead_id)) meetingsByLead.set(m.lead_id, m);
-  });
-
+export function LeadBoard({ leads, meetings, signals, pendingId, onMove }: Props) {
+  const [closedOpen, setClosedOpen] = useState(false);
+  const [outcome, setOutcome] = useState("confirmada");
+  const [dragId, setDragId] = useState<string | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
+  const end = ({ active, over }: DragEndEvent) => {
+    setDragId(null);
+    const lead = leads.find((l) => l.id === active.id);
+    if (!lead || !over) return;
+    const target = String(over.id);
+    const status = statusForDrop(target, lead.status);
+    if (status !== lead.status) onMove(lead, status);
+  };
+  const tile = (lead: Lead) => {
+    const e = signals.find((s) => s.lead_id === lead.id);
+    return <LeadCard key={lead.id} lead={lead} meeting={proposalMeeting(meetings.filter((m) => m.lead_id === lead.id))} hot={isHot(e ? { lastAt: e.last_at, reactivatedAt: e.reactivated_at } : null)} pending={pendingId !== null} onMove={onMove} />;
+  };
+  const closed = leads.filter((l) => stageOf(l.status) === "concluidas");
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-      {LEAD_STATUSES.map((status) => {
-        const columnLeads = leads.filter((l) => l.status === status.id);
-        return (
-          <div key={status.id} className="flex flex-col rounded-xl border border-border bg-muted/40 p-3">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-semibold">{status.label}</h3>
-              <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                {columnLeads.length}
-              </span>
-            </div>
-            <DropArea id={status.id} className="flex flex-1 flex-col gap-2.5">
-              {columnLeads.map((lead) => (
-                <LeadCard
-                  key={lead.id}
-                  lead={lead}
-                  meeting={meetingsByLead.get(lead.id)}
-                  hot={hotLeadIds.has(lead.id)}
-                  onMove={onMove}
-                  pending={pendingLeadId === lead.id}
-                />
-              ))}
-            </DropArea>
-          </div>
-        );
-      })}
-    </div>
+    <DndContext sensors={sensors} collisionDetection={(args) => args.pointerCoordinates ? pointerWithin(args) : rectIntersection(args)} onDragStart={({ active }) => setDragId(String(active.id))} onDragCancel={() => setDragId(null)} onDragEnd={end}>
+      <div className="overflow-x-auto pb-4" role="region" aria-label="Quadro das leads" tabIndex={0}>
+        <div className={cn("grid min-w-[940px] items-start gap-3", closedOpen ? "grid-cols-[repeat(5,minmax(210px,1fr))]" : "grid-cols-[repeat(4,minmax(210px,1fr))_56px]")}>
+          {STAGES.filter((s) => s.id !== "concluidas").map((stage) => {
+            const rows = leads.filter((l) => stageOf(l.status) === stage.id);
+            return <section key={stage.id} aria-label={stage.label} className="min-w-0">
+              <header className="mb-3 flex min-h-14 items-center justify-between gap-2 border-b border-border px-1 pb-3"><h2 className="text-sm font-semibold">{stage.label}</h2><span className="text-sm text-muted-foreground">{rows.length}</span></header>
+              <DropArea id={stage.id} className="space-y-3">{rows.map(tile)}{rows.length === 0 && <p className="py-8 text-center text-xs text-muted-foreground">Sem leads</p>}</DropArea>
+            </section>;
+          })}
+          <section aria-label="Concluídas" className="min-w-0">
+            <Button variant="ghost" className={cn("mb-3 h-14 w-full justify-between gap-1 border-b border-border", !closedOpen && "px-1")} onClick={() => setClosedOpen(!closedOpen)} aria-expanded={closedOpen} aria-label={closedOpen ? "Recolher concluídas" : `Expandir concluídas (${closed.length})`} title="Concluídas">
+              {closedOpen ? <><span>Concluídas · {closed.length}</span><ChevronRight /></> : <><ChevronLeft /><span>{closed.length}</span></>}
+            </Button>
+            {!closedOpen && <p className="text-center text-xs text-muted-foreground [writing-mode:vertical-rl] mx-auto">Concluídas</p>}
+            {closedOpen && <>
+              <div className="mb-3 grid grid-cols-2 gap-1">
+                {[{ id: "confirmada", label: "Confirmada" }, { id: "nao_avancou", label: "Não avançou" }].map((o) => <DropArea key={o.id} id={`outcome-tab:${o.id}`} className="min-h-0 p-0"><Button className="w-full px-1" size="sm" variant={outcome === o.id ? "secondary" : "ghost"} aria-pressed={outcome === o.id} onClick={() => setOutcome(o.id)}>{o.label} · {closed.filter((l) => l.status === o.id).length}</Button></DropArea>)}
+              </div>
+              <DropArea id={`outcome:${outcome}`} className="space-y-3">{closed.filter((l) => l.status === outcome).map(tile)}{!closed.some((l) => l.status === outcome) && <p className="py-8 text-center text-xs text-muted-foreground">Sem leads</p>}</DropArea>
+            </>}
+          </section>
+        </div>
+      </div>
+      <DragOverlay>{dragId && <div className="max-w-64 rounded-lg border border-primary bg-card p-4 font-semibold shadow-lg">{leads.find((l) => l.id === dragId)?.restaurant || "Lead"}</div>}</DragOverlay>
+    </DndContext>
   );
 }
