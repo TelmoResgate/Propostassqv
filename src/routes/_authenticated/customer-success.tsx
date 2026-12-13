@@ -16,7 +16,6 @@ import {
   Rocket,
   Search,
   Store,
-  Utensils,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { btn, inputCls } from "@/components/kit";
@@ -75,7 +74,6 @@ export function countBusinessDays(startDateStr?: string | null): number {
 
   let count = 0;
   const cur = new Date(start);
-  // Não conta o próprio dia de início como dia concluído se for hoje
   while (cur <= end) {
     const day = cur.getDay();
     const mmDd = `${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
@@ -297,7 +295,6 @@ function CustomerSuccessPage() {
             const ob = getOnboarding(lead);
             const done = completedCount(ob);
             const isExpanded = expandedId === lead.id;
-            const meeting = proposalMeeting(meetings.filter((m) => m.lead_id === lead.id));
             const budgetInfo = getLeadBudget(lead);
             const digits = (lead.phone ?? "").replace(/\D/g, "");
             const telHref = digits ? `tel:+${digits.startsWith("351") ? digits : "351" + digits}` : undefined;
@@ -479,7 +476,7 @@ function CustomerSuccessPage() {
                             }
                             className="mt-1 h-4 w-4 rounded border-border text-emerald-600 focus:ring-emerald-500"
                           />
-                          <div className="space-y-1">
+                          <div className="space-y-1 w-full">
                             <span className="text-sm font-semibold text-foreground flex items-center gap-1.5">
                               1. Documentação & Menu Recebidos
                               {ob.docs_received ? (
@@ -491,10 +488,24 @@ function CustomerSuccessPage() {
                             <p className="text-xs text-muted-foreground">
                               Ementa completa, fotografias dos pratos e dados da empresa recebidos.
                             </p>
-                            {ob.docs_received_at ? (
-                              <p className="text-[11px] text-emerald-500 font-medium">
-                                Recebido a {new Date(ob.docs_received_at).toLocaleDateString("pt-PT")}
-                              </p>
+                            {ob.docs_received ? (
+                              <div className="pt-1 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                <span className="text-[11px] text-emerald-500 font-medium">Recebido a:</span>
+                                <input
+                                  type="date"
+                                  value={
+                                    ob.docs_received_at
+                                      ? ob.docs_received_at.slice(0, 10)
+                                      : new Date().toISOString().slice(0, 10)
+                                  }
+                                  onChange={(e) =>
+                                    updateOnboarding(lead, {
+                                      docs_received_at: e.target.value ? new Date(e.target.value).toISOString() : null,
+                                    })
+                                  }
+                                  className={cn(inputCls, "h-7 text-xs w-auto py-0 px-2")}
+                                />
+                              </div>
                             ) : (
                               <p className="text-[11px] text-amber-500/90">
                                 O prazo oficial de 15 dias só arranca após este passo.
@@ -623,15 +634,27 @@ function CustomerSuccessPage() {
                             className="mt-1 h-5 w-5 rounded border-border text-emerald-600 focus:ring-emerald-500"
                           />
                           <div className="space-y-2 w-full">
-                            <div className="flex items-center justify-between">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-sm font-bold text-foreground flex items-center gap-2">
                                 <Rocket className="h-4 w-4 text-emerald-500" />
                                 5. Go-Live: Loja Pronta a Vender Online!
                               </span>
-                              {ob.go_live_at && (
-                                <span className="text-xs text-emerald-500 font-medium">
-                                  No ar desde {new Date(ob.go_live_at).toLocaleDateString("pt-PT")}
-                                </span>
+                              {ob.go_live && (
+                                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                  <span className="text-[11px] text-emerald-500 font-medium">No ar desde:</span>
+                                  <input
+                                    type="date"
+                                    value={
+                                      ob.go_live_at ? ob.go_live_at.slice(0, 10) : new Date().toISOString().slice(0, 10)
+                                    }
+                                    onChange={(e) =>
+                                      updateOnboarding(lead, {
+                                        go_live_at: e.target.value ? new Date(e.target.value).toISOString() : null,
+                                      })
+                                    }
+                                    className={cn(inputCls, "h-7 text-xs w-auto py-0 px-2")}
+                                  />
+                                </div>
                               )}
                             </div>
                             <p className="text-xs text-muted-foreground">
