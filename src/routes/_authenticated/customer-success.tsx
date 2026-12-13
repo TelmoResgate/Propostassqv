@@ -699,7 +699,6 @@ function CustomerSuccessPage() {
     Não guarde aqui palavras-passe: use o gestor de palavras-passe.
   </p>
 </div>
-
                 )}
               </div>
             );
