@@ -378,7 +378,7 @@ function CustomerSuccessPage() {
                         className="h-8 w-8 text-muted-foreground hover:text-emerald-500"
                         title="Enviar WhatsApp de acompanhamento"
                       >
-                        <a href={waUrl} target="_blank" rel="noopener noreferrer">
+                        <a href={waUrl ?? undefined} target="_blank" rel="noopener noreferrer">
                           <MessageCircle className="h-4 w-4" />
                         </a>
                       </Button>
