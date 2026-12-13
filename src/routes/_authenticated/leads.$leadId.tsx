@@ -1,4 +1,3 @@
-import { ContactRoleSelect } from "@/components/lead/ContactRoleSelect";
 import { SalesIntelCard } from "@/components/lead/SalesIntelCard";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -501,11 +500,7 @@ function LeadPage() {
                 />
               </Field>
               <Field label="Cargo">
-                <TextInput
-                  value={lead.contact_role ?? ""}
-                  onChange={(v) => update("contact_role", v || null)}
-                  placeholder="Ex: Proprietário / Gerente"
-                />
+                <ContactRoleSelect value={lead.contact_role} onChange={(v) => update("contact_role", v)} />
               </Field>
               <Field label="Telefone">
                 <TextInput
