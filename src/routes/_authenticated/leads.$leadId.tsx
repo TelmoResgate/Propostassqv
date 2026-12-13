@@ -1,4 +1,5 @@
 import { SalesIntelCard } from "@/components/lead/SalesIntelCard";
+import { ContactRoleSelect } from "@/components/lead/ContactRoleSelect";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
