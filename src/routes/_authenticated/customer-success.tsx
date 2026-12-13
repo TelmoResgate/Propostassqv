@@ -695,4 +695,3 @@ function CustomerSuccessPage() {
     className={cn(inputCls, "text-xs resize-none")}
   />
 </div>
-
