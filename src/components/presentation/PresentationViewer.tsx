@@ -155,7 +155,7 @@ export function PresentationViewer({
   const simulationKey = JSON.stringify([id ?? null, data.calc]);
   useEffect(() => {
     simulationRef.current?.({ slide: id ?? null, calc: data.calc });
-  }, [simulationKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [simulationKey]);
   // Behaviour telemetry: time per slide, link clicks and video plays (only when onTrack is given).
   const rootRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef(onTrack);
@@ -258,7 +258,7 @@ export function PresentationViewer({
         )}
       </main>
       <footer
-        className="mx-auto flex w-full max-w-7xl items-center justify-center px-5 py-6"
+        className="mx-auto flex w-full max-w-7xl flex-col items-center justify-center gap-3 px-5 py-6"
         aria-label="Navegação da apresentação"
       >
         <div className="inline-flex items-center gap-4 rounded-full border border-border/80 bg-card/95 px-4 py-2 shadow-md backdrop-blur">
@@ -288,6 +288,20 @@ export function PresentationViewer({
             <ArrowRight className="h-5 w-5" />
           </Button>
         </div>
+
+        {/* Nota de RGPD sob a navegação */}
+        <p className="text-center text-xs text-muted-foreground/80">
+          A navegação neste documento é registada de forma confidencial pela SQV ao abrigo do RGPD para personalização
+          da proposta.{" "}
+          <a
+            href="https://sistemaquevende.pt/privacidade"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium underline underline-offset-2 hover:text-foreground"
+          >
+            Política de Privacidade
+          </a>
+        </p>
 
         {/* Acessibilidade para navegação direta e leitores de ecrã */}
         <div className="sr-only">
