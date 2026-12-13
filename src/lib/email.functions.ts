@@ -19,11 +19,11 @@ export const sendProposalEmailFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     return sendProposalEmailServer({
       to: data.to,
-      subject: data.subject,
       restaurant: data.restaurant,
-      contactName: data.contactName,
       proposalUrl: data.proposalUrl,
-      customMessage: data.customMessage,
-      useTestSender: data.useTestSender,
+      ...(data.subject !== undefined ? { subject: data.subject } : {}),
+      ...(data.contactName !== undefined ? { contactName: data.contactName } : {}),
+      ...(data.customMessage !== undefined ? { customMessage: data.customMessage } : {}),
+      ...(data.useTestSender !== undefined ? { useTestSender: data.useTestSender } : {}),
     });
   });

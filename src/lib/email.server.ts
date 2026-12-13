@@ -27,12 +27,7 @@ export async function sendProposalEmailServer(payload: SendEmailPayload): Promis
   }
 
   const subject = payload.subject || `Proposta Estratégica SQV — ${payload.restaurant}`;
-  const html = renderProposalEmailHtml({
-    restaurant: payload.restaurant,
-    contactName: payload.contactName,
-    proposalUrl: payload.proposalUrl,
-    customMessage: payload.customMessage,
-  });
+  const html = renderProposalEmailHtml(payload);
 
   // Até o IT validar o domínio na segunda-feira, pode ser forçado onboarding@resend.dev para testes à tua própria caixa
   const sender = payload.useTestSender
