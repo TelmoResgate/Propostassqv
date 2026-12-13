@@ -19,12 +19,14 @@ import {
   Utensils,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { btn, cardCls, inputCls } from "@/components/kit";
+import { btn, inputCls } from "@/components/kit";
 import { leadsQ, meetingsQ, plansQ } from "@/lib/queries";
-import { proposalMeeting } from "@/lib/pipeline";
+import { proposalMeeting } from "@/lib/meeting-edit";
 import { leadWhatsAppUrl } from "@/lib/presentation-link";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import type { Json } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/_authenticated/customer-success")({
   head: () => ({
@@ -38,14 +40,14 @@ export const Route = createFileRoute("/_authenticated/customer-success")({
 
 export interface OnboardingState {
   docs_received?: boolean;
-  docs_received_at?: string;
+  docs_received_at?: string | null;
   store_configured?: boolean;
   domain_setup?: boolean;
   domain_name?: string;
   domain_type?: "apontamento" | "compra_sqv";
   credentials_sent?: boolean;
   go_live?: boolean;
-  go_live_at?: string;
+  go_live_at?: string | null;
   store_url?: string;
   notes?: string;
 }
@@ -69,9 +71,9 @@ function countBusinessDays(startDateStr?: string | null): number {
 
 function CustomerSuccessPage() {
   const qc = useQueryClient();
-  const leadsQuery = useQuery(leadsQ());
-  const plansQuery = useQuery(plansQ());
-  const meetingsQuery = useQuery(meetingsQ());
+  const leadsQuery = useQuery(leadsQ);
+  const plansQuery = useQuery(plansQ);
+  const meetingsQuery = useQuery(meetingsQ);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"todos" | "onboarding" | "no_ar">("todos");
@@ -99,7 +101,7 @@ function CustomerSuccessPage() {
 
   const getOnboarding = (l: (typeof confirmedLeads)[number]): OnboardingState => {
     const ans = (l.discovery_answers ?? {}) as Record<string, unknown>;
-    return (ans.onboarding as OnboardingState) || {};
+    return (ans["onboarding"] as OnboardingState) || {};
   };
 
   const completedCount = (ob: OnboardingState): number => {
@@ -123,7 +125,7 @@ function CustomerSuccessPage() {
     if (!search.trim()) return true;
     const term = search.toLowerCase();
     return (
-      l.restaurant.toLowerCase().includes(term) ||
+      (l.restaurant ?? "").toLowerCase().includes(term) ||
       (l.location ?? "").toLowerCase().includes(term) ||
       (l.contact_name ?? "").toLowerCase().includes(term)
     );
@@ -131,14 +133,14 @@ function CustomerSuccessPage() {
 
   const toggleStep = async (leadId: string, currentAnswers: Record<string, unknown> | null, patch: Partial<OnboardingState>) => {
     const existing = (currentAnswers ?? {}) as Record<string, unknown>;
-    const currentOnboarding = (existing.onboarding as OnboardingState) || {};
+    const currentOnboarding = (existing["onboarding"] as OnboardingState) || {};
     const updatedOnboarding = { ...currentOnboarding, ...patch };
     const updatedAnswers = { ...existing, onboarding: updatedOnboarding };
 
     try {
       const { error } = await supabase
         .from("leads")
-        .update({ discovery_answers: updatedAnswers, updated_at: new Date().toISOString() })
+        .update({ discovery_answers: updatedAnswers as NonNullable<Json>, updated_at: new Date().toISOString() })
         .eq("id", leadId);
 
       if (error) throw error;
@@ -166,22 +168,22 @@ function CustomerSuccessPage() {
 
       {/* Cockpit de Indicadores */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className={cardCls("p-4")}>
+        <div className={cn("rounded-2xl border border-border bg-card", "p-4")}>
           <p className="text-xs uppercase tracking-wider text-muted-foreground">Clientes Ativos</p>
           <p className="mt-1 font-display text-2xl font-bold text-foreground">{confirmedLeads.length}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">Contratos fechados</p>
         </div>
-        <div className={cardCls("p-4 border-amber-500/30 bg-amber-500/5")}>
+        <div className={cn("rounded-2xl border border-border bg-card", "p-4 border-amber-500/30 bg-amber-500/5")}>
           <p className="text-xs uppercase tracking-wider text-amber-500 font-semibold">Em Onboarding</p>
           <p className="mt-1 font-display text-2xl font-bold text-amber-500">{inOnboardingCount}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">A preparar loja / domínio</p>
         </div>
-        <div className={cardCls("p-4 border-emerald-500/30 bg-emerald-500/5")}>
+        <div className={cn("rounded-2xl border border-border bg-card", "p-4 border-emerald-500/30 bg-emerald-500/5")}>
           <p className="text-xs uppercase tracking-wider text-emerald-500 font-semibold">Lojas no Ar (Go-Live)</p>
           <p className="mt-1 font-display text-2xl font-bold text-emerald-500">{liveCount}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">A faturar 0% comissões</p>
         </div>
-        <div className={cardCls("p-4 border-primary/30 bg-primary/5")}>
+        <div className={cn("rounded-2xl border border-border bg-card", "p-4 border-primary/30 bg-primary/5")}>
           <p className="text-xs uppercase tracking-wider text-primary font-semibold">MRR em Carteira</p>
           <p className="mt-1 font-display text-2xl font-bold text-primary">{totalMRR.toLocaleString("pt-PT")} €</p>
           <p className="mt-0.5 text-xs text-muted-foreground">Receita mensal recorrente</p>
@@ -197,7 +199,7 @@ function CustomerSuccessPage() {
             placeholder="Pesquisar restaurante ou responsável…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className={inputCls("pl-9 py-1.5 text-sm")}
+            className={cn(inputCls, "pl-9 py-1.5 text-sm")}
           />
         </div>
         <div className="flex gap-1 rounded-lg border border-border p-1 bg-muted/20">
@@ -224,7 +226,7 @@ function CustomerSuccessPage() {
 
       {/* Lista de Clientes com Checklist Expansível */}
       {filtered.length === 0 ? (
-        <div className={cardCls("p-8 text-center")}>
+        <div className={cn("rounded-2xl border border-border bg-card", "p-8 text-center")}>
           <p className="text-muted-foreground">Nenhum cliente encontrado com os filtros selecionados.</p>
         </div>
       ) : (
@@ -241,7 +243,7 @@ function CustomerSuccessPage() {
             const businessDays = countBusinessDays(ob.docs_received_at);
 
             return (
-              <div key={lead.id} className={cardCls("transition border-border hover:border-border/80 overflow-hidden")}>
+              <div key={lead.id} className={cn("rounded-2xl border border-border bg-card", "transition border-border hover:border-border/80 overflow-hidden")}>
                 {/* Linha Resumida (Clicável para expandir) */}
                 <div
                   onClick={() => setExpandedId(isExpanded ? null : lead.id)}
@@ -374,7 +376,7 @@ function CustomerSuccessPage() {
                                     docs_received: e.target.checked,
                                     docs_received_at: e.target.checked
                                       ? ob.docs_received_at || new Date().toISOString()
-                                      : undefined,
+                                      : null,
                                   })
                                 }
                                 className="h-4 w-4 rounded accent-primary cursor-pointer"
@@ -473,7 +475,7 @@ function CustomerSuccessPage() {
                                 domain_name: e.target.value,
                               })
                             }
-                            className={inputCls("py-1 text-xs")}
+                            className={cn(inputCls, "py-1 text-xs")}
                           />
                         </div>
                       </div>
@@ -523,7 +525,7 @@ function CustomerSuccessPage() {
                             onChange={(e) =>
                               toggleStep(lead.id, lead.discovery_answers as Record<string, unknown>, {
                                 go_live: e.target.checked,
-                                go_live_at: e.target.checked ? ob.go_live_at || new Date().toISOString() : undefined,
+                                go_live_at: e.target.checked ? ob.go_live_at || new Date().toISOString() : null,
                               })
                             }
                             className="h-4 w-4 rounded accent-emerald-500 cursor-pointer"
@@ -545,7 +547,7 @@ function CustomerSuccessPage() {
                               store_url: e.target.value,
                             })
                           }
-                          className={inputCls("py-1 text-xs max-w-xs")}
+                          className={cn(inputCls, "py-1 text-xs max-w-xs")}
                         />
                         {ob.store_url && (
                           <a
