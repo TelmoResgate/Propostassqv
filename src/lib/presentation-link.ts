@@ -53,6 +53,12 @@ export function leadWhatsAppUrl(phone: string | null | undefined, text = "", tar
   return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 }
 
+export const toPtDigits = (raw: string): string => {
+  let d = raw.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  return d.length === 9 ? `351${d}` : d;
+};
+
 /** Validity shown to the consultant next to a proposal link. */
 export function linkStatus(expires: string | null, now = new Date()) {
   if (!linkExpired(expires, now))
