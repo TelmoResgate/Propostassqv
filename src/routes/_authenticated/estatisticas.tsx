@@ -320,7 +320,7 @@ function EstatisticasPage() {
             <h2 className="font-display text-lg font-bold">Leads com Maior Temperatura</h2>
             <p className="text-xs text-muted-foreground">Ordenadas pelo algoritmo de pontuação de interesse.</p>
           </div>
-          <Link to="/prioridades" className={btn.ghost}>
+          <Link to="/prioridades" search={{ t: "todas" }} className={btn.ghost}>
             Ver todas em Prioridades
           </Link>
         </div>
