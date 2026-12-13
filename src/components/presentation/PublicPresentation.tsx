@@ -119,6 +119,14 @@ function rememberWelcomed(token: string) {
 }
 
 export function PublicPresentation({ token }: { token: string }) {
+  const [isConsultant, setIsConsultant] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) setIsConsultant(true);
+    });
+  }, []);
+
   const q = useQuery({
     queryKey: ["public", token],
     queryFn: async () => {
@@ -131,8 +139,11 @@ export function PublicPresentation({ token }: { token: string }) {
     },
     refetchInterval: 1500,
   });
+
   const session = useMemo(() => crypto.randomUUID(), []);
+
   const track = (type: string, slide: string | null, data: Record<string, unknown> = {}) => {
+    if (isConsultant) return;
     void runBackground(
       supabase.rpc("track_presentation_event", {
         _token: token,
@@ -143,10 +154,14 @@ export function PublicPresentation({ token }: { token: string }) {
       }),
     );
   };
+
   const loaded = !!q.data;
   useEffect(() => {
-    if (loaded) track("open", null, { device: window.innerWidth < 768 ? "telemóvel" : "computador" });
-  }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (loaded && !isConsultant) {
+      track("open", null, { device: window.innerWidth < 768 ? "telemóvel" : "computador" });
+    }
+  }, [loaded, isConsultant]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const p = q.data;
   const [welcomed, setWelcomed] = useState(false);
   const [editing, setEditing] = useState(false);
