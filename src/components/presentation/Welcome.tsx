@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import { ArrowRight, Check, MessageCircle } from "lucide-react";
+import { ArrowRight, Check, MessageCircle, ShieldCheck } from "lucide-react";
 import { BusinessEditor } from "./BusinessEditor";
 import { Button } from "@/components/ui/button";
 import { BRANDS_KEY, type Recommendation } from "@/lib/journey";
@@ -137,6 +137,23 @@ function Cover({
             </a>
           </Button>
         </div>
+
+        {/* Nota de RGPD e Confidencialidade com link */}
+        <p className="mt-8 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground/80">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-primary/70" />
+          <span>
+            A navegação neste documento é registada de forma confidencial pela SQV ao abrigo do RGPD para personalização
+            da proposta.
+          </span>
+          <a
+            href="https://sistemaquevende.pt/privacidade"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium underline underline-offset-2 hover:text-foreground"
+          >
+            Política de Privacidade
+          </a>
+        </p>
       </div>
     </div>
   );
@@ -164,9 +181,7 @@ export function Welcome({
   structure: BusinessStructure;
   onDone: (structure: BusinessStructure | null, answers: Answers) => void;
   onDraft?: (structure: BusinessStructure) => void;
-  /** Opens the chat with the consultant; the cover shows the "Online agora" highlight only when it is given. */
   onOpenChat?: (() => void) | undefined;
-  /** Tells the parent whether the cover is on screen, so it can hide the floating chat button meanwhile. */
   onCoverChange?: ((visible: boolean) => void) | undefined;
 }) {
   const [step, setStep] = useState<"confirm" | "nifs">(
@@ -176,11 +191,12 @@ export function Welcome({
   const [orders] = useState<string>(info.avg_orders ? String(info.avg_orders) : "");
   const [ticket] = useState<string>(info.avg_ticket ? String(info.avg_ticket) : "");
   const [cover, setCover] = useState(true);
-  // Layout effect so the parent hides the floating button before the first paint; the cleanup covers unmounting.
+
   useLayoutEffect(() => {
     onCoverChange?.(cover);
     return () => onCoverChange?.(false);
-  }, [cover]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cover]);
+
   const parts = nifs.map(nifComposition);
   const physical = parts.reduce((a, c) => a + c.physical, 0);
   const virtual = parts.reduce((a, c) => a + c.virtual, 0);
@@ -189,7 +205,6 @@ export function Welcome({
     if (Number(orders) > 0) answers["comissoes.pedidos"] = Number(orders);
     if (Number(ticket) > 0) answers["estatisticas.ticket"] = Number(ticket);
     answers["multi.localizacoes"] = (s.nifs ?? []).reduce((a, n) => a + nifComposition(n).physical, 0);
-    // The composition already says which restaurants have virtual brands, so that question is not asked again later.
     answers[BRANDS_KEY] = "sim";
     onDone(s, answers);
   };
