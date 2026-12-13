@@ -3,8 +3,7 @@ import { leadWhatsAppUrl, linkExpired, linkExpiry, presentationPath, reactivatio
 
 describe("ligações da reunião", () => {
   it("termina no nome do restaurante e conserva o token privado", () => {
-    expect(presentationPath("segredo-unico", "Restaurante São João!"))
-      .toBe("/p/segredo-unico/restaurante-sao-joao");
+    expect(presentationPath("segredo-unico", "Restaurante São João!")).toBe("/p/segredo-unico/restaurante-sao-joao");
   });
   it("dura exatamente uma semana desde a conclusão ou reativação", () => {
     expect(linkExpiry(new Date("2026-11-29T01:54:00Z"))).toBe("2026-12-06T01:54:00.000Z");
@@ -18,9 +17,9 @@ describe("ligações da reunião", () => {
     expect(url.pathname).toBe("/351916491770");
     expect(url.searchParams.get("text")).toContain("https://exemplo.pt/p/segredo/restaurante");
   });
-  it("o WhatsApp da lead aceita números com e sem indicativo e recusa números incompletos", () => {
-    expect(leadWhatsAppUrl("+351 933 152 238")).toBe("https://wa.me/351933152238");
-    expect(leadWhatsAppUrl("933 152 238")).toBe("https://wa.me/351933152238");
+  it("o WhatsApp da lead abre no WhatsApp Web, aceita números com e sem indicativo e recusa números incompletos", () => {
+    expect(leadWhatsAppUrl("+351 933 152 238")).toBe("https://web.whatsapp.com/send?phone=351933152238");
+    expect(leadWhatsAppUrl("933 152 238")).toBe("https://web.whatsapp.com/send?phone=351933152238");
     expect(leadWhatsAppUrl("+351 936 477 09")).toBeNull();
     expect(leadWhatsAppUrl(null)).toBeNull();
   });
