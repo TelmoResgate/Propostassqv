@@ -53,16 +53,36 @@ export interface OnboardingState {
   notes?: string;
 }
 
-function countBusinessDays(startDateStr?: string | null): number {
+// Feriados Nacionais Fixos em Portugal (Mês-Dia)
+const PT_FIXED_HOLIDAYS = [
+  "01-01", // Ano Novo
+  "04-25", // Dia da Liberdade
+  "05-01", // Dia do Trabalhador
+  "06-10", // Dia de Portugal
+  "08-15", // Assunção de N.ª Sr.ª
+  "10-05", // Implantação da República
+  "11-01", // Todos os Santos
+  "12-01", // Restauração da Independência
+  "12-08", // Imaculada Conceição
+  "12-25", // Natal
+];
+
+export function countBusinessDays(startDateStr?: string | null): number {
   if (!startDateStr) return 0;
   const start = new Date(startDateStr);
   const end = new Date();
   if (isNaN(start.getTime()) || end < start) return 0;
+
   let count = 0;
   const cur = new Date(start);
+  // Não conta o próprio dia de início como dia concluído se for hoje
   while (cur <= end) {
     const day = cur.getDay();
-    if (day !== 0 && day !== 6) {
+    const mmDd = `${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
+    const isWeekend = day === 0 || day === 6;
+    const isHoliday = PT_FIXED_HOLIDAYS.includes(mmDd);
+
+    if (!isWeekend && !isHoliday) {
       count++;
     }
     cur.setDate(cur.getDate() + 1);
