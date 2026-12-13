@@ -116,15 +116,15 @@ function Dashboard() {
   // Propostas vistas hoje pelo cliente (em Lisboa, com filtro de ruído e comparação com último contacto)
   const viewsToday = engagement
     .filter((e) => {
-      if (!e.last_event_at) return false;
-      const eventDate = getLisbonDateString(new Date(e.last_event_at));
+      if (!e.last_at) return false;
+      const eventDate = getLisbonDateString(new Date(e.last_at));
       if (eventDate !== todayLisbon) return false;
       // Filtro anti-ruído: pelo menos 15s em ecrãs de decisão, ou mais de 1 sessão, ou clique em adesão/vídeo
       const meaningful =
         (e.decision_seconds ?? 0) >= 15 ||
-        (e.sessions_count ?? 0) > 1 ||
-        (e.joins_count ?? 0) > 0 ||
-        (e.videos_count ?? 0) > 0;
+        (e.sessions ?? 0) > 1 ||
+        (e.joins ?? 0) > 0 ||
+        (e.videos ?? 0) > 0;
       if (!meaningful) return false;
 
       // Se já contactámos após a última visualização, retira do alerta
@@ -132,7 +132,7 @@ function Dashboard() {
       const lastContact = leadActs.find((a) =>
         ["contacto_hoje", "chamada", "whatsapp", "email_enviado", "reuniao"].includes(a.type),
       );
-      if (lastContact && new Date(lastContact.created_at) >= new Date(e.last_event_at)) {
+      if (lastContact && new Date(lastContact.created_at) >= new Date(e.last_at)) {
         return false;
       }
       return true;
@@ -260,8 +260,8 @@ function Dashboard() {
                     )
                   : undefined);
 
-              const timeStr = e.last_event_at
-                ? new Date(e.last_event_at).toLocaleTimeString("pt-PT", {
+              const timeStr = e.last_at
+                ? new Date(e.last_at).toLocaleTimeString("pt-PT", {
                     timeZone: "Europe/Lisbon",
                     hour: "2-digit",
                     minute: "2-digit",
