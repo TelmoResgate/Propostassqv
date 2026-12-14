@@ -1,19 +1,36 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PublicPresentation } from "@/components/presentation/PublicPresentation";
+import { getPublicProposalMeta } from "@/lib/proposal-meta.functions";
 
 export const Route = createFileRoute("/p/$token")({
-  ssr: false,
-  head: () => ({
-    meta: [
-      { title: "Apresentação SQV — Sistema Que Vende" },
-      { name: "description", content: "Apresentação personalizada do Sistema Que Vende." },
+  ssr: "data-only",
+  loader: async ({ params }) => {
+    return getPublicProposalMeta({ data: { token: params.token } });
+  },
+  head: ({ loaderData }) => {
+    const restaurant = loaderData?.restaurant;
+    const title = restaurant ? `Proposta preparada para ${restaurant} · SQV` : "Apresentação SQV — Sistema Que Vende";
+    const desc = loaderData?.opportunity || "Proposta SQV personalizada para canal próprio sem comissões.";
+
+    const meta: Array<{ title: string } | { name?: string; property?: string; content: string }> = [
+      { title },
+      { name: "description", content: desc },
       { name: "robots", content: "noindex" },
-      { property: "og:title", content: "Apresentação SQV" },
-      { property: "og:description", content: "Apresentação personalizada do Sistema Que Vende." },
+      { property: "og:title", content: title },
+      { property: "og:description", content: desc },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-    ],
-  }),
+      { name: "twitter:card", content: loaderData?.image ? "summary_large_image" : "summary" },
+    ];
+
+    if (loaderData?.image) {
+      meta.push(
+        { property: "og:image", content: loaderData.image },
+        { name: "twitter:image", content: loaderData.image },
+      );
+    }
+
+    return { meta };
+  },
   component: Public,
 });
 
