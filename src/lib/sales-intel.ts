@@ -1,5 +1,14 @@
 import { leadWhatsAppUrl } from "@/lib/presentation-link";
 import type { Lead, Meeting } from "@/lib/queries";
+import { leadWhatsAppUrl, presentationPath } from "@/lib/presentation-link";
+
+// ...
+const token = meeting?.public_token;
+const path = token ? presentationPath(token, lead.restaurant) : "";
+const proposalUrl =
+  typeof window !== "undefined" && path
+    ? `${window.location.origin}${path}`
+    : `https://propostassqv.lovable.app${path}`;
 
 export type PitchAngle = "delivery_leak" | "phone_reservations" | "multi_store" | "general_cold";
 
@@ -23,18 +32,21 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
   const name = lead.restaurant || "Restaurante";
   const contact = lead.contact_name ? lead.contact_name.split(" ")[0] : "Olá";
   const token = meeting?.public_token;
-  const proposalUrl = typeof window !== "undefined" && token 
-    ? `${window.location.origin}/p/${token}` 
-    : `https://propostassqv.lovable.app/p/${token || ""}`;
+  const proposalUrl =
+    typeof window !== "undefined" && token
+      ? `${window.location.origin}/p/${token}`
+      : `https://propostassqv.lovable.app/p/${token || ""}`;
 
   // Comissões anuais estimadas
-  const monthlyRev = lead.monthly_revenue ?? (lead.avg_orders && lead.avg_ticket ? lead.avg_orders * lead.avg_ticket : 8000);
+  const monthlyRev =
+    lead.monthly_revenue ?? (lead.avg_orders && lead.avg_ticket ? lead.avg_orders * lead.avg_ticket : 8000);
   const commRate = (lead.avg_commission ?? 25) / 100;
   const annualLeak = Math.round(monthlyRev * commRate * 12);
 
   // Deteção do ângulo
   const hasPlatforms = (lead.channels ?? []).some((c) => ["ubereats", "glovo", "boltfood"].includes(c.toLowerCase()));
-  const usesReservations = (lead.needs ?? []).includes("reservas") || (lead.biggest_pain ?? "").toLowerCase().includes("reserva");
+  const usesReservations =
+    (lead.needs ?? []).includes("reservas") || (lead.biggest_pain ?? "").toLowerCase().includes("reserva");
   const isMulti = (lead.num_locations ?? 1) > 1;
 
   let angle: PitchAngle = "general_cold";
@@ -86,21 +98,34 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
     objections: [
       {
         claim: "«As plataformas trazem clientes novos»",
-        response: "Certo para o 1.º pedido, mas no 2.º o cliente já é vosso. A SQV serve para fidelizar e não pagar 30% a quem já vos conhece.",
+        response:
+          "Certo para o 1.º pedido, mas no 2.º o cliente já é vosso. A SQV serve para fidelizar e não pagar 30% a quem já vos conhece.",
       },
       {
         claim: "«Não temos estafetas próprios»",
-        response: "A SQV integra estafetas externos a pedido ou funciona para Takeaway e entregas próprias de proximidade.",
+        response:
+          "A SQV integra estafetas externos a pedido ou funciona para Takeaway e entregas próprias de proximidade.",
       },
       {
         claim: "«Não percebemos nada de informática»",
-        response: "Nós configuramos a loja e o menu todo de raiz em 15 dias úteis. No dia a dia é só aceitar pedidos no ecrã.",
+        response:
+          "Nós configuramos a loja e o menu todo de raiz em 15 dias úteis. No dia a dia é só aceitar pedidos no ecrã.",
       },
     ],
     scripts: [
       { id: "cold", label: "1. Abordagem Fria", text: coldScript, waUrl: leadWhatsAppUrl(lead.phone, coldScript) },
-      { id: "followup", label: "2. Acompanhamento", text: followupScript, waUrl: leadWhatsAppUrl(lead.phone, followupScript) },
-      { id: "closing", label: "3. Fecho & Arranque", text: closingScript, waUrl: leadWhatsAppUrl(lead.phone, closingScript) },
+      {
+        id: "followup",
+        label: "2. Acompanhamento",
+        text: followupScript,
+        waUrl: leadWhatsAppUrl(lead.phone, followupScript),
+      },
+      {
+        id: "closing",
+        label: "3. Fecho & Arranque",
+        text: closingScript,
+        waUrl: leadWhatsAppUrl(lead.phone, closingScript),
+      },
     ],
   };
 }
