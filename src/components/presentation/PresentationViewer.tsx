@@ -258,7 +258,7 @@ export function PresentationViewer({
         )}
       </main>
       <footer
-        className="mx-auto flex w-full max-w-7xl flex-col items-center justify-center gap-3 px-5 py-6"
+        className="mx-auto flex w-full max-w-7xl flex-col items-center justify-center gap-3 px-5 py-6 pb-24 sm:pb-6"
         aria-label="Navegação da apresentação"
       >
         <div className="inline-flex items-center gap-4 rounded-full border border-border/80 bg-card/95 px-4 py-2 shadow-md backdrop-blur">
