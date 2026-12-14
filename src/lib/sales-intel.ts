@@ -1,14 +1,5 @@
-import { leadWhatsAppUrl } from "@/lib/presentation-link";
 import type { Lead, Meeting } from "@/lib/queries";
 import { leadWhatsAppUrl, presentationPath } from "@/lib/presentation-link";
-
-// ...
-const token = meeting?.public_token;
-const path = token ? presentationPath(token, lead.restaurant) : "";
-const proposalUrl =
-  typeof window !== "undefined" && path
-    ? `${window.location.origin}${path}`
-    : `https://propostassqv.lovable.app${path}`;
 
 export type PitchAngle = "delivery_leak" | "phone_reservations" | "multi_store" | "general_cold";
 
@@ -32,10 +23,9 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
   const name = lead.restaurant || "Restaurante";
   const contact = lead.contact_name ? lead.contact_name.split(" ")[0] : "Olá";
   const token = meeting?.public_token;
-  const proposalUrl =
-    typeof window !== "undefined" && token
-      ? `${window.location.origin}/p/${token}`
-      : `https://propostassqv.lovable.app/p/${token || ""}`;
+  const path = token ? presentationPath(token, lead.restaurant) : "";
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://propostassqv.lovable.app";
+  const proposalUrl = path ? `${origin}${path}` : "";
 
   // Comissões anuais estimadas
   const monthlyRev =
