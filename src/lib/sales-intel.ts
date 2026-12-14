@@ -1,7 +1,23 @@
 import type { Lead, Meeting } from "@/lib/queries";
 import { leadWhatsAppUrl, presentationPath } from "@/lib/presentation-link";
+import { RESEARCH_KEY, type LeadResearch } from "@/lib/research";
 
 export type PitchAngle = "delivery_leak" | "phone_reservations" | "multi_store" | "general_cold";
+
+export interface ScriptPart {
+  id: string;
+  label: string;
+  text: string;
+  waUrl: string | null;
+}
+
+export interface SalesScript {
+  id: "cold" | "fu1" | "fu2" | "fu3" | "closing";
+  label: string;
+  text: string;
+  waUrl: string | null;
+  parts?: ScriptPart[];
+}
 
 export interface SalesIntel {
   angle: PitchAngle;
@@ -11,31 +27,38 @@ export interface SalesIntel {
   annualCommissionsLeak: number | null;
   keyStats: { label: string; value: string }[];
   objections: { claim: string; response: string }[];
-  scripts: {
-    id: "cold" | "followup" | "closing";
-    label: string;
-    text: string;
-    waUrl: string | null;
-  }[];
+  scripts: SalesScript[];
+}
+
+/** Substitui estritamente "Gostámos de/da/do/dos/das" por "Gostei de/da/do/dos/das". */
+export function convertLikedToFirstPerson(text: string | null | undefined): string {
+  if (!text) return "";
+  const trimmed = text.trim();
+  return trimmed.replace(/^Gostámos (de|da|do|dos|das)\b/i, (_, prep: string) => `Gostei ${prep.toLowerCase()}`);
+}
+
+/** Obtém o nome do mês seguinte em português (ex.: "fevereiro"). */
+export function getNextMonthName(now = new Date()): string {
+  const d = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  return d.toLocaleDateString("pt-PT", { month: "long" });
 }
 
 export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefined): SalesIntel {
-  const name = lead.restaurant || "Restaurante";
-  const hasContact = Boolean(lead.contact_name && lead.contact_name.trim());
-  const contactName = hasContact ? lead.contact_name!.trim().split(" ")[0] : "";
-  const contactGreeting = hasContact ? `Olá ${contactName}` : "Olá";
+  const rawName = lead.restaurant?.trim() || "Restaurante";
+  const restaurantLabel = `o restaurante ${rawName}`;
   const token = meeting?.public_token;
   const path = token ? presentationPath(token, lead.restaurant) : "";
   const origin = typeof window !== "undefined" ? window.location.origin : "https://propostassqv.lovable.app";
   const proposalUrl = path ? `${origin}${path}` : "";
 
-  // Comissões anuais estimadas
+  // 1. Dados Financeiros Reais (sem valores fictícios)
+  const hasRealRev = lead.monthly_revenue != null || (lead.avg_orders != null && lead.avg_ticket != null);
   const monthlyRev =
-    lead.monthly_revenue ?? (lead.avg_orders && lead.avg_ticket ? lead.avg_orders * lead.avg_ticket : 8000);
-  const commRate = (lead.avg_commission ?? 25) / 100;
-  const annualLeak = Math.round(monthlyRev * commRate * 12);
+    lead.monthly_revenue ?? (lead.avg_orders && lead.avg_ticket ? lead.avg_orders * lead.avg_ticket : null);
+  const commRate = lead.avg_commission != null ? lead.avg_commission / 100 : null;
+  const annualLeak = monthlyRev != null && commRate != null ? Math.round(monthlyRev * commRate * 12) : null;
 
-  // Deteção do ângulo
+  // 2. Deteção do Ângulo
   const hasPlatforms = (lead.channels ?? []).some((c) => ["ubereats", "glovo", "boltfood"].includes(c.toLowerCase()));
   const usesReservations =
     (lead.needs ?? []).includes("reservas") || (lead.biggest_pain ?? "").toLowerCase().includes("reserva");
@@ -55,7 +78,10 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
     angle = "delivery_leak";
     angleLabel = "Estancar Comissões (Delivery)";
     badgeColor = "bg-amber-500/10 text-amber-400 border-amber-500/20";
-    hook = `Restaurante a faturar no delivery. Perda estimada de cerca de ${annualLeak.toLocaleString("pt-PT")} €/ano em taxas a 25-30%.`;
+    hook =
+      annualLeak != null
+        ? `Restaurante a faturar no delivery. Perda estimada de cerca de ${annualLeak.toLocaleString("pt-PT")} €/ano em taxas a ${lead.avg_commission}%.`
+        : "Restaurante com canal de delivery. Oportunidade de estancar perdas em comissões a intermediários.";
   } else if (usesReservations) {
     angle = "phone_reservations";
     angleLabel = "Automatizar Reservas & Balcão";
@@ -63,33 +89,119 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
     hook = "Foco em tirar reservas do telefone (erros e ruído em hora de ponta) para o online sem comissões.";
   }
 
-  // Scripts de Abordagem WhatsApp
-  const coldScript = token
-    ? hasContact
-      ? `Olá ${contactName}, tudo bem? Daqui é o Telmo Resgate da SQV. Estive a ver o trabalho do ${name} e preparei-vos uma proposta prática e personalizada para canal próprio de encomendas sem comissões. Podes ver aqui em 2 minutos: ${proposalUrl} — Diz-me o que achas!`
-      : `Olá, boa tarde! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor o ${name} e preparei uma apresentação com uma proposta prática e personalizada para desenvolverem o vosso canal próprio de encomendas, com 0% de comissão por pedido à SQV.\n\nPodem ver aqui, em cerca de 2 minutos:\n${proposalUrl}\n\nFaz sentido explorarmos esta oportunidade?`
-    : hasContact
-      ? `Olá ${contactName}, tudo bem? Daqui é o Telmo Resgate da SQV. Estive a ver o trabalho do ${name} e reparei no vosso volume de encomendas. Já calcularam quanto vos custam as comissões das plataformas por mês? Podemos falar 5 minutos esta semana?`
-      : `Olá, boa tarde! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor o ${name} e reparei no vosso volume de encomendas. Já calcularam quanto vos custam as comissões das plataformas por mês?\n\nFaz sentido falarmos 5 minutos esta semana?`;
+  // 3. Leitura da Pesquisa
+  const answers = (lead.discovery_answers ?? {}) as Record<string, unknown>;
+  const research = answers[RESEARCH_KEY] as LeadResearch | undefined;
+  const likedConverted = convertLikedToFirstPerson(research?.liked);
+  const oppText = research?.opportunity?.trim() || "";
+  const hasResearch = Boolean(likedConverted || oppText);
 
-  const followupScript = token
-    ? `${contactGreeting}, Telmo da SQV. Chegaste a conseguir espreitar a proposta que te enviei para o ${name}? Tens lá o simulador onde podes ajustar as vossas encomendas reais: ${proposalUrl} — Se tiveres 5 minutos, esclareço-te qualquer dúvida!`
-    : `${contactGreeting}, Telmo da SQV. Conseguiram analisar a nossa conversa sobre o canal próprio do ${name}? Quando vos dá mais jeito darmos um salto rápido para fechar isto?`;
+  // 4. Pedido 1: Guião de Abordagem (Sequência de 3 mensagens se houver pesquisa)
+  let coldScriptText = "";
+  let coldParts: ScriptPart[] | undefined = undefined;
 
-  const closingScript = token
-    ? `${contactGreeting}! Se quiseres avançar com o arranque da loja online do ${name}, a configuração inicial demora 15 dias úteis com o menu todo montado por nós. Podes confirmar diretamente na proposta: ${proposalUrl}`
-    : `${contactGreeting}! Temos condições especiais de arranque esta semana para restaurantes de ${lead.location || "Portugal"}. Se quiseres avançar, diz-me e tratamos logo da documentação!`;
+  if (hasResearch) {
+    const seenContext = (research?.seen ?? [])
+      .filter((s) => s.toLowerCase().includes("website") || s.toLowerCase().includes("estabelecimento"))
+      .join(" e ");
+    const seenAddon = seenContext ? ` (${seenContext})` : "";
+
+    const p1 = `Olá, boa tarde! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor ${restaurantLabel}${likedConverted ? ` e ${likedConverted}` : ""}${seenAddon}.`;
+
+    const channelsList = (lead.channels ?? []).length > 0 ? lead.channels!.join(", ") : "o WhatsApp e as plataformas";
+    const p2 = `Hoje em dia canais como ${channelsList} são ótimos para a relação, mas acabam por gerar atrito e atrasar quem pede e quem recebe na hora de ponta.\n\n${oppText ? `${oppText}\n\n` : ""}Tudo isto com 0% de comissão por pedido cobrada pela SQV.`;
+
+    const p3 = proposalUrl
+      ? `Preparei uma apresentação prática com uma proposta à medida para ${restaurantLabel}, que podem ver aqui em cerca de 2 minutos:\n${proposalUrl}\n\nQuantas encomendas costumam receber por semana pelo WhatsApp, para eu calcular já a diferença no vosso caso?`
+      : `Preparei uma proposta prática à medida para ${restaurantLabel}.\n\nQuantas encomendas costumam receber por semana pelo WhatsApp, para eu calcular já a diferença no vosso caso?`;
+
+    coldScriptText = `${p1}\n\n---\n\n${p2}\n\n---\n\n${p3}`;
+    coldParts = [
+      { id: "cold_p1", label: "Parte 1 (Apresentação & Elogio)", text: p1, waUrl: leadWhatsAppUrl(lead.phone, p1) },
+      { id: "cold_p2", label: "Parte 2 (Canais & Oportunidade)", text: p2, waUrl: leadWhatsAppUrl(lead.phone, p2) },
+      { id: "cold_p3", label: "Parte 3 (Link & Pergunta)", text: p3, waUrl: leadWhatsAppUrl(lead.phone, p3) },
+    ];
+  } else {
+    coldScriptText = proposalUrl
+      ? `Olá, boa tarde! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor ${restaurantLabel} e preparei uma apresentação com uma proposta prática e personalizada para desenvolverem o vosso canal próprio de encomendas, com 0% de comissão por pedido à SQV.\n\nPodem ver aqui, em cerca de 2 minutos:\n${proposalUrl}\n\nFaz sentido explorarmos esta oportunidade?`
+      : `Olá, boa tarde! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor ${restaurantLabel} e reparei no vosso volume de encomendas. Já calcularam quanto vos custam as comissões das plataformas por mês?\n\nFaz sentido falarmos 5 minutos esta semana?`;
+  }
+
+  // 5. Pedido 2: Follow-ups e Fecho
+  const fu1Text = proposalUrl
+    ? `Olá! Telmo da SQV.\n\nNa apresentação que preparei para ${restaurantLabel} podem colocar o vosso número real de encomendas no simulador e ver quanto vos pouparia o canal próprio: ${proposalUrl}\n\nSe vos der jeito, fazemos essas contas juntos em 5 minutos!`
+    : `Olá! Telmo da SQV.\n\nConseguiram analisar a nossa conversa sobre o canal próprio para ${restaurantLabel}? Quando vos dá mais jeito darmos um salto rápido para fazermos as contas juntos?`;
+
+  const fu2Text = `Olá! Telmo da SQV.\n\nUma dúvida muito frequente: «e os clientes que já nos pedem por WhatsApp?». Continuam a poder pedir normalmente; a loja online apenas lhes poupa tempo e reduz erros de pedido na hora de ponta.\n\nFaz sentido vermos em 5 minutos como ficaria a loja para ${restaurantLabel}?`;
+
+  const nextMonth = getNextMonthName();
+  const fu3Text = proposalUrl
+    ? `Olá! Telmo da SQV.\n\nDeixo-vos o link da proposta para quando fizer sentido analisarem: ${proposalUrl}\n\nSe agora não for prioridade para ${restaurantLabel}, não volto a insistir e volto a contactar-vos em ${nextMonth}.\n\nUm abraço e votos de bom trabalho!`
+    : `Olá! Telmo da SQV.\n\nSe agora não for o momento ideal para avançarmos com o canal próprio para ${restaurantLabel}, não volto a insistir e volto a contactar-vos em ${nextMonth}.\n\nUm abraço e votos de bom trabalho!`;
+
+  const planName = meeting?.plan?.trim();
+  const planQuestion = planName
+    ? `Preferem avançar com o ${planName}? Posso marcar 10 minutos amanhã.`
+    : "Preferem avançar com a proposta apresentada? Posso marcar 10 minutos amanhã.";
+
+  const closingText = proposalUrl
+    ? `A configuração leva 15 dias úteis, com o menu montado por nós. Para arrancar preciso de [A CONFIRMAR: o que têm de enviar]. ${planQuestion}\n\nPodem confirmar diretamente na proposta: ${proposalUrl}`
+    : `A configuração leva 15 dias úteis, com o menu montado por nós. Para arrancar preciso de [A CONFIRMAR: o que têm de enviar]. ${planQuestion}`;
+
+  // 6. Scripts estruturados
+  const scripts: SalesScript[] = [
+    {
+      id: "cold",
+      label: "1. Abordagem",
+      text: coldScriptText,
+      waUrl: leadWhatsAppUrl(lead.phone, coldParts ? coldParts[0]!.text : coldScriptText),
+      parts: coldParts,
+    },
+    {
+      id: "fu1",
+      label: "2. Follow-up 1 (2 dias)",
+      text: fu1Text,
+      waUrl: leadWhatsAppUrl(lead.phone, fu1Text),
+    },
+    {
+      id: "fu2",
+      label: "3. Follow-up 2 (5 dias)",
+      text: fu2Text,
+      waUrl: leadWhatsAppUrl(lead.phone, fu2Text),
+    },
+    {
+      id: "fu3",
+      label: "4. Despedida (10 dias)",
+      text: fu3Text,
+      waUrl: leadWhatsAppUrl(lead.phone, fu3Text),
+    },
+    {
+      id: "closing",
+      label: "5. Fecho",
+      text: closingText,
+      waUrl: leadWhatsAppUrl(lead.phone, closingText),
+    },
+  ];
 
   return {
     angle,
     angleLabel,
     badgeColor,
     hook,
-    annualCommissionsLeak: annualLeak > 0 ? annualLeak : null,
+    annualCommissionsLeak: annualLeak,
     keyStats: [
-      { label: "Faturação Est./Mês", value: `${monthlyRev.toLocaleString("pt-PT")} €` },
-      { label: "Comissão Média", value: `${lead.avg_commission ?? 25}%` },
-      { label: "Pedidos / Mês", value: `${lead.avg_orders ?? 400}` },
+      {
+        label: "Faturação Est./Mês",
+        value: monthlyRev != null ? `${monthlyRev.toLocaleString("pt-PT")} €` : "—",
+      },
+      {
+        label: "Comissão Média",
+        value: lead.avg_commission != null ? `${lead.avg_commission}%` : "—",
+      },
+      {
+        label: "Pedidos / Mês",
+        value: lead.avg_orders != null ? `${lead.avg_orders}` : "—",
+      },
     ],
     objections: [
       {
@@ -99,29 +211,30 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
       },
       {
         claim: "«Não temos estafetas próprios»",
-        response:
-          "A SQV integra estafetas externos a pedido ou funciona para Takeaway e entregas próprias de proximidade.",
+        response: "[A CONFIRMAR: a SQV funciona para Takeaway e estafetas próprios, ou integra estafetas externos?]",
       },
       {
         claim: "«Não percebemos nada de informática»",
         response:
           "Nós configuramos a loja e o menu todo de raiz em 15 dias úteis. No dia a dia é só aceitar pedidos no ecrã.",
       },
-    ],
-    scripts: [
-      { id: "cold", label: "1. Abordagem Fria", text: coldScript, waUrl: leadWhatsAppUrl(lead.phone, coldScript) },
       {
-        id: "followup",
-        label: "2. Acompanhamento",
-        text: followupScript,
-        waUrl: leadWhatsAppUrl(lead.phone, followupScript),
+        claim: "«Qual é o preço / mensalidade?»",
+        response: "[A CONFIRMAR]",
       },
       {
-        id: "closing",
-        label: "3. Fecho & Arranque",
-        text: closingScript,
-        waUrl: leadWhatsAppUrl(lead.phone, closingScript),
+        claim: "«Já temos site»",
+        response: "[A CONFIRMAR]",
+      },
+      {
+        claim: "«Preferimos que os clientes peçam por WhatsApp»",
+        response: "[A CONFIRMAR]",
+      },
+      {
+        claim: "«Os clientes não descarregam aplicações»",
+        response: "[A CONFIRMAR]",
       },
     ],
+    scripts,
   };
 }
