@@ -145,6 +145,27 @@ function Wizard() {
           </Q>
         )}
         {step === 1 && (
+      <CoverSection
+  restaurant={lead.restaurant}
+  logo={lead.logo_url}
+  leadInfo={{
+    services: lead.services,
+    channels: lead.channels,
+    num_locations: lead.num_locations,
+    location: lead.location,
+    website: lead.website,
+  }}
+  research={((lead.discovery_answers as Record<string, unknown>)?.[RESEARCH_KEY] as LeadResearch) ?? {}}
+  onChange={(patch) =>
+    update("discovery_answers", {
+      ...(lead.discovery_answers as Record<string, unknown>),
+      [RESEARCH_KEY]: {
+        ...(((lead.discovery_answers as Record<string, unknown>)?.[RESEARCH_KEY] as LeadResearch) ?? {}),
+        ...patch,
+      },
+    })
+  }
+/>
           <Q title="Como funciona o restaurante hoje?" sub="Selecione tudo o que se aplica.">
             <Field label="Serviços disponibilizados">
               <Chips
