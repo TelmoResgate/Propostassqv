@@ -225,98 +225,176 @@ export function Cover({
   );
 }
 
+const defaultNifs = (s: BusinessStructure, fallback: number): StructureNif[] =>
+  s.nifs?.length ? s.nifs : [{ name: "NIF 1", locations: Math.max(1, fallback) }];
+
+/** Opening screen of the shared link: cold discovery or follow-up confirmation. */
 export function Welcome({
+  mode,
   restaurant,
   logo,
-  discovery,
-  business,
-  recommendation,
-  leadInfo,
-  onStart,
-  onUpdateStructure,
+  info,
+  structure,
   research,
+  onDone,
+  onDraft,
+  onOpenChat,
+  onCoverChange,
 }: {
+  mode: "cold" | "seguimento";
   restaurant: string | null;
   logo: string | null;
-  discovery: Answers;
-  business?: BusinessStructure | null;
-  recommendation: Recommendation;
-  leadInfo?: LeadInfo;
-  onStart: () => void;
-  onUpdateStructure?: (structure: BusinessStructure) => void;
+  info: LeadInfo;
+  structure: BusinessStructure;
   research?: LeadResearch | null | undefined;
+  onDone: (structure: BusinessStructure | null, answers: Answers) => void;
+  onDraft?: (structure: BusinessStructure) => void;
+  onOpenChat?: (() => void) | undefined;
+  onCoverChange?: ((visible: boolean) => void) | undefined;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [structure, setStructure] = useState<BusinessStructure>(() => business ?? SIMPLEST_STRUCTURE);
+  const [step, setStep] = useState<"confirm" | "nifs">(
+    structure.welcomeStep === "confirm" || (!structure.welcomeStep && mode === "seguimento") ? "confirm" : "nifs",
+  );
+  const [nifs, setNifs] = useState<StructureNif[]>(defaultNifs(structure, info.num_locations ?? 1));
+  const [orders] = useState<string>(info.avg_orders ? String(info.avg_orders) : "");
+  const [ticket] = useState<string>(info.avg_ticket ? String(info.avg_ticket) : "");
+  const [cover, setCover] = useState(true);
 
   useLayoutEffect(() => {
-    if (business) setStructure(business);
-  }, [business]);
+    onCoverChange?.(cover);
+    return () => onCoverChange?.(false);
+  }, [cover]);
 
-  const composition = nifComposition(structure);
-  const saveStructure = (next: BusinessStructure) => {
-    setStructure(next);
-    onUpdateStructure?.(next);
+  const parts = nifs.map(nifComposition);
+  const physical = parts.reduce((a, c) => a + c.physical, 0);
+  const virtual = parts.reduce((a, c) => a + c.virtual, 0);
+  const finish = (s: BusinessStructure) => {
+    const answers: Answers = {};
+    if (Number(orders) > 0) answers["comissoes.pedidos"] = Number(orders);
+    if (Number(ticket) > 0) answers["estatisticas.ticket"] = Number(ticket);
+    answers["multi.localizacoes"] = (s.nifs ?? []).reduce((a, n) => a + nifComposition(n).physical, 0);
+    answers[BRANDS_KEY] = "sim";
+    onDone(s, answers);
   };
+  const channels = [...(info.services ?? []), ...(info.channels ?? [])].filter(Boolean);
+
+  if (cover)
+    return (
+      <Cover
+        restaurant={restaurant}
+        logo={logo}
+        mode={mode}
+        research={research}
+        onStart={() => setCover(false)}
+        onOpenChat={onOpenChat}
+      />
+    );
 
   return (
-    <div className="grid min-h-screen place-items-center bg-[image:var(--gradient-stage)] px-5 py-12">
-      <div className="w-full max-w-2xl">
+    <div className="grid min-h-screen place-items-center bg-[image:var(--gradient-stage)] px-5 py-10">
+      <div className="w-full max-w-xl space-y-8">
         <Brand restaurant={restaurant} logo={logo} />
-
-        <div className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8">
-          <div className="flex items-center justify-between border-b border-border pb-4">
-            <div>
-              <p className="text-xs uppercase tracking-widest text-muted-foreground">Configuração da Proposta</p>
-              <h2 className="mt-1 font-display text-xl font-bold">
-                Plano {recommendation.plan} · {compositionLabel(composition)}
-              </h2>
-            </div>
-            {onUpdateStructure && (
-              <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>
-                {editing ? "Fechar" : "Ajustar estrutura"}
-              </Button>
-            )}
-          </div>
-
-          <div className="mt-4 text-sm text-muted-foreground">
-            <p>
-              {recommendation.headline} ({recommendation.reason})
-            </p>
-            <p className="mt-2 text-xs">
-              Valor estimado: <strong className="text-foreground">{eur(recommendation.monthly)}/mês</strong> + IVA.
-            </p>
-          </div>
-
-          {editing && onUpdateStructure && (
-            <div className="mt-6 border-t border-border pt-6">
-              <BusinessEditor
-                structure={structure}
-                onChange={saveStructure}
-                defaultPhysicalCount={leadInfo?.num_locations ?? 1}
-              />
-            </div>
+        <div className="rounded-3xl border border-border bg-card/80 p-6">
+          {step === "confirm" && (
+            <>
+              <p className="font-display text-xl font-bold">Confirme os dados da nossa reunião</p>
+              <dl className="mt-4 space-y-2 text-sm">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Estrutura</dt>
+                  <dd className="text-right">
+                    {compositionLabel(physical, virtual)} · {nifs.length} {nifs.length === 1 ? "NIF" : "NIFs"}
+                    {info.location ? ` (${info.location})` : ""}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Canais ativos</dt>
+                  <dd className="text-right">{channels.join(" + ") || "—"}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Volume de referência</dt>
+                  <dd className="text-right">
+                    {info.avg_orders ? `${Number(info.avg_orders).toLocaleString("pt-PT")} pedidos/mês` : "—"}
+                    {info.avg_ticket ? ` · Ticket médio ${eur(Number(info.avg_ticket))}` : ""}
+                  </dd>
+                </div>
+              </dl>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Button onClick={() => onDone(null, {})}>
+                  <Check /> Está tudo correto → Ver proposta
+                </Button>
+                <Button variant="outline" onClick={() => setStep("nifs")}>
+                  Ajustar dados
+                </Button>
+              </div>
+            </>
           )}
-
-          <div className="mt-6 border-t border-border pt-4">
-            <p className="text-xs text-muted-foreground">Estrutura atual:</p>
-            <ul className="mt-2 space-y-1 text-xs">
-              {structure.nifs.map((n: StructureNif, i: number) => (
-                <li key={i} className="flex justify-between">
-                  <span>{n.label || `Empresa ${i + 1}`}</span>
-                  <span className="text-muted-foreground">{physicalLabel(n.physicalCount)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        <div className="mt-8 flex justify-center">
-          <Button size="lg" className="h-12 px-8 font-semibold shadow-lg" onClick={onStart}>
-            Entrar na Apresentação <ArrowRight className="ml-2 h-4 w-4" />
-          </Button>
+          {step === "nifs" && (
+            <>
+              <p className="font-display text-xl font-bold">Como está organizado o seu negócio?</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Indique quantos pontos de venda tem em cada NIF (empresa). Um ponto de venda é um restaurante físico ou
+                uma marca virtual.
+              </p>
+              <div className="mt-4">
+                <BusinessEditor
+                  structure={{ ...structure, nifs, welcomeStep: "nifs" }}
+                  onChange={(s) => {
+                    setNifs(s.nifs ?? []);
+                    onDraft?.(s);
+                  }}
+                />
+              </div>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Button onClick={() => finish({ kind: physical + virtual > 1 ? "group" : "single", nifs })}>
+                  Continuar → Ver proposta
+                </Button>
+                <Button variant="ghost" onClick={() => finish(SIMPLEST_STRUCTURE)}>
+                  Saltar
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       </div>
+    </div>
+  );
+}
+
+export function RecommendationBanner({
+  rec,
+  plans,
+}: {
+  rec: Recommendation;
+  plans: { id: string; name: string; monthly: number | null }[];
+}) {
+  if (rec.kind === "none") return null;
+  const price = (id: string) => {
+    const p = plans.find((x) => x.id === id);
+    return p?.monthly != null ? `${eur(p.monthly)}/mês` : "";
+  };
+  return (
+    <div className="mb-6 rounded-2xl border border-primary/40 bg-primary/10 p-5 text-sm">
+      <p className="text-xs font-semibold uppercase tracking-widest text-primary">Com base nas suas respostas</p>
+      {rec.kind === "compare" ? (
+        <>
+          <p className="mt-2 font-semibold">Compare os planos disponíveis:</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            {plans.map((p) => (
+              <div key={p.id} className="rounded-xl bg-card p-3">
+                <p className="font-display font-bold">
+                  {p.id} · {p.name}
+                </p>
+                <p className="text-muted-foreground">{price(p.id)}</p>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="mt-2 font-semibold">
+          Plano sugerido: {rec.kind} · mensalidade base {price(rec.kind)}
+          {rec.locations > 1 ? ` · ${physicalLabel(rec.locations)}, adicionais no orçamento abaixo` : ""}
+        </p>
+      )}
     </div>
   );
 }

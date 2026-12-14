@@ -191,7 +191,7 @@ export function CoverSection({
               onStart={() => setPreviewOpen(false)}
             />
           </div>
-        </div>
+        </DialogContent>
       </Dialog>
     </div>
   );
