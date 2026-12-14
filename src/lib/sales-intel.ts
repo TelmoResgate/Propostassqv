@@ -21,7 +21,9 @@ export interface SalesIntel {
 
 export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefined): SalesIntel {
   const name = lead.restaurant || "Restaurante";
-  const contact = lead.contact_name ? lead.contact_name.split(" ")[0] : "Olá";
+  const hasContact = Boolean(lead.contact_name && lead.contact_name.trim());
+  const contactName = hasContact ? lead.contact_name!.trim().split(" ")[0] : "";
+  const contactGreeting = hasContact ? `Olá ${contactName}` : "Olá";
   const token = meeting?.public_token;
   const path = token ? presentationPath(token, lead.restaurant) : "";
   const origin = typeof window !== "undefined" ? window.location.origin : "https://propostassqv.lovable.app";
@@ -63,16 +65,20 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
 
   // Scripts de Abordagem WhatsApp
   const coldScript = token
-    ? `Olá ${contact}, tudo bem? Daqui é o Telmo Resgate da SQV. Estive a ver o trabalho do ${name} e preparei-vos uma proposta prática e personalizada para canal próprio de encomendas sem comissões. Podes ver aqui em 2 minutos: ${proposalUrl} — Diz-me o que achas!`
-    : `Olá ${contact}, tudo bem? Daqui é o Telmo Resgate da SQV. Estive a ver o trabalho do ${name} e reparei no vosso volume de encomendas. Já calcularam quanto vos custam as comissões das plataformas por mês? Podemos falar 5 minutos esta semana?`;
+    ? hasContact
+      ? `Olá ${contactName}, tudo bem? Daqui é o Telmo Resgate da SQV. Estive a ver o trabalho do ${name} e preparei-vos uma proposta prática e personalizada para canal próprio de encomendas sem comissões. Podes ver aqui em 2 minutos: ${proposalUrl} — Diz-me o que achas!`
+      : `Olá, boa tarde! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor o ${name} e preparei uma apresentação com uma proposta prática e personalizada para desenvolverem o vosso canal próprio de encomendas, com 0% de comissão por pedido à SQV.\n\nPodem ver aqui, em cerca de 2 minutos:\n${proposalUrl}\n\nFaz sentido explorarmos esta oportunidade?`
+    : hasContact
+      ? `Olá ${contactName}, tudo bem? Daqui é o Telmo Resgate da SQV. Estive a ver o trabalho do ${name} e reparei no vosso volume de encomendas. Já calcularam quanto vos custam as comissões das plataformas por mês? Podemos falar 5 minutos esta semana?`
+      : `Olá, boa tarde! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor o ${name} e reparei no vosso volume de encomendas. Já calcularam quanto vos custam as comissões das plataformas por mês?\n\nFaz sentido falarmos 5 minutos esta semana?`;
 
   const followupScript = token
-    ? `Olá ${contact}, Telmo da SQV. Chegaste a conseguir espreitar a proposta que te enviei para o ${name}? Tens lá o simulador onde podes ajustar as vossas encomendas reais: ${proposalUrl} — Se tiveres 5 minutos, esclareço-te qualquer dúvida!`
-    : `Olá ${contact}, Telmo da SQV. Conseguiram analisar a nossa conversa sobre o canal próprio do ${name}? Quando vos dá mais jeito darmos um salto rápido para fechar isto?`;
+    ? `${contactGreeting}, Telmo da SQV. Chegaste a conseguir espreitar a proposta que te enviei para o ${name}? Tens lá o simulador onde podes ajustar as vossas encomendas reais: ${proposalUrl} — Se tiveres 5 minutos, esclareço-te qualquer dúvida!`
+    : `${contactGreeting}, Telmo da SQV. Conseguiram analisar a nossa conversa sobre o canal próprio do ${name}? Quando vos dá mais jeito darmos um salto rápido para fechar isto?`;
 
   const closingScript = token
-    ? `Olá ${contact}! Se quiseres avançar com o arranque da loja online do ${name}, a configuração inicial demora 15 dias úteis com o menu todo montado por nós. Podes confirmar diretamente na proposta: ${proposalUrl}`
-    : `Olá ${contact}! Temos condições especiais de arranque esta semana para restaurantes de ${lead.location || "Portugal"}. Se quiseres avançar, diz-me e tratamos logo da documentação!`;
+    ? `${contactGreeting}! Se quiseres avançar com o arranque da loja online do ${name}, a configuração inicial demora 15 dias úteis com o menu todo montado por nós. Podes confirmar diretamente na proposta: ${proposalUrl}`
+    : `${contactGreeting}! Temos condições especiais de arranque esta semana para restaurantes de ${lead.location || "Portugal"}. Se quiseres avançar, diz-me e tratamos logo da documentação!`;
 
   return {
     angle,
