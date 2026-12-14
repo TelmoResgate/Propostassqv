@@ -1,3 +1,4 @@
+import { LanguageSwitcher } from "@/components/presentation/LanguageSwitcher";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Check, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -256,6 +257,21 @@ export function PresentationViewer({
           ) : null}
           {data.restaurant}
         </p>
+        <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-6 sm:px-12">
+          <p className="font-display text-xl font-bold">
+            sqv<span className="text-primary">.</span>{" "}
+            <span className="ml-2 text-sm font-medium text-muted-foreground">Sistema Que Vende</span>
+          </p>
+          <div className="flex items-center gap-3 sm:gap-4">
+            <LanguageSwitcher />
+            <p className="flex items-center gap-2 break-words text-sm text-muted-foreground">
+              {typeof payload["logo_url"] === "string" && payload["logo_url"] ? (
+                <img src={payload["logo_url"] as string} alt="" className="h-8 max-w-[96px] rounded object-contain" />
+              ) : null}
+              {data.restaurant}
+            </p>
+          </div>
+        </header>
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-6 sm:px-12">
         {id ? (
