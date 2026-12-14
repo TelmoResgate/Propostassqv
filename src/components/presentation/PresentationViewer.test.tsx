@@ -16,6 +16,19 @@ describe("navegação independente da lead", () => {
     expect(sessionStorage.getItem("slide-test")).toBe("fim");
     sessionStorage.removeItem("slide-test");
   });
+  it("navega de um slide sem gate para um slide com gate sem erros de render", () => {
+    const p = { ...payload, modules: ["intro", "m_reservas", "plano", "fim"] };
+    render(
+      <PresentationViewer
+        payload={p}
+        gate={(id) => (id === "m_reservas" ? <div data-testid="gate-active">Pergunta obrigatória</div> : null)}
+      />,
+    );
+    expect(screen.queryByTestId("gate-active")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Diapositivo seguinte" }));
+    expect(screen.getByTestId("gate-active")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Diapositivo seguinte" })).toBeDisabled();
+  });
   it("setas e teclado respeitam os limites", () => {
     render(<PresentationViewer payload={payload} />);
     expect(screen.getByRole("button", { name: "Diapositivo anterior" })).toBeDisabled();
@@ -34,7 +47,11 @@ describe("navegação independente da lead", () => {
     fireEvent.click(screen.getByRole("button", { name: /Ir para diapositivo 2/ }));
     rerender(<PresentationViewer payload={{ ...payload, current_index: 3 }} />);
     expect(current()).toBe("calculadora");
-    rerender(<PresentationViewer payload={{ ...payload, modules: ["intro", "plano", "calculadora", "fim"], current_index: 1 }} />);
+    rerender(
+      <PresentationViewer
+        payload={{ ...payload, modules: ["intro", "plano", "calculadora", "fim"], current_index: 1 }}
+      />,
+    );
     expect(current()).toBe("calculadora");
   });
   it("recusar um módulo continua no próximo, sem regressar ao início", () => {
@@ -46,7 +63,9 @@ describe("navegação independente da lead", () => {
     expect(current()).toBe("plano");
   });
   it("não avança por teclado antes de responder à pergunta do módulo", () => {
-    render(<PresentationViewer payload={payload} gate={(id) => id === "intro" ? <input aria-label="Resposta" /> : null} />);
+    render(
+      <PresentationViewer payload={payload} gate={(id) => (id === "intro" ? <input aria-label="Resposta" /> : null)} />,
+    );
     fireEvent.keyDown(window, { key: "ArrowRight" });
     expect(screen.getByRole("button", { name: "Diapositivo seguinte" })).toBeDisabled();
     expect(screen.getByRole("textbox", { name: "Resposta" })).toBeInTheDocument();
