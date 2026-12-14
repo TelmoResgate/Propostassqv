@@ -1,25 +1,24 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { RecommendationBanner, Welcome, type LeadInfo } from "@/components/presentation/Welcome";
-import {
-  hiddenSlides,
-  isSeenAnswer,
-  recommendPlan,
-  discoveryCalc,
-  discoveryDeck,
-  platformDeck,
-  moduleTopic,
-  PLAN_KEY,
-  planChoice,
-  planChoicePatch,
-  topicAnswer,
-  consultantOnlyAnswer,
-} from "@/lib/journey";
-import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { runBackground } from "@/lib/telemetry";
+import { runBackground } from "@/lib/runBackground";
+import {
+  consultantOnlyAnswer,
+  discoveryCalc,
+  discoveryDeck,
+  hiddenSlides,
+  isSeenAnswer,
+  moduleTopic,
+  PLAN_KEY,
+  platformDeck,
+  recommendPlan,
+  type Answers,
+  type BusinessStructure,
+  type LeadInfo,
+} from "@/lib/discovery";
+import { planChoice, planChoicePatch } from "@/lib/journey";
 import { PresentationViewer } from "@/components/presentation/PresentationViewer";
-import { DiscoveryGate } from "@/components/presentation/DiscoveryGate";
+import { Welcome } from "@/components/presentation/Welcome";
 import { CurrentServices } from "@/components/presentation/ServiceQuestions";
 import { QuoteEditor } from "@/components/presentation/QuoteEditor";
 import { usePublicDiscovery } from "@/lib/usePublicDiscovery";
@@ -31,61 +30,68 @@ import { Clock, MessageCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CONTACT_PHONE_LABEL, LINK_DAYS, reactivationUrl } from "@/lib/presentation-link";
 
-/** Shown when the link no longer opens: an expired proposal can be brought back by the lead, an unknown link cannot. */
-function ExpiredLink({ token, session, onReactivated }: { token: string; session: string; onReactivated: () => void }) {
-  const state = useQuery({
-    queryKey: ["public-link-state", token],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("public_link_state", { _token: token });
-      if (error) throw error;
-      return data;
-    },
-  });
-  const [status, setStatus] = useState<"idle" | "working" | "failed">("idle");
-  const reactivate = async () => {
-    setStatus("working");
+function ExpiredPresentation({ token, restaurant }: { token: string; restaurant: string }) {
+  const [loading, setLoading] = useState(false);
+  const [reactivated, setReactivated] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleReactivate = async () => {
+    setLoading(true);
+    setError(null);
     try {
-      const { data, error } = await supabase.rpc("reactivate_public_link", { _token: token, _session: session });
-      if (error || !data) {
-        setStatus("failed");
-        return;
+      const { data, error: rpcErr } = await supabase.rpc("reactivate_public_link", { _token: token });
+      if (rpcErr) throw rpcErr;
+      if (data) {
+        setReactivated(true);
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        setError("Não foi possível reativar. O link poderá ter atingido o limite máximo de extensões.");
       }
-      onReactivated();
     } catch {
-      setStatus("failed");
+      setError("Ocorreu um erro ao reativar a proposta. Fale connosco pelo WhatsApp.");
+    } finally {
+      setLoading(false);
     }
   };
-  const canReactivate = state.data === "expirado";
+
   return (
-    <main className="grid min-h-screen place-items-center bg-background px-6 py-12">
-      <div className="max-w-lg text-center">
-        <Clock className="mx-auto h-12 w-12 text-muted-foreground" />
-        <h1 className="mt-6 font-display text-3xl font-bold">
-          {canReactivate ? "Esta proposta expirou" : "Link expirado ou indisponível"}
-        </h1>
-        <p className="mt-4 text-muted-foreground">
-          {canReactivate
-            ? `Pode reativá-la agora e voltar a vê-la durante mais ${LINK_DAYS} dias. Se preferir, fale com TELMO RESGATE.`
-            : "O acesso a esta reunião expirou ou o link já não está disponível. Para pedir a reativação, contacte TELMO RESGATE."}
-        </p>
-        <p className="mt-4 text-lg font-semibold">{CONTACT_PHONE_LABEL}</p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          {canReactivate && (
-            <Button disabled={status === "working"} onClick={() => void reactivate()}>
-              <RefreshCw /> {status === "working" ? "A reativar…" : `Reativar proposta por mais ${LINK_DAYS} dias`}
-            </Button>
-          )}
-          <Button asChild variant={canReactivate ? "outline" : "default"}>
-            <a href={reactivationUrl(window.location.href)} target="_blank" rel="noreferrer">
-              <MessageCircle /> {canReactivate ? "Falar por WhatsApp" : "Pedir reativação por WhatsApp"}
-            </a>
-          </Button>
+    <main className="grid min-h-screen place-items-center bg-[image:var(--gradient-stage)] px-5 py-10">
+      <div className="w-full max-w-lg rounded-2xl border border-border bg-card/90 p-8 text-center shadow-2xl backdrop-blur">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/10 text-amber-600">
+          <Clock className="h-7 w-7" />
         </div>
-        {status === "failed" && (
-          <p role="alert" className="mt-4 text-sm text-destructive">
-            Não foi possível reativar a proposta. Tente novamente ou fale connosco por WhatsApp.
-          </p>
+        <h1 className="mt-5 font-display text-2xl font-bold tracking-tight">Proposta Expirada</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Por motivos de confidencialidade comercial e atualização de preçário, os links de proposta da SQV têm uma
+          validade de {LINK_DAYS} dias.
+        </p>
+        <p className="mt-4 font-semibold text-foreground">{restaurant}</p>
+
+        {reactivated ? (
+          <div className="mt-6 rounded-lg border border-primary/40 bg-primary/10 p-4 text-sm font-semibold text-primary">
+            ✓ Proposta reativada com sucesso! A carregar…
+          </div>
+        ) : (
+          <div className="mt-6 flex flex-col gap-3">
+            <Button size="lg" onClick={handleReactivate} disabled={loading} className="w-full">
+              <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              Reativar proposta por mais {LINK_DAYS} dias
+            </Button>
+            <Button variant="outline" size="lg" asChild className="w-full">
+              <a
+                href={reactivationUrl(restaurant)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-2"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Falar com consultor SQV ({CONTACT_PHONE_LABEL})
+              </a>
+            </Button>
+          </div>
         )}
+
+        {error && <p className="mt-3 text-xs text-destructive">{error}</p>}
       </div>
     </main>
   );
@@ -163,44 +169,38 @@ export function PublicPresentation({ token }: { token: string }) {
   }, [loaded, isConsultant]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const p = q.data;
-  const [welcomed, setWelcomed] = useState(false);
+  const [welcomed, setWelcomed] = useState(() => readWelcomed(token));
   const [editing, setEditing] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   // False until the cover reports itself: if the cover never mounts (returning visitor, closed quote), the button must still show.
-  const [coverVisible, setCoverVisible] = useState(false);
+  const [coverVisible, setCoverVisible] = useState(() => !readWelcomed(token));
   // The simulators as the lead has them now; a ref, so following every slider move never re-renders the page.
   const simulationRef = useRef<{ slide: string | null; calc: Calc } | null>(null);
   const initial = useMemo(() => {
     if (!p) return null;
     const stored = (p["structure"] as BusinessStructure) ?? {};
-    const c = normalizeCalc((p["calc"] as Partial<Calc>) ?? {});
+    const nifs = Array.isArray(p["nifs"]) ? (p["nifs"] as number[]) : [1];
     return {
-      answers: (p["answers"] as Answers) ?? {},
-      structure: stored.nifs?.length
-        ? stored
-        : {
-            nifs: c.nifs.map((locations, i) => ({
-              name: `NIF ${i + 1}`,
-              locations,
-              virtualBrands: c.virtualBrands[i] ?? [],
-            })),
-          },
-    };
+      nifs: nifs.map((n, i) => ({
+        name: stored.nifs?.[i]?.name ?? `NIF ${n}`,
+        locations: stored.nifs?.[i]?.locations ?? 1,
+        locationNames: stored.nifs?.[i]?.locationNames ?? [],
+      })),
+      brands: stored.brands ?? 0,
+      responseStatus: (p["quote_state"] as { closed?: boolean } | null)?.closed ? "closed" : stored.responseStatus,
+    } satisfies BusinessStructure;
   }, [p]);
-  const { draft, update: persist, flush, status, savedAt } = usePublicDiscovery(token, initial);
-  useEffect(() => {
-    if (readWelcomed(token)) setWelcomed(true);
-  }, [token]);
-  if (q.isLoading) return <div className="grid min-h-screen place-items-center text-muted-foreground">A carregar…</div>;
-  if (q.isError)
-    return (
-      <div className="grid min-h-screen place-items-center text-muted-foreground">
-        Não foi possível carregar a apresentação. Tente novamente.
-      </div>
-    );
-  if (!q.data) return <ExpiredLink token={token} session={session} onReactivated={() => void q.refetch()} />;
-  const mode = q.data["mode"] === "seguimento" ? "seguimento" : "cold";
-  const st = draft?.structure ?? {};
+  const { draft, status, savedAt, persist, flush } = usePublicDiscovery(token, initial);
+
+  if (q.isLoading) return <main className="grid min-h-screen place-items-center">A carregar apresentação…</main>;
+  if (!q.data) return <main className="grid min-h-screen place-items-center">Apresentação não encontrada.</main>;
+
+  if (q.data["expired"] === true) {
+    return <ExpiredPresentation token={token} restaurant={(q.data["restaurant"] as string) || "Restaurante"} />;
+  }
+
+  const mode: "cold" | "seguimento" = q.data["first_viewed_at"] ? "seguimento" : "cold";
+  const st = draft?.structure ?? initial ?? { nifs: [{ name: "NIF 1", locations: 1 }] };
   const ans = draft?.answers ?? {};
   const closed = (q.data["quote_state"] as { closed?: boolean } | null)?.closed === true;
   // Same keyed element in every branch below, so the conversation survives the move from the cover to the presentation.
@@ -213,14 +213,15 @@ export function PublicPresentation({ token }: { token: string }) {
         token={token}
         session={session}
         restaurant={(q.data["restaurant"] as string) ?? null}
-        getSimulation={() => simulationRef.current}
+        snapshot={simulationRef.current}
       />
     </Fragment>
   );
+
   const saveMessage = (
     <div className="text-xs text-muted-foreground" aria-live="polite">
       {status === "saving" ? (
-        "A guardar respostas…"
+        "A guardar alterações…"
       ) : status === "error" ? (
         <>
           <span className="text-destructive">Não foi possível guardar.</span>{" "}
@@ -273,6 +274,7 @@ export function PublicPresentation({ token }: { token: string }) {
           onDone={(s, a) => {
             rememberWelcomed(token);
             setWelcomed(true);
+            setCoverVisible(false);
             track("welcome", null, { mode, confirmed: !s });
             if (s || Object.keys(a).length) {
               persist(a, s);
@@ -349,8 +351,13 @@ export function PublicPresentation({ token }: { token: string }) {
       <PresentationViewer
         key={token}
         storageKey={`sqv-slide-${token}`}
+        maxStorageKey={`sqv-slide-max-${token}`}
         payload={payload}
         hidden={hidden}
+        onReviewCover={() => {
+          setWelcomed(false);
+          setCoverVisible(true);
+        }}
         onSimulation={(s) => {
           simulationRef.current = s;
         }}
@@ -378,37 +385,17 @@ export function PublicPresentation({ token }: { token: string }) {
               <div className="py-8">
                 <CurrentServices
                   answers={ans}
-                  structure={st}
-                  onChange={(patch) => persist(patch, st)}
-                  onContinue={() => {
-                    track("answer", id, { servicos: "respondido" });
-                    void flush();
-                  }}
+                  topic={topic}
+                  onAnswer={(patch) => persist(patch, st)}
+                  disabled={status === "saving"}
                 />
               </div>
             ) : null;
-          if (topicAnswer(topic, ans) != null) return null;
-          return (
-            <DiscoveryGate
-              key={id}
-              topic={topic}
-              structure={st}
-              answers={ans}
-              onDraft={(a, s) => persist(a, s)}
-              onAnswer={(a, s) => {
-                track("answer", id, a);
-                persist(a, s);
-                void flush();
-              }}
-            />
-          );
+
+          return null;
         }}
-        banner={(id) => (id === "plano" ? <RecommendationBanner rec={rec} plans={plans} /> : null)}
+        onJoin={() => track("join", null)}
         onTrack={track}
-        onJoin={() => {
-          track("join", null);
-          void runBackground(supabase.rpc("log_public_join_click", { _token: token }));
-        }}
       />
       {chat}
     </>
