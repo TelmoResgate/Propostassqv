@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { leadMeetingsQ, logActivity, modulesQ, plansQ, extrasQ } from "@/lib/queries";
 import { proposalCalc, proposalMeeting, proposalWrite } from "@/lib/meeting-edit";
+import { CoverSection } from "@/components/lead/CoverSection";
+import { RESEARCH_KEY, type LeadResearch } from "@/lib/research";
 import { useLeadDraft } from "@/lib/useLeadDraft";
 import {
   CHANNELS,
