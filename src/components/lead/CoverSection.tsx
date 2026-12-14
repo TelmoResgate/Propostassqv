@@ -50,6 +50,9 @@ export function CoverSection({
     onChange({ seen: suggested });
   };
 
+  const likedCount = (research.liked ?? "").length;
+  const oppCount = (research.opportunity ?? "").length;
+
   return (
     <div className="mt-8 rounded-2xl border border-border bg-card/60 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
@@ -72,33 +75,45 @@ export function CoverSection({
       <div className="mt-5 grid gap-5 md:grid-cols-2">
         <PhotoField
           value={research.photo_url}
+          focus={research.photo_focus}
           onChange={(url) => onChange({ photo_url: url })}
+          onFocusChange={(focus) => onChange({ photo_focus: focus })}
         />
 
         <div className="space-y-4">
-          <label className="block text-sm font-medium">
-            O que gostámos (1–2 frases, máx. 160 carateres)
+          <div>
+            <div className="flex items-center justify-between text-sm font-medium">
+              <span>O que gostámos (máx. 320 carateres)</span>
+              <span className={`text-xs ${likedCount > 300 ? "text-amber-500 font-semibold" : "text-muted-foreground"}`}>
+                {likedCount}/320
+              </span>
+            </div>
             <Textarea
               className="mt-1.5 resize-none text-sm"
-              rows={2}
-              maxLength={160}
-              placeholder="Ex.: Conceito acolhedor com clientes fiéis e pratos de elevada qualidade visual."
+              rows={3}
+              maxLength={320}
+              placeholder="Ex.: Conceito acolhedor com clientes fiéis e pratos de elevada qualidade visual. Têm uma ementa forte e excelente presença fotográfica."
               value={research.liked ?? ""}
-              onChange={(e) => onChange({ liked: e.target.value.slice(0, 160) })}
+              onChange={(e) => onChange({ liked: e.target.value.slice(0, 320) })}
             />
-          </label>
+          </div>
 
-          <label className="block text-sm font-medium">
-            Onde vemos oportunidade (1–2 frases, máx. 160 carateres)
+          <div>
+            <div className="flex items-center justify-between text-sm font-medium">
+              <span>Onde vemos oportunidade (máx. 320 carateres)</span>
+              <span className={`text-xs ${oppCount > 300 ? "text-amber-500 font-semibold" : "text-muted-foreground"}`}>
+                {oppCount}/320
+              </span>
+            </div>
             <Textarea
               className="mt-1.5 resize-none text-sm"
-              rows={2}
-              maxLength={160}
-              placeholder="Ex.: Transferir pedidos habituais para o canal próprio e poupar comissões mensais."
+              rows={3}
+              maxLength={320}
+              placeholder="Ex.: Transferir pedidos habituais para o canal próprio e poupar comissões mensais das plataformas, fidelizando o cliente à marca SQV."
               value={research.opportunity ?? ""}
-              onChange={(e) => onChange({ opportunity: e.target.value.slice(0, 160) })}
+              onChange={(e) => onChange({ opportunity: e.target.value.slice(0, 320) })}
             />
-          </label>
+          </div>
         </div>
       </div>
 
@@ -176,7 +191,7 @@ export function CoverSection({
               onStart={() => setPreviewOpen(false)}
             />
           </div>
-        </DialogContent>
+        </div>
       </Dialog>
     </div>
   );
