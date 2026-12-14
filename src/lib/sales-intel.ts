@@ -112,7 +112,7 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
     const p2 = `Hoje em dia canais como ${channelsList} são ótimos para a relação, mas acabam por gerar atrito e atrasar quem pede e quem recebe na hora de ponta.\n\n${oppText ? `${oppText}\n\n` : ""}Tudo isto com 0% de comissão por pedido cobrada pela SQV.`;
 
     const p3 = proposalUrl
-      ? `Preparei uma apresentação prática com uma proposta à medida para ${restaurantLabel}, que podem ver aqui em cerca de 2 minutos:\n${proposalUrl}\n\nQuantas encomendas costumam receber por semana pelo WhatsApp, para eu calcular já a diferença no vosso caso?`
+      ? `Preparei uma apresentação prática com uma proposta à medida para ${restaurantLabel}, que podem ver aqui em cerca de 2 minutos:\n${proposalUrl}\n\nQuantas encomendas costumam receber por semana, para eu calcular já a diferença no vosso caso?`
       : `Preparei uma proposta prática à medida para ${restaurantLabel}.\n\nQuantas encomendas costumam receber por semana, para eu calcular já a diferença no vosso caso?`;
 
     coldScriptText = `${p1}\n\n---\n\n${p2}\n\n---\n\n${p3}`;
