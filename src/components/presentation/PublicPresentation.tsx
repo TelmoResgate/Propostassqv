@@ -371,26 +371,6 @@ export function PublicPresentation({ token }: { token: string }) {
           const m = modules.find((m) => m.id === id);
           const topic = m ? moduleTopic(m) : null;
           if (closed || !topic) return null;
-          // Verifica se o visitante tem sessão de consultor iniciada no Sales Studio
-          const [isConsultant, setIsConsultant] = useState(false);
-          useEffect(() => {
-            supabase.auth.getSession().then(({ data }) => {
-              if (data.session?.user) setIsConsultant(true);
-            });
-          }, []);
-
-          const track = (type: string, slide: string | null, data: Record<string, unknown> = {}) => {
-            if (isConsultant) return; // Não regista telemetria de visitas do próprio consultor
-            void runBackground(
-              supabase.rpc("track_presentation_event", {
-                _token: token,
-                _session: session,
-                _type: type,
-                _slide: slide ?? "",
-                _data: data as never,
-              }),
-            );
-          };
 
           // Reservas and QR Code are answered together on the current-services screen before either module.
           if (topic !== "multi")
