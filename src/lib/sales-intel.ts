@@ -139,10 +139,7 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
     ? `Olá! Telmo da SQV.\n\nDeixo-vos o link da proposta para quando fizer sentido analisarem: ${proposalUrl}\n\nSe agora não for prioridade para ${restaurantLabel}, não volto a insistir e volto a contactar-vos em ${nextMonth}.\n\nUm abraço e votos de bom trabalho!`
     : `Olá! Telmo da SQV.\n\nSe agora não for o momento ideal para avançarmos com o canal próprio para ${restaurantLabel}, não volto a insistir e volto a contactar-vos em ${nextMonth}.\n\nUm abraço e votos de bom trabalho!`;
 
-  const planName = meeting?.plan?.trim();
-  const planQuestion = planName
-    ? `Preferem avançar com o ${planName}? Posso marcar 10 minutos amanhã.`
-    : "Preferem avançar com a proposta apresentada? Posso marcar 10 minutos amanhã.";
+  const planQuestion = "Preferem avançar com a proposta apresentada? Posso marcar 10 minutos amanhã.";
 
   const closingText = proposalUrl
     ? `A configuração leva 15 dias úteis, com o menu montado por nós. Para arrancar preciso de [A CONFIRMAR: o que têm de enviar]. ${planQuestion}\n\nPodem confirmar diretamente na proposta: ${proposalUrl}`
@@ -155,7 +152,7 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
       label: "1. Abordagem",
       text: coldScriptText,
       waUrl: leadWhatsAppUrl(lead.phone, coldParts ? coldParts[0]!.text : coldScriptText),
-      parts: coldParts,
+      ...(coldParts ? { parts: coldParts } : {}),
     },
     {
       id: "fu1",

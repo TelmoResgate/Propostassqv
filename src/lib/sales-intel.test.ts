@@ -9,15 +9,19 @@ const lead = {
 } as Lead;
 
 describe("ligações do Sales Intelligence", () => {
-  it("inclui o token e o restaurante nos três guiões e nas mensagens do WhatsApp Web", () => {
+  it("inclui o token e o restaurante nos cinco guiões e nas mensagens do WhatsApp Web", () => {
     const meeting = { public_token: "token-privado" } as Meeting;
     const scripts = computeSalesIntel(lead, meeting).scripts;
-    expect(scripts).toHaveLength(3);
-    for (const script of scripts) {
+    expect(scripts).toHaveLength(5);
+    const scriptsWithProposalLink = scripts.filter(
+      (s) => s.id === "cold" || s.id === "fu1" || s.id === "fu3" || s.id === "closing",
+    );
+    for (const script of scriptsWithProposalLink) {
       expect(script.text).toContain("/p/token-privado/vegan-sushi-house");
       const url = new URL(script.waUrl!);
       expect(url.origin).toBe("https://web.whatsapp.com");
-      expect(url.searchParams.get("text")).toBe(script.text);
+      const expectedText = script.id === "cold" ? (script.parts?.[0]?.text ?? script.text) : script.text;
+      expect(url.searchParams.get("text")).toBe(expectedText);
     }
   });
 

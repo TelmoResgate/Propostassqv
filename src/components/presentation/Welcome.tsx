@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { ArrowRight, Check, Eye, Heart, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { BusinessEditor } from "./BusinessEditor";
 import { Button } from "@/components/ui/button";
