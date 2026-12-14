@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ImagePlus, Loader2, X } from "lucide-react";
+import { ImagePlus, Loader2, Target, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,9 +7,13 @@ import { supabase } from "@/integrations/supabase/client";
 
 async function compressImageToWebp(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
-  const maxDim = 1200;
+  const maxDim = 1600;
   let width = bitmap.width;
   let height = bitmap.height;
+
+  if (width < 1000) {
+    toast.info("Aviso: imagem com menos de 1.000px de largura. Pode perder definição em ecrãs maiores.");
+  }
 
   if (width > maxDim || height > maxDim) {
     if (width > height) {
@@ -35,20 +39,26 @@ async function compressImageToWebp(file: File): Promise<Blob> {
         else reject(new Error("Falha na conversão WebP."));
       },
       "image/webp",
-      0.82
+      0.85,
     );
   });
 }
 
 export function PhotoField({
   value,
+  focus,
   onChange,
+  onFocusChange,
 }: {
   value: string | null | undefined;
+  focus?: { x: number; y: number } | null | undefined;
   onChange: (url: string | null) => void;
+  onFocusChange?: (focus: { x: number; y: number } | null) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+
+  const currentFocus = focus ?? { x: 50, y: 35 };
 
   const upload = async (file: File) => {
     if (!file.type.startsWith("image/")) {
@@ -81,6 +91,14 @@ export function PhotoField({
       setBusy(false);
       if (fileInput.current) fileInput.current.value = "";
     }
+  };
+
+  const handleImageClick = (e: React.MouseEvent<HTMLImageElement>) => {
+    if (!onFocusChange) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+    const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+    onFocusChange({ x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) });
   };
 
   return (
@@ -116,12 +134,54 @@ export function PhotoField({
           </Button>
         )}
       </div>
+
       {value && (
-        <img
-          src={value}
-          alt="Fotografia do restaurante"
-          className="h-32 w-full max-w-sm rounded-2xl border object-cover"
-        />
+        <div className="space-y-2">
+          <div className="relative overflow-hidden rounded-2xl border bg-muted/30">
+            <img
+              src={value}
+              alt="Fotografia do restaurante"
+              onClick={handleImageClick}
+              title="Clique na foto para escolher o foco"
+              style={{ objectPosition: `${currentFocus.x}% ${currentFocus.y}%` }}
+              className="h-36 w-full cursor-crosshair object-cover transition-all"
+            />
+            <div
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary/70 p-1 shadow-md"
+              style={{ left: `${currentFocus.x}%`, top: `${currentFocus.y}%` }}
+            >
+              <Target className="h-3 w-3 text-white" />
+            </div>
+          </div>
+
+          {onFocusChange && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span>Foco:</span>
+              <button
+                type="button"
+                className={`rounded px-2 py-0.5 border ${currentFocus.y <= 30 ? "bg-primary text-primary-foreground font-semibold" : "bg-card hover:bg-muted"}`}
+                onClick={() => onFocusChange({ x: 50, y: 25 })}
+              >
+                Topo (Toldo)
+              </button>
+              <button
+                type="button"
+                className={`rounded px-2 py-0.5 border ${currentFocus.y > 30 && currentFocus.y < 70 ? "bg-primary text-primary-foreground font-semibold" : "bg-card hover:bg-muted"}`}
+                onClick={() => onFocusChange({ x: 50, y: 50 })}
+              >
+                Centro
+              </button>
+              <button
+                type="button"
+                className={`rounded px-2 py-0.5 border ${currentFocus.y >= 70 ? "bg-primary text-primary-foreground font-semibold" : "bg-card hover:bg-muted"}`}
+                onClick={() => onFocusChange({ x: 50, y: 75 })}
+              >
+                Base
+              </button>
+              <span className="ml-auto text-[11px] text-muted-foreground">ou clique na foto</span>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
