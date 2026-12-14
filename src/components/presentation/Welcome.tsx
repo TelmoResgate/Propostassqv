@@ -59,7 +59,7 @@ export function Cover({
   restaurant: string | null;
   logo: string | null;
   mode: "cold" | "seguimento";
-  research?: LeadResearch | null;
+  research?: LeadResearch | null | undefined;
   onStart: () => void;
   onOpenChat?: (() => void) | undefined;
 }) {
