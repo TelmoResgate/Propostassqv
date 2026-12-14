@@ -347,7 +347,7 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
 
     font(9.5, "normal");
     text(
-      `Faturação mensal aproximada: ${eur(s.platformRevenue)} (${s.ordersMonthly} pedidos/mês a ${eur(s.orderTicket)})`,
+      `Faturação mensal aproximada: ${eur(s.platformRevenue)} (${s.ordersMonthly.toLocaleString("pt-PT")} pedidos/mês a ${eur(s.orderTicket)})`,
       left + 6,
       ly,
     );
@@ -431,7 +431,7 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     font(10.5, "bold", GREEN);
     text(
       s.clientSavingEur > 0
-        ? `${eur(s.clientSavingEur)} por pedido (-${s.clientSavingPct.toFixed(1)}%)`
+        ? `${eur(s.clientSavingEur)} por pedido (-${s.clientSavingPct.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}%)`
         : "Preço competitivo na carta",
       right - 6,
       ay,
