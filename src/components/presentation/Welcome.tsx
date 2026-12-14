@@ -63,9 +63,15 @@ export function Cover({
   onStart: () => void;
   onOpenChat?: (() => void) | undefined;
 }) {
+  const [imgError, setImgError] = useState(false);
+  useEffect(() => {
+    setImgError(false);
+  }, [research?.photo_url]);
+
   const name = restaurant || "o seu restaurante";
+  const hasPhoto = Boolean(research?.photo_url && !imgError);
   const hasResearch = Boolean(
-    research?.photo_url || research?.liked || (research?.seen && research.seen.length > 0) || research?.opportunity,
+    hasPhoto || research?.liked || (research?.seen && research.seen.length > 0) || research?.opportunity,
   );
 
   return (
@@ -93,14 +99,15 @@ export function Cover({
         {/* Bloco A: Diagnóstico Visual e Pesquisa do Restaurante (se preenchido) */}
         {hasResearch && (
           <div className="mt-6 space-y-4 rounded-3xl border border-border bg-card/90 p-5 shadow-sm sm:p-6">
-            {research?.photo_url && (
+            {hasPhoto && (
               <div className="relative overflow-hidden rounded-2xl border border-border shadow-inner">
                 <img
-                  src={research.photo_url}
+                  src={research!.photo_url!}
                   alt={`Restaurante ${name}`}
                   fetchPriority="high"
+                  onError={() => setImgError(true)}
                   style={{
-                    objectPosition: research.photo_focus
+                    objectPosition: research?.photo_focus
                       ? `${research.photo_focus.x}% ${research.photo_focus.y}%`
                       : "50% 35%",
                   }}
@@ -129,16 +136,17 @@ export function Cover({
               )}
             </div>
             {research?.seen && research.seen.length > 0 && (
-              <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
+              <div className="rounded-2xl border border-border/60 bg-background/40 p-4">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  <Eye className="h-3.5 w-3.5" />O que vimos no mercado
+                  <Eye className="h-3.5 w-3.5 text-muted-foreground" />O que vimos no mercado
                 </div>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-2.5 flex flex-wrap gap-2">
                   {research.seen.map((tag) => (
                     <span
                       key={tag}
-                      className="inline-flex items-center rounded-full border border-border bg-muted/60 px-3 py-1 text-xs font-medium text-foreground"
+                      className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground shadow-2xs"
                     >
+                      <Check className="h-3 w-3 text-primary" />
                       {tag}
                     </span>
                   ))}
