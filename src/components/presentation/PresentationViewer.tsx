@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Slide } from "@/components/presentation/Slide";
 import { deckFromPublic } from "@/lib/deck";
 import { SPECIAL_SLIDES, isSpecial, LEAD_NUMBER_KEYS, type Calc, type LeadCalcKey } from "@/lib/sqv";
@@ -51,8 +52,10 @@ export function PresentationViewer({
   gate,
   banner,
   storageKey,
+  maxStorageKey,
   onAnswers,
   onSimulation,
+  onReviewCover,
 }: {
   payload: Record<string, unknown>;
   onJoin?: () => void;
@@ -61,14 +64,19 @@ export function PresentationViewer({
   gate?: (slide: string) => ReactNode | null;
   banner?: (slide: string) => ReactNode | null;
   storageKey?: string;
+  maxStorageKey?: string;
   onAnswers?: ((patch: Answers) => void) | undefined;
   /** Called whenever the slide or the simulator numbers change, so the chat can read what the lead is looking at. */
   onSimulation?: ((snapshot: SimulationSnapshot) => void) | undefined;
+  /** Called when the lead clicks "Rever a capa" to return to the cover screen. */
+  onReviewCover?: () => void;
 }) {
   const { data: shared, deck: fullDeck, index: consultantIndex } = deckFromPublic(payload);
   const deck = fullDeck.filter((d) => !hidden.includes(d));
   // The lead's own simulation lives only in this browser and never writes to the meeting.
   const [localCalc, setLocalCalc] = useState<Partial<Calc> | null>(null);
+  const [indexModalOpen, setIndexModalOpen] = useState(false);
+
   // New numbers from the lead replace whatever they had tried on those sliders; the other sliders keep their position.
   const answer =
     onAnswers &&
@@ -120,6 +128,17 @@ export function PresentationViewer({
   const id = deck[index];
   const currentGate = id ? gate?.(id) : null;
 
+  // Track max slide reached safely; if the saved slide no longer exists in deck, fall back to current slide without error.
+  const savedMaxId = readSavedSlide(maxStorageKey);
+  const savedMaxIdx = savedMaxId ? deck.indexOf(savedMaxId) : -1;
+  const maxReachedIndex = Math.max(index, savedMaxIdx >= 0 ? savedMaxIdx : index);
+
+  useEffect(() => {
+    if (maxStorageKey && id && index >= maxReachedIndex) {
+      writeSavedSlide(maxStorageKey, id);
+    }
+  }, [maxStorageKey, id, index, maxReachedIndex]);
+
   // Capture the first slide once. Later consultant updates cannot take over this viewer.
   // A saved slide that no longer exists falls back to the opening slide.
   useEffect(() => {
@@ -137,6 +156,10 @@ export function PresentationViewer({
     const handle = (event: KeyboardEvent) => {
       const target = event.target;
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (event.key === "Home") {
+        event.preventDefault();
+        go(0);
+      }
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         go(index - 1);
@@ -261,31 +284,124 @@ export function PresentationViewer({
         className="mx-auto flex w-full max-w-7xl flex-col items-center justify-center gap-3 px-5 py-6 pb-24 sm:pb-6"
         aria-label="Navegação da apresentação"
       >
-        <div className="inline-flex items-center gap-4 rounded-full border border-border/80 bg-card/95 px-4 py-2 shadow-md backdrop-blur">
+        <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/95 px-3 py-1.5 shadow-md backdrop-blur">
           <Button
             variant="ghost"
             size="icon"
-            className="h-11 w-11 rounded-full text-foreground hover:bg-primary/10 hover:text-primary transition-colors"
+            className="h-9 w-9 rounded-full text-foreground hover:bg-primary/10 hover:text-primary transition-colors"
             disabled={index <= 0 || !deck.length}
             onClick={() => go(index - 1)}
             aria-label="Diapositivo anterior"
             title="Anterior"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-4 w-4" />
           </Button>
-          <span className="px-3 text-sm font-semibold tabular-nums text-foreground/80" aria-live="polite">
-            {deck.length ? index + 1 : 0} / {deck.length}
-          </span>
+
+          {/* Contador clicável que abre o Índice da Apresentação */}
+          <Dialog open={indexModalOpen} onOpenChange={setIndexModalOpen}>
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                className="group flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-semibold tabular-nums text-foreground/90 transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label="Abrir índice da proposta"
+                title="Ver todos os diapositivos"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary" />
+                <span>
+                  {deck.length ? index + 1 : 0} / {deck.length}
+                </span>
+              </button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[85vh] w-full max-w-md overflow-hidden p-0 sm:max-w-lg">
+              <DialogHeader className="border-b border-border p-5 pb-4">
+                <DialogTitle className="text-base font-bold text-foreground">Índice da Apresentação</DialogTitle>
+                <p className="text-xs text-muted-foreground">
+                  Pode saltar diretamente para qualquer diapositivo que já tenha visto.
+                </p>
+              </DialogHeader>
+
+              {/* Botão Principal: Ir para o início | Link Secundário: Rever a capa */}
+              <div className="flex flex-col items-center gap-2 border-b border-border/60 bg-muted/30 px-5 py-3">
+                <Button
+                  size="sm"
+                  className="w-full font-semibold"
+                  onClick={() => {
+                    go(0);
+                    setIndexModalOpen(false);
+                  }}
+                >
+                  Ir para o início
+                </Button>
+                {onReviewCover && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIndexModalOpen(false);
+                      onReviewCover();
+                    }}
+                    className="text-xs text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
+                  >
+                    Rever a capa da proposta
+                  </button>
+                )}
+              </div>
+
+              {/* Lista de Diapositivos */}
+              <div className="max-h-[50vh] overflow-y-auto p-3 space-y-1">
+                {deck.map((slide, i) => {
+                  const isCurrent = i === index;
+                  const isAccessible = i <= maxReachedIndex;
+                  return (
+                    <button
+                      key={slide}
+                      type="button"
+                      disabled={!isAccessible}
+                      onClick={() => {
+                        go(i);
+                        setIndexModalOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                        isCurrent
+                          ? "bg-primary text-primary-foreground font-semibold"
+                          : isAccessible
+                            ? "hover:bg-muted text-foreground"
+                            : "opacity-40 cursor-not-allowed text-muted-foreground"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 truncate pr-2">
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                            isCurrent
+                              ? "bg-primary-foreground/20 text-primary-foreground"
+                              : "bg-muted text-muted-foreground"
+                          }`}
+                        >
+                          {i + 1}
+                        </span>
+                        <span className="truncate">{title(slide)}</span>
+                      </span>
+                      {isCurrent ? (
+                        <Check className="h-4 w-4 shrink-0" />
+                      ) : !isAccessible ? (
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </DialogContent>
+          </Dialog>
+
           <Button
             variant="ghost"
             size="icon"
-            className="h-11 w-11 rounded-full text-foreground hover:bg-primary/10 hover:text-primary transition-colors"
+            className="h-9 w-9 rounded-full text-foreground hover:bg-primary/10 hover:text-primary transition-colors"
             disabled={!!currentGate || index >= deck.length - 1 || !deck.length}
             onClick={() => go(index + 1)}
             aria-label="Diapositivo seguinte"
             title="Seguinte"
           >
-            <ArrowRight className="h-5 w-5" />
+            <ArrowRight className="h-4 w-4" />
           </Button>
         </div>
 
@@ -303,7 +419,7 @@ export function PresentationViewer({
           </a>
         </p>
 
-        {/* Acessibilidade para navegação direta e leitores de ecrã */}
+        {/* Acessibilidade para leitores de ecrã */}
         <div className="sr-only">
           {deck.map((slide, i) => (
             <Button
