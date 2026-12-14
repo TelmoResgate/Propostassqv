@@ -22,6 +22,7 @@ import { PresentationViewer } from "@/components/presentation/PresentationViewer
 import { DiscoveryGate } from "@/components/presentation/DiscoveryGate";
 import { CurrentServices } from "@/components/presentation/ServiceQuestions";
 import { QuoteEditor } from "@/components/presentation/QuoteEditor";
+import { RESEARCH_KEY, type LeadResearch } from "@/lib/research";
 import { usePublicDiscovery } from "@/lib/usePublicDiscovery";
 import { applyLeadNumbers, computeConfiguredBudget, normalizeCalc, setupForPlan, type Calc } from "@/lib/sqv";
 import type { DeckModule, DeckPlan, DeckExtra } from "@/components/presentation/Slide";
@@ -269,6 +270,7 @@ export function PublicPresentation({ token }: { token: string }) {
           structure={st}
           onDraft={(s) => persist({}, s)}
           onOpenChat={() => setChatOpen(true)}
+          research={((q.data["answers"] as Record<string, unknown>)?.[RESEARCH_KEY] as LeadResearch) ?? null}
           onCoverChange={setCoverVisible}
           onDone={(s, a) => {
             rememberWelcomed(token);
