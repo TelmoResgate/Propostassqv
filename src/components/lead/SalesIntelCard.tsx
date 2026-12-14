@@ -1,23 +1,30 @@
 import { useState } from "react";
-import { MessageCircle, Copy, Sparkles, TrendingDown, Check, ExternalLink, Lightbulb } from "lucide-react";
+import { MessageCircle, Copy, Sparkles, TrendingDown, Check, Lightbulb } from "lucide-react";
 import { toast } from "sonner";
 import { Card, btn } from "@/components/kit";
-import { computeSalesIntel } from "@/lib/sales-intel";
+import { computeSalesIntel, type SalesScript } from "@/lib/sales-intel";
+import { leadWhatsAppUrl } from "@/lib/presentation-link";
 import type { Lead, Meeting } from "@/lib/queries";
 
 export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeting | null | undefined }) {
   const intel = computeSalesIntel(lead, proposal);
-  const [activeTab, setActiveTab] = useState<"cold" | "followup" | "closing">("cold");
-  const [copied, setCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState<SalesScript["id"]>("cold");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Mantém os textos editados pelo utilizador enquanto o cartão estiver montado
+  const [editedTexts, setEditedTexts] = useState<Record<string, string>>({});
 
   const activeScript = intel.scripts.find((s) => s.id === activeTab) || intel.scripts[0]!;
 
-  const handleCopy = () => {
-    if (!activeScript) return;
-    navigator.clipboard.writeText(activeScript.text);
-    setCopied(true);
+  const handleCopyText = (id: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
     toast.success("Mensagem copiada para a área de transferência!");
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleTextChange = (id: string, val: string) => {
+    setEditedTexts((prev) => ({ ...prev, [id]: val }));
   };
 
   return (
@@ -36,7 +43,7 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
       <div className="space-y-3 mb-4">
         <p className="text-xs text-muted-foreground leading-relaxed">{intel.hook}</p>
 
-        {intel.annualCommissionsLeak && (
+        {intel.annualCommissionsLeak != null && (
           <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-2.5 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingDown className="h-4 w-4 text-destructive shrink-0" />
@@ -54,63 +61,123 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
         <div className="flex items-center justify-between">
           <label className="text-xs font-semibold flex items-center gap-1.5">
             <MessageCircle className="h-3.5 w-3.5 text-emerald-500" />
-            Scripts WhatsApp (1-Clique)
+            Scripts WhatsApp (Editáveis antes de enviar)
           </label>
         </div>
 
         {/* Separadores dos Guiões */}
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+        <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1">
           {intel.scripts.map((s) => (
             <button
               key={s.id}
               type="button"
               onClick={() => setActiveTab(s.id)}
-              className={`rounded-md py-1 text-[11px] font-medium transition-colors ${
+              className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
                 activeTab === s.id ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {s.label.split(". ")[1] || s.label}
+              {s.label}
             </button>
           ))}
         </div>
 
-        {/* Caixa de Texto do Script */}
-        <div className="relative rounded-lg bg-muted/60 border border-border p-3 text-xs leading-relaxed text-foreground">
-          {activeScript.text}
-        </div>
+        {/* Apresentação: Se tiver partes separadas (Pedido 1) ou mensagem única */}
+        {activeScript.parts && activeScript.parts.length > 0 ? (
+          <div className="space-y-3">
+            {activeScript.parts.map((part) => {
+              const currentText = editedTexts[part.id] ?? part.text;
+              const waUrl = leadWhatsAppUrl(lead.phone, currentText);
 
-        {/* Ações: Disparar WhatsApp e Copiar */}
-        <div className="flex items-center gap-2">
-          {activeScript.waUrl ? (
-            <a
-              href={activeScript.waUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={`${btn.primary} flex-1 text-xs py-2 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white`}
-            >
-              <MessageCircle className="h-3.5 w-3.5" />
-              Enviar no WhatsApp
-            </a>
-          ) : (
-            <button
-              type="button"
-              disabled
-              className={`${btn.ghost} flex-1 text-xs py-2 opacity-50 cursor-not-allowed`}
-              title="A lead não tem número de telefone válido"
-            >
-              Sem Telefone Válido
-            </button>
-          )}
+              return (
+                <div key={part.id} className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-primary">{part.label}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(part.id, currentText)}
+                      className={`${btn.ghost} h-7 px-2 text-[11px] inline-flex items-center gap-1 border border-border`}
+                      title="Copiar parte"
+                    >
+                      {copiedId === part.id ? (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>Copiar</span>
+                    </button>
+                  </div>
 
-          <button
-            type="button"
-            onClick={handleCopy}
-            className={`${btn.ghost} px-3 text-xs py-2 border border-border inline-flex items-center gap-1`}
-            title="Copiar texto"
-          >
-            {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-          </button>
-        </div>
+                  <textarea
+                    rows={3}
+                    value={currentText}
+                    onChange={(e) => handleTextChange(part.id, e.target.value)}
+                    className="w-full resize-y rounded-md border border-input bg-background/80 p-2 text-xs leading-relaxed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  />
+
+                  {waUrl ? (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`${btn.primary} w-full text-xs py-1.5 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white`}
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Enviar esta mensagem no WhatsApp
+                    </a>
+                  ) : (
+                    <span className="text-[10px] text-muted-foreground block text-center">
+                      Sem telefone válido para disparo direto
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <textarea
+              rows={5}
+              value={editedTexts[activeScript.id] ?? activeScript.text}
+              onChange={(e) => handleTextChange(activeScript.id, e.target.value)}
+              className="w-full resize-y rounded-md border border-input bg-background/80 p-2.5 text-xs leading-relaxed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            />
+
+            <div className="flex items-center gap-2">
+              {leadWhatsAppUrl(lead.phone, editedTexts[activeScript.id] ?? activeScript.text) ? (
+                <a
+                  href={leadWhatsAppUrl(lead.phone, editedTexts[activeScript.id] ?? activeScript.text)!}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`${btn.primary} flex-1 text-xs py-2 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white`}
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  Enviar no WhatsApp
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className={`${btn.ghost} flex-1 text-xs py-2 opacity-50 cursor-not-allowed`}
+                >
+                  Sem Telefone Válido
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleCopyText(activeScript.id, editedTexts[activeScript.id] ?? activeScript.text)}
+                className={`${btn.ghost} px-3 text-xs py-2 border border-border inline-flex items-center gap-1`}
+                title="Copiar texto"
+              >
+                {copiedId === activeScript.id ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Dicas Rápidas para o Comercial */}
