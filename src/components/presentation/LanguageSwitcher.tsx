@@ -16,7 +16,7 @@ export function LanguageSwitcher() {
 
     // Deteta o idioma atualmente ativo no cookie
     const match = document.cookie.match(/(?:^|;\s*)googtrans=\/pt\/([a-z]{2})/i);
-    const lang = match ? match[1].toLowerCase() : "pt";
+    const lang = match?.[1]?.toLowerCase() ?? "pt";
     setCurrentLang(lang);
 
     // Inicializa o serviço do Google Translate silenciosamente
