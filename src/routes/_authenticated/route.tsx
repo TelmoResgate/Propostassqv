@@ -5,6 +5,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarClock,
+  Clock,
   Flame,
   HeartHandshake,
   LayoutDashboard,
@@ -12,6 +13,7 @@ import {
   Menu,
   Plus,
   Settings,
+  ShieldAlert,
   Tag,
   Users,
   X,
@@ -44,15 +46,51 @@ const NAV = [
 
 function Shell() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { data: me } = useMe();
+  const { data: me, isLoading } = useMe();
   const qc = useQueryClient();
   const navigate = useNavigate();
+
   const signOut = async () => {
     await qc.cancelQueries();
     qc.clear();
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <p className="text-sm text-muted-foreground animate-pulse">A verificar credenciais…</p>
+      </div>
+    );
+  }
+
+  // Utilizador registado mas sem role atribuída (Pendente)
+  if (me && me.isPending) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 text-center">
+        <div className="mx-auto max-w-md space-y-4 rounded-3xl border border-border bg-card p-8 shadow-xl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-500">
+            <Clock className="h-7 w-7" />
+          </div>
+          <h1 className="font-display text-2xl font-bold tracking-tight">Registo Concluído</h1>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            A sua conta <strong className="text-foreground">{me.user.email}</strong> foi criada com sucesso, mas ainda
+            se encontra <strong>pendente de aprovação</strong> pelo Administrador.
+          </p>
+          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-400">
+            Assim que a sua conta for validada pela equipa SQV, terá acesso imediato à biblioteca comercial e às suas
+            apresentações.
+          </div>
+          <div className="pt-2">
+            <Button variant="outline" onClick={signOut} className="w-full gap-2">
+              <LogOut className="h-4 w-4" /> Terminar sessão
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-background md:flex-row">
