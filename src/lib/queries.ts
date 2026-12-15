@@ -38,24 +38,39 @@ export const leadsQ = queryOptions({
   queryFn: async () => must(await supabase.from("leads").select("*").order("updated_at", { ascending: false })),
 });
 export const leadQ = (id: string) =>
-  queryOptions({ queryKey: ["lead", id], queryFn: async () => must<Lead>(await supabase.from("leads").select("*").eq("id", id).single()) });
+  queryOptions({
+    queryKey: ["lead", id],
+    queryFn: async () => must<Lead>(await supabase.from("leads").select("*").eq("id", id).single()),
+  });
 export const meetingsQ = queryOptions({
   queryKey: ["meetings"],
   queryFn: async () =>
-    must(await supabase.from("meetings").select("*, leads(restaurant, contact_name)").order("created_at", { ascending: false })),
+    must(
+      await supabase
+        .from("meetings")
+        .select("*, leads(restaurant, contact_name)")
+        .order("created_at", { ascending: false }),
+    ),
 });
 export const meetingQ = (id: string) =>
-  queryOptions({ queryKey: ["meeting", id], queryFn: async () => must(await supabase.from("meetings").select("*").eq("id", id).single()) });
+  queryOptions({
+    queryKey: ["meeting", id],
+    queryFn: async () => must(await supabase.from("meetings").select("*").eq("id", id).single()),
+  });
 /** Every meeting of one lead, newest first; the first one created is the lead's proposal (`proposalMeeting`). */
 export const leadMeetingsQ = (leadId: string) =>
   queryOptions({
     queryKey: ["lead-meetings", leadId],
-    queryFn: async () => must(await supabase.from("meetings").select("*").eq("lead_id", leadId).order("created_at", { ascending: false })),
+    queryFn: async () =>
+      must(await supabase.from("meetings").select("*").eq("lead_id", leadId).order("created_at", { ascending: false })),
   });
 export const activitiesQ = (leadId: string) =>
   queryOptions({
     queryKey: ["activities", leadId],
-    queryFn: async () => must(await supabase.from("activities").select("*").eq("lead_id", leadId).order("created_at", { ascending: false })),
+    queryFn: async () =>
+      must(
+        await supabase.from("activities").select("*").eq("lead_id", leadId).order("created_at", { ascending: false }),
+      ),
   });
 
 /** Engagement totals per lead for the priority list (aggregated in the database, so it scales with the portfolio). */
@@ -69,10 +84,13 @@ export const proposalConversationsQ = queryOptions({
   queryKey: ["clone-conversations"],
   queryFn: async () => {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    return must(await supabase.from("proposal_conversations")
-      .select("id, lead_id, meeting_id, pending_question, manual, handoff, updated_at, created_at")
-      .or(`pending_question.not.is.null,updated_at.gte.${since}`)
-      .order("updated_at", { ascending: false }));
+    return must(
+      await supabase
+        .from("proposal_conversations")
+        .select("id, lead_id, meeting_id, pending_question, manual, handoff, updated_at, created_at")
+        .or(`pending_question.not.is.null,updated_at.gte.${since}`)
+        .order("updated_at", { ascending: false }),
+    );
   },
   refetchInterval: 10000,
 });
@@ -86,7 +104,17 @@ export function useMe() {
       if (!user) return null;
       const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
       const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
-      return { user, profile, isAdmin: !!roles?.some((r) => r.role === "admin") };
+      const isAdmin = !!roles?.some((r) => r.role === "admin");
+      const isConsultant = !!roles?.some((r) => r.role === "consultor");
+      const isStaff = isAdmin || isConsultant;
+      return {
+        user,
+        profile,
+        isAdmin,
+        isConsultant,
+        isStaff,
+        isPending: !isStaff,
+      };
     },
   });
 }
