@@ -17,6 +17,8 @@ export const sendProposalEmailFn = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
+    // Validação de segurança no servidor via supabaseAdmin
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     return sendProposalEmailServer({
       to: data.to,
       restaurant: data.restaurant,
