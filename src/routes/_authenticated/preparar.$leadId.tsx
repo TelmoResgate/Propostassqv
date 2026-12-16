@@ -35,6 +35,7 @@ import type { Answers, BusinessStructure } from "@/lib/discovery";
 import { Button } from "@/components/ui/button";
 import { LogoField } from "@/components/LogoField";
 import { CurrentServices } from "@/components/presentation/ServiceQuestions";
+import { interpolateText } from "@/components/presentation/Slide";
 
 export const Route = createFileRoute("/_authenticated/preparar/$leadId")({
   validateSearch: (s: Record<string, unknown>) => ({ step: Math.max(0, Math.min(4, Number(s["step"]) || 0)) }),

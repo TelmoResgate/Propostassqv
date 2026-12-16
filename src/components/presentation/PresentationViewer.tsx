@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Check, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Slide } from "@/components/presentation/Slide";
+import { Slide, interpolateText } from "@/components/presentation/Slide";
 import { deckFromPublic } from "@/lib/deck";
 import { SPECIAL_SLIDES, isSpecial, LEAD_NUMBER_KEYS, type Calc, type LeadCalcKey } from "@/lib/sqv";
 import { NUMBERS_SLIDE } from "@/lib/journey";

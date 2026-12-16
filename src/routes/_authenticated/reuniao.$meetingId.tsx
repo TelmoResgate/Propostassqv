@@ -15,7 +15,7 @@ import {
   settingsQ,
   type Meeting,
 } from "@/lib/queries";
-import { Slide, type DeckData } from "@/components/presentation/Slide";
+import { Slide, interpolateText, type DeckData } from "@/components/presentation/Slide";
 import {
   SPECIAL_SLIDES,
   applyLeadNumbers,

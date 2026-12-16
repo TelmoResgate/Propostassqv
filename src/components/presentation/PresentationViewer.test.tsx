@@ -2,7 +2,10 @@ import { fireEvent, render, screen, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PresentationViewer } from "./PresentationViewer";
 
-vi.mock("./Slide", () => ({ Slide: ({ id }: { id: string }) => <output data-testid="slide">{id}</output> }));
+vi.mock("./Slide", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./Slide")>(),
+  Slide: ({ id }: { id: string }) => <output data-testid="slide">{id}</output>,
+}));
 afterEach(cleanup);
 const payload = { modules: ["intro", "calculadora", "plano", "fim"], current_index: 0, notes: "privado" };
 const current = () => screen.getByTestId("slide").textContent;
