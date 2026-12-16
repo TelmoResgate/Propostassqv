@@ -56,9 +56,7 @@ export function ProposalChat({
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [manual, setManual] = useState(false);
-  const [offline, setOffline] = useState(false); // <--- Adicionar esta linha
+  const [offline, setOffline] = useState(false);
   // Once the consultant has taken over, his replies arrive out of band, so the panel polls for them.
   const [manual, setManual] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -180,21 +178,12 @@ export function ProposalChat({
         });
         clearTimeout(timer);
 
-                if (!res.ok) {
+        if (!res.ok) {
           setOffline(true);
           fail(
             res.status === 429
               ? "Recebi muitas mensagens seguidas. Espere um momento e tente outra vez."
               : "O assistente está de momento offline. Por favor, fale diretamente comigo pelo WhatsApp.",
-          );
-          return;
-        }
-
-        if (!res.ok) {
-          fail(
-            res.status === 429
-              ? "Recebi muitas mensagens seguidas. Espere um momento e tente outra vez."
-              : "Não foi possível enviar a mensagem neste momento.",
           );
           return;
         }
@@ -238,7 +227,7 @@ export function ProposalChat({
         streamed += decoder.decode();
         show();
         if (!streamed.trim()) fail("Não consegui gerar uma resposta agora.");
-            } catch {
+      } catch {
         clearTimeout(timer);
         if (!aliveRef.current) return;
         setOffline(true);
@@ -285,18 +274,6 @@ export function ProposalChat({
       <div className="flex items-center justify-between border-b border-border bg-muted/40 p-4 pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex min-w-0 items-center gap-3">
           <div className="relative shrink-0">
-            <img
-              src={photo.url}
-              alt=""
-              width={40}
-              height={40}
-              className="h-10 w-10 rounded-full border border-border object-cover object-top"
-            />
-            <span
-              className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-card"
-              aria-hidden="true"
-            />
-                    <div className="relative shrink-0">
             <img
               src={photo.url}
               alt=""
