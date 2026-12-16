@@ -224,6 +224,16 @@ function Editor({ m, canEdit, onDone }: { m: ModuleRow; canEdit: boolean; onDone
             </Field>
           </div>
         )}
+        {layout === "dor_solucao" && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={f.show_media ?? false}
+              onChange={(e) => set("show_media", e.target.checked)}
+            />
+            Apresentar multimédia neste layout
+          </label>
+        )}
         {layout === "numero" && (
           <div className="space-y-3 rounded-xl border border-border p-4">
             <p className="text-sm font-semibold">Cartões de números</p>
