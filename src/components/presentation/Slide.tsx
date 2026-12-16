@@ -67,23 +67,26 @@ export type StatItem = {
   value: string;
   label: string;
   source?: string | null;
+  tone?: "problema" | "solucao" | "neutro";
 };
 
 export type DeckModule = {
   id: string;
-  kicker: string | null;
   title: string;
-  description: string | null;
+  kicker?: string | null;
+  description?: string | null;
   benefits: string[];
-  media: unknown;
-  links: unknown;
+  media?: unknown;
+  links?: unknown;
   layout?: string | null;
   highlight?: string | null;
   stats?: unknown;
   dor?: string[] | null;
   solucao?: string[] | null;
   show_without_vat?: boolean | null;
+  show_media?: boolean | null;
 };
+
 export type DeckPlan = PricingPlan;
 export type DeckExtra = {
   id: string;
