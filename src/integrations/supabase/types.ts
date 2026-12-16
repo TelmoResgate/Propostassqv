@@ -307,12 +307,18 @@ export type Database = {
           compatible_plans: string[]
           description: string | null
           discovery_questions: NonNullable<Json>
+          dor: string[] | null
+          highlight: string | null
           id: string
           kicker: string | null
+          layout: string | null
           links: NonNullable<Json>
           media: NonNullable<Json>
           needs: string[]
+          show_without_vat: boolean | null
+          solucao: string[] | null
           sort: number
+          stats: Json | null
           title: string
         }
         ComputedFields: never
@@ -322,12 +328,18 @@ export type Database = {
           compatible_plans?: string[]
           description?: string | null
           discovery_questions?: NonNullable<Json>
+          dor?: string[] | null
+          highlight?: string | null
           id: string
           kicker?: string | null
+          layout?: string | null
           links?: NonNullable<Json>
           media?: NonNullable<Json>
           needs?: string[]
+          show_without_vat?: boolean | null
+          solucao?: string[] | null
           sort?: number
+          stats?: Json | null
           title: string
         }
         Update: {
@@ -336,12 +348,18 @@ export type Database = {
           compatible_plans?: string[]
           description?: string | null
           discovery_questions?: NonNullable<Json>
+          dor?: string[] | null
+          highlight?: string | null
           id?: string
           kicker?: string | null
+          layout?: string | null
           links?: NonNullable<Json>
           media?: NonNullable<Json>
           needs?: string[]
+          show_without_vat?: boolean | null
+          solucao?: string[] | null
           sort?: number
+          stats?: Json | null
           title?: string
         }
         Relationships: []
