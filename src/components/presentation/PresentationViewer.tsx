@@ -241,9 +241,12 @@ export function PresentationViewer({
       window.removeEventListener("blur", blur);
     };
   }, [data.registerUrl]);
-  const title = (slide: string) =>
-    isSpecial(slide) ? SPECIAL_SLIDES[slide] : (data.modules.find((m) => m.id === slide)?.title ?? slide);
-
+  // Linhas ~244-245
+  const title = (slide: string) => {
+    if (isSpecial(slide)) return SPECIAL_SLIDES[slide];
+    const raw = data.modules.find((m) => m.id === slide)?.title ?? slide;
+    return interpolateText(raw, data.restaurant ?? "") ?? raw;
+  };
   return (
     <div ref={rootRef} className="flex min-h-screen flex-col bg-[image:var(--gradient-stage)]">
       <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-6 sm:px-12">
