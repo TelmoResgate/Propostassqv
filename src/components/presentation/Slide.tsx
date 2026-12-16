@@ -2092,7 +2092,7 @@ function GroupBudget({
 }
 
 function Closing({ data, name, onJoin }: { data: DeckData; name: string; onJoin?: (() => void) | undefined }) {
-  const solutions = data.modules.map((m) => m.title);
+  const solutions = data.modules.map((m) => interpolateText(m.title, name) ?? m.title);
   const budget = data.plan ? computeConfiguredBudget(data.calc, data.plan, data.extras) : null;
   return (
     <div className="relative flex h-full flex-col justify-center">
