@@ -548,6 +548,13 @@ export function interpolateText(raw: string | null | undefined, restaurantName: 
 const interpolatedItems = (items: string[] | null | undefined, name: string) =>
   (items ?? []).map((item) => interpolateText(item, name)).filter((item): item is string => !!item);
 
+function statToneClass(stat: StatItem, index: number) {
+  const tone = stat.tone ?? (index === 0 ? "problema" : "solucao");
+  if (tone === "problema") return "border-destructive/30 bg-destructive/5";
+  if (tone === "neutro") return "border-border/80 bg-card/60";
+  return "border-primary/30 bg-primary/5";
+}
+
 export function ModuleSlide({
   m,
   name,
@@ -567,13 +574,14 @@ export function ModuleSlide({
   const media = asMedia(m.media);
   const links = asMedia(m.links);
   const visual = media.find((x) => x.type !== "link");
+  const showMedia = Boolean(m.show_media) && Boolean(visual);
   const hasEmbeddedVideo = visual?.type === "video" && embed(visual.url) !== null;
   const title = interpolateText(m.title, name);
   const description = interpolateText(m.description, name);
   const highlight = interpolateText(m.highlight, name);
   const benefits = interpolatedItems(m.benefits, name);
 
-  // The original list layout keeps its markup and spacing; only variables, highlights and rich benefits are added.
+  // Layout lista original intacto
   if (layout === "lista") {
     return (
       <div className="flex h-full flex-col gap-8">
@@ -671,9 +679,10 @@ export function ModuleSlide({
     );
   }
 
+  // Layout jornada (passos sequenciais + multimédia opcional)
   if (layout === "jornada") {
-    return (
-      <div className="flex h-full flex-col justify-between gap-6">
+    const jornadaContent = (
+      <div className="flex flex-col justify-between gap-6">
         <div>
           <Kicker>{m.kicker}</Kicker>
           {title && (
@@ -685,7 +694,11 @@ export function ModuleSlide({
             <p className="mt-3 max-w-2xl text-base text-muted-foreground @min-[768px]:text-lg">{description}</p>
           )}
         </div>
-        <div className="grid flex-1 items-stretch gap-4 @min-[640px]:grid-cols-2 @min-[1024px]:grid-cols-4">
+        <div
+          className={`grid flex-1 items-stretch gap-4 ${
+            showMedia ? "@min-[640px]:grid-cols-2" : "@min-[640px]:grid-cols-2 @min-[1024px]:grid-cols-4"
+          }`}
+        >
           {benefits.map((step, index) => {
             const parts = step.split(" | ");
             return (
@@ -720,15 +733,31 @@ export function ModuleSlide({
             {highlight}
           </div>
         )}
+      </div>
+    );
+
+    return (
+      <div className="flex h-full flex-col justify-between gap-6">
+        {showMedia && visual ? (
+          <div className="grid flex-1 items-center gap-8 @min-[1024px]:grid-cols-[1.1fr_1fr]">
+            {jornadaContent}
+            <div className="relative">
+              <MediaView m={visual} />
+            </div>
+          </div>
+        ) : (
+          jornadaContent
+        )}
         {children}
       </div>
     );
   }
 
+  // Layout número em destaque (cartões com tom configurável + multimédia opcional)
   if (layout === "numero") {
     const stats: StatItem[] = Array.isArray(m.stats) ? (m.stats as StatItem[]) : [];
-    return (
-      <div className="flex h-full flex-col justify-between gap-6">
+    const numeroContent = (
+      <div className="flex flex-col justify-between gap-6">
         <div>
           <Kicker>{m.kicker}</Kicker>
           {title && (
@@ -745,11 +774,16 @@ export function ModuleSlide({
             {highlight}
           </div>
         )}
-        <div className="grid flex-1 items-stretch gap-6 @min-[640px]:grid-cols-2">
+        <div
+          className={`grid flex-1 items-stretch gap-6 ${stats.length === 1 ? "grid-cols-1" : "@min-[640px]:grid-cols-2"}`}
+        >
           {stats.map((stat, index) => (
             <div
               key={`stat-${index}`}
-              className={`relative flex flex-col justify-between rounded-3xl border p-6 shadow-sm @min-[768px]:p-8 ${index === 0 ? "border-destructive/30 bg-destructive/5" : "border-primary/30 bg-primary/5"}`}
+              className={`relative flex flex-col justify-between rounded-3xl border p-6 shadow-sm @min-[768px]:p-8 ${statToneClass(
+                stat,
+                index,
+              )}`}
             >
               <div>
                 <p className="font-mono text-4xl font-extrabold tracking-tight text-foreground @min-[768px]:text-6xl">
@@ -766,15 +800,31 @@ export function ModuleSlide({
           ))}
         </div>
         {m.show_without_vat && <p className="text-right text-xs text-muted-foreground">Valores sem IVA</p>}
+      </div>
+    );
+
+    return (
+      <div className="flex h-full flex-col justify-between gap-6">
+        {showMedia && visual ? (
+          <div className="grid flex-1 items-center gap-8 @min-[1024px]:grid-cols-[1.1fr_1fr]">
+            {numeroContent}
+            <div className="relative">
+              <MediaView m={visual} />
+            </div>
+          </div>
+        ) : (
+          numeroContent
+        )}
         {children}
       </div>
     );
   }
 
+  // Layout dor e solução (Hoje vs Com a SQV + multimédia opcional)
   const dores = interpolatedItems(m.dor, name);
   const solucoes = interpolatedItems(m.solucao, name);
-  return (
-    <div className="flex h-full flex-col justify-between gap-6">
+  const dorSolucaoContent = (
+    <div className="flex flex-col justify-between gap-6">
       <div>
         <Kicker>{m.kicker}</Kicker>
         {title && (
@@ -827,6 +877,21 @@ export function ModuleSlide({
           </ul>
         </div>
       </div>
+    </div>
+  );
+
+  return (
+    <div className="flex h-full flex-col justify-between gap-6">
+      {showMedia && visual ? (
+        <div className="grid flex-1 items-center gap-8 @min-[1024px]:grid-cols-[1.1fr_1fr]">
+          {dorSolucaoContent}
+          <div className="relative">
+            <MediaView m={visual} />
+          </div>
+        </div>
+      ) : (
+        dorSolucaoContent
+      )}
       {children}
     </div>
   );
