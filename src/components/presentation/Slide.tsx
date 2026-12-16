@@ -559,8 +559,7 @@ export function ModuleSlide({
   children?: React.ReactNode;
 }) {
   if (!m) return <p className="text-muted-foreground">Módulo indisponível.</p>;
-  const layout =
-    m.layout === "jornada" || m.layout === "numero" || m.layout === "dor_solucao" ? m.layout : "lista";
+  const layout = m.layout === "jornada" || m.layout === "numero" || m.layout === "dor_solucao" ? m.layout : "lista";
   const displayName = name.trim() || "o seu restaurante";
   const media = asMedia(m.media);
   const links = asMedia(m.links);
@@ -578,7 +577,9 @@ export function ModuleSlide({
         <div className="grid flex-1 items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
           <div>
             <Kicker>{m.kicker}</Kicker>
-            {title && <h2 className="mt-3 font-display text-4xl font-bold leading-tight tracking-tight md:text-5xl">{title}</h2>}
+            {title && (
+              <h2 className="mt-3 font-display text-4xl font-bold leading-tight tracking-tight md:text-5xl">{title}</h2>
+            )}
             {description && <p className="mt-4 max-w-xl text-lg text-muted-foreground">{description}</p>}
             {highlight && (
               <div className="mt-5 rounded-2xl border border-primary/30 bg-primary/5 p-4 text-sm font-medium text-foreground">
@@ -672,17 +673,30 @@ export function ModuleSlide({
       <div className="flex h-full flex-col justify-between gap-6">
         <div>
           <Kicker>{m.kicker}</Kicker>
-          {title && <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight @min-[768px]:text-5xl">{title}</h2>}
-          {description && <p className="mt-3 max-w-2xl text-base text-muted-foreground @min-[768px]:text-lg">{description}</p>}
+          {title && (
+            <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight @min-[768px]:text-5xl">
+              {title}
+            </h2>
+          )}
+          {description && (
+            <p className="mt-3 max-w-2xl text-base text-muted-foreground @min-[768px]:text-lg">{description}</p>
+          )}
         </div>
         <div className="grid flex-1 items-stretch gap-4 @min-[640px]:grid-cols-2 @min-[1024px]:grid-cols-4">
           {benefits.map((step, index) => {
             const parts = step.split(" | ");
             return (
-              <div key={`step-${index}`} className="relative flex flex-col rounded-2xl border border-border/80 bg-card/60 p-5 shadow-sm">
+              <div
+                key={`step-${index}`}
+                className="relative flex flex-col rounded-2xl border border-border/80 bg-card/60 p-5 shadow-sm"
+              >
                 <div className="flex items-center justify-between">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 font-mono text-sm font-bold text-primary">{index + 1}</span>
-                  {index < benefits.length - 1 && <ChevronRight className="hidden h-4 w-4 text-muted-foreground/50 @min-[1024px]:block" />}
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 font-mono text-sm font-bold text-primary">
+                    {index + 1}
+                  </span>
+                  {index < benefits.length - 1 && (
+                    <ChevronRight className="hidden h-4 w-4 text-muted-foreground/50 @min-[1024px]:block" />
+                  )}
                 </div>
                 <div className="mt-4">
                   {parts.length > 1 ? (
@@ -698,36 +712,53 @@ export function ModuleSlide({
             );
           })}
         </div>
-        {highlight && <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 text-center text-sm font-medium text-foreground">{highlight}</div>}
+        {highlight && (
+          <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 text-center text-sm font-medium text-foreground">
+            {highlight}
+          </div>
+        )}
         {children}
       </div>
     );
   }
 
   if (layout === "numero") {
-    const leadCommission = data?.numbersOrigin === "lead" && data.calc.lossCommission > 0 ? data.calc.lossCommission : null;
-    const storedStats: StatItem[] = Array.isArray(m.stats) ? (m.stats as StatItem[]) : [];
-    const stats = storedStats.map((stat, index) =>
-      index === 0 && leadCommission !== null
-        ? { value: `${leadCommission}%`, label: "a sua comissão", source: null }
-        : stat,
-    );
+    const stats: StatItem[] = Array.isArray(m.stats) ? (m.stats as StatItem[]) : [];
     return (
       <div className="flex h-full flex-col justify-between gap-6">
         <div>
           <Kicker>{m.kicker}</Kicker>
-          {title && <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight @min-[768px]:text-5xl">{title}</h2>}
-          {description && <p className="mt-3 max-w-2xl text-base text-muted-foreground @min-[768px]:text-lg">{description}</p>}
+          {title && (
+            <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight @min-[768px]:text-5xl">
+              {title}
+            </h2>
+          )}
+          {description && (
+            <p className="mt-3 max-w-2xl text-base text-muted-foreground @min-[768px]:text-lg">{description}</p>
+          )}
         </div>
-        {highlight && <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 text-center text-sm font-medium text-foreground">{highlight}</div>}
+        {highlight && (
+          <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 text-center text-sm font-medium text-foreground">
+            {highlight}
+          </div>
+        )}
         <div className="grid flex-1 items-stretch gap-6 @min-[640px]:grid-cols-2">
           {stats.map((stat, index) => (
-            <div key={`stat-${index}`} className={`relative flex flex-col justify-between rounded-3xl border p-6 shadow-sm @min-[768px]:p-8 ${index === 0 ? "border-destructive/30 bg-destructive/5" : "border-primary/30 bg-primary/5"}`}>
+            <div
+              key={`stat-${index}`}
+              className={`relative flex flex-col justify-between rounded-3xl border p-6 shadow-sm @min-[768px]:p-8 ${index === 0 ? "border-destructive/30 bg-destructive/5" : "border-primary/30 bg-primary/5"}`}
+            >
               <div>
-                <p className="font-mono text-4xl font-extrabold tracking-tight text-foreground @min-[768px]:text-6xl">{stat.value}</p>
+                <p className="font-mono text-4xl font-extrabold tracking-tight text-foreground @min-[768px]:text-6xl">
+                  {stat.value}
+                </p>
                 <p className="mt-3 text-base font-medium text-foreground/90">{stat.label}</p>
               </div>
-              {stat.source && <p className="mt-6 border-t border-border/40 pt-3 text-xs text-muted-foreground">Fonte: {stat.source}</p>}
+              {stat.source && (
+                <p className="mt-6 border-t border-border/40 pt-3 text-xs text-muted-foreground">
+                  Fonte: {stat.source}
+                </p>
+              )}
             </div>
           ))}
         </div>
@@ -743,10 +774,20 @@ export function ModuleSlide({
     <div className="flex h-full flex-col justify-between gap-6">
       <div>
         <Kicker>{m.kicker}</Kicker>
-        {title && <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight @min-[768px]:text-5xl">{title}</h2>}
-        {description && <p className="mt-3 max-w-2xl text-base text-muted-foreground @min-[768px]:text-lg">{description}</p>}
+        {title && (
+          <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight @min-[768px]:text-5xl">
+            {title}
+          </h2>
+        )}
+        {description && (
+          <p className="mt-3 max-w-2xl text-base text-muted-foreground @min-[768px]:text-lg">{description}</p>
+        )}
       </div>
-      {highlight && <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 text-center text-sm font-medium text-foreground">{highlight}</div>}
+      {highlight && (
+        <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 text-center text-sm font-medium text-foreground">
+          {highlight}
+        </div>
+      )}
       <div className="grid flex-1 items-stretch gap-6 @min-[640px]:grid-cols-2">
         <div className="rounded-3xl border border-destructive/20 bg-destructive/5 p-6 @min-[768px]:p-8">
           <div className="flex items-center gap-2">
@@ -755,7 +796,10 @@ export function ModuleSlide({
           </div>
           <ul className="mt-6 space-y-4">
             {dores.map((item, index) => (
-              <li key={`dor-${index}`} className="flex items-start gap-3 text-sm text-foreground @min-[768px]:text-base">
+              <li
+                key={`dor-${index}`}
+                className="flex items-start gap-3 text-sm text-foreground @min-[768px]:text-base"
+              >
                 <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-destructive/60" />
                 <span>{item}</span>
               </li>
@@ -769,7 +813,10 @@ export function ModuleSlide({
           </div>
           <ul className="mt-6 space-y-4">
             {solucoes.map((item, index) => (
-              <li key={`solucao-${index}`} className="flex items-start gap-3 text-sm text-foreground @min-[768px]:text-base">
+              <li
+                key={`solucao-${index}`}
+                className="flex items-start gap-3 text-sm text-foreground @min-[768px]:text-base"
+              >
                 <Check className="mt-1 h-4 w-4 shrink-0 text-primary" />
                 <span className="font-medium">{item}</span>
               </li>
