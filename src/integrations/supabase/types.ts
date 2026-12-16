@@ -315,6 +315,7 @@ export type Database = {
           links: NonNullable<Json>
           media: NonNullable<Json>
           needs: string[]
+          show_media: boolean | null
           show_without_vat: boolean | null
           solucao: string[] | null
           sort: number
@@ -336,6 +337,7 @@ export type Database = {
           links?: NonNullable<Json>
           media?: NonNullable<Json>
           needs?: string[]
+          show_media?: boolean | null
           show_without_vat?: boolean | null
           solucao?: string[] | null
           sort?: number
@@ -356,6 +358,7 @@ export type Database = {
           links?: NonNullable<Json>
           media?: NonNullable<Json>
           needs?: string[]
+          show_media?: boolean | null
           show_without_vat?: boolean | null
           solucao?: string[] | null
           sort?: number
