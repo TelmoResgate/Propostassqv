@@ -90,6 +90,7 @@ export type Database = {
       }
       extras: {
         Row: {
+          billing_type: string
           description: string | null
           id: string
           name: string
@@ -100,6 +101,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          billing_type?: string
           description?: string | null
           id: string
           name: string
@@ -109,6 +111,7 @@ export type Database = {
           validated?: boolean
         }
         Update: {
+          billing_type?: string
           description?: string | null
           id?: string
           name?: string
