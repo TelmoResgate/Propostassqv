@@ -56,6 +56,9 @@ export function ProposalChat({
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [offline, setOffline] = useState(false); // <--- Adicionar esta linha
   // Once the consultant has taken over, his replies arrive out of band, so the panel polls for them.
   const [manual, setManual] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -177,6 +180,16 @@ export function ProposalChat({
         });
         clearTimeout(timer);
 
+                if (!res.ok) {
+          setOffline(true);
+          fail(
+            res.status === 429
+              ? "Recebi muitas mensagens seguidas. Espere um momento e tente outra vez."
+              : "O assistente está de momento offline. Por favor, fale diretamente comigo pelo WhatsApp.",
+          );
+          return;
+        }
+
         if (!res.ok) {
           fail(
             res.status === 429
@@ -225,11 +238,11 @@ export function ProposalChat({
         streamed += decoder.decode();
         show();
         if (!streamed.trim()) fail("Não consegui gerar uma resposta agora.");
-      } catch {
+            } catch {
         clearTimeout(timer);
-        // Leaving the page aborts the request on purpose: nothing to report.
         if (!aliveRef.current) return;
-        fail(timedOut ? "A resposta demorou demasiado." : "A ligação falhou a meio da resposta.");
+        setOffline(true);
+        fail(timedOut ? "A resposta demorou demasiado. Pode falar diretamente pelo WhatsApp." : "A ligação falhou. Pode falar diretamente pelo WhatsApp.");
       } finally {
         clearTimeout(timer);
         if (abortRef.current === controller) abortRef.current = null;
@@ -283,11 +296,34 @@ export function ProposalChat({
               className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-card"
               aria-hidden="true"
             />
+                    <div className="relative shrink-0">
+            <img
+              src={photo.url}
+              alt=""
+              width={40}
+              height={40}
+              className="h-10 w-10 rounded-full border border-border object-cover object-top"
+            />
+            <span
+              className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-2 ring-card ${
+                offline ? "bg-amber-500" : "bg-success"
+              }`}
+              aria-hidden="true"
+            />
           </div>
           <div className="min-w-0">
             <p className="truncate font-display text-sm font-bold leading-none">{CONTACT_NAME}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Online agora · Resposta rápida</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {offline ? (
+                <span className="font-medium text-amber-600 dark:text-amber-400">
+                  Offline · Fale pelo WhatsApp
+                </span>
+              ) : (
+                "Online agora · Resposta rápida"
+              )}
+            </p>
           </div>
+
         </div>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fechar conversa">
           <X className="h-5 w-5" />
