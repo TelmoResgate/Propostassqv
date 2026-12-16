@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -38,6 +39,25 @@ function Biblioteca() {
     qc.invalidateQueries({ queryKey: ["modules"] });
     if (data) setSel(data);
   };
+  const reorder = async (index: number, dir: "up" | "down", e: React.MouseEvent) => {
+    e.stopPropagation();
+    const targetIdx = dir === "up" ? index - 1 : index + 1;
+    if (targetIdx < 0 || targetIdx >= mods.length) return;
+    const current = mods[index];
+    const target = mods[targetIdx];
+    if (!current || !target) return;
+
+    const currentSort = current.sort ?? index + 1;
+    const targetSort = target.sort ?? targetIdx + 1;
+    const newCurrentSort = currentSort === targetSort ? (dir === "up" ? targetSort - 1 : targetSort + 1) : targetSort;
+    const newTargetSort = currentSort;
+
+    await Promise.all([
+      supabase.from("modules").update({ sort: newCurrentSort }).eq("id", current.id),
+      supabase.from("modules").update({ sort: newTargetSort }).eq("id", target.id),
+    ]);
+    qc.invalidateQueries({ queryKey: ["modules"] });
+  };
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
@@ -53,18 +73,56 @@ function Biblioteca() {
       />
       <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
         <div className="space-y-2">
-          {mods.map((m) => (
-            <button
+          {mods.map((m, idx) => (
+            <div
               key={m.id}
+              role="button"
+              tabIndex={0}
               onClick={() => setSel(m)}
-              className={`w-full rounded-xl border p-4 text-left ${sel?.id === m.id ? "border-primary bg-primary/10" : "border-border bg-card hover:border-primary/40"}`}
+              onKeyDown={(e) => e.key === "Enter" && setSel(m)}
+              className={`group flex items-center justify-between rounded-xl border p-4 text-left cursor-pointer transition-colors ${
+                sel?.id === m.id ? "border-primary bg-primary/10" : "border-border bg-card hover:border-primary/40"
+              }`}
             >
-              <p className="text-xs uppercase tracking-wider text-primary">{m.kicker}</p>
-              <p className="font-medium">{m.title}</p>
-              {!m.active && <p className="text-xs text-muted-foreground">Inativo</p>}
-            </button>
+              <div className="min-w-0 flex-1 pr-2">
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                    #{idx + 1}
+                  </span>
+                  <p className="text-xs uppercase tracking-wider text-primary truncate">{m.kicker}</p>
+                </div>
+                <p className="font-medium truncate mt-1">{m.title}</p>
+                {!m.active && <p className="text-xs text-muted-foreground">Inativo</p>}
+              </div>
+
+              {isAdmin && (
+                <div className="flex flex-col gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={(e) => reorder(idx, "up", e)}
+                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-20 disabled:hover:bg-transparent"
+                    title="Subir slide"
+                    aria-label={`Subir slide ${m.title}`}
+                  >
+                    <ChevronUp className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === mods.length - 1}
+                    onClick={(e) => reorder(idx, "down", e)}
+                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-20 disabled:hover:bg-transparent"
+                    title="Descer slide"
+                    aria-label={`Descer slide ${m.title}`}
+                  >
+                    <ChevronDown className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+            </div>
           ))}
         </div>
+
         {sel ? (
           <Editor key={sel.id} m={sel} canEdit={!!isAdmin} onDone={() => setSel(null)} />
         ) : (
