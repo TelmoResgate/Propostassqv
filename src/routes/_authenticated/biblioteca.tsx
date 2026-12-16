@@ -179,32 +179,30 @@ function Editor({ m, canEdit, onDone }: { m: ModuleRow; canEdit: boolean; onDone
           <p className="text-xs text-amber-600">Destaque longo: prefira uma frase curta.</p>
         )}
         {(layout === "lista" || layout === "jornada") && (
-          <>
-            <Field
-              label={
-                layout === "jornada"
-                  ? "Passos (um por linha; use « | » para separar título e descrição)"
-                  : "Benefícios (um por linha; use « | » para destacar o início)"
-              }
-            >
-              <textarea
-                rows={6}
-                className={inputCls}
-                value={f.benefits.join("\n")}
-                onChange={(e) => set("benefits", e.target.value.split("\n"))}
-              />
-            </Field>
-            {layout === "jornada" && (
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={f.show_media ?? false}
-                  onChange={(e) => set("show_media", e.target.checked)}
-                />
-                Apresentar multimédia neste layout
-              </label>
-            )}
-          </>
+          <Field
+            label={
+              layout === "jornada"
+                ? "Passos (um por linha; use « | » para separar título e descrição)"
+                : "Benefícios (um por linha; use « | » para destacar o início)"
+            }
+          >
+            <textarea
+              rows={6}
+              className={inputCls}
+              value={f.benefits.join("\n")}
+              onChange={(e) => set("benefits", e.target.value.split("\n"))}
+            />
+          </Field>
+        )}
+        {layout === "jornada" && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={f.show_media ?? false}
+              onChange={(e) => set("show_media", e.target.checked)}
+            />
+            Apresentar multimédia neste layout
+          </label>
         )}
         {layout === "dor_solucao" && (
           <div className="grid gap-4 md:grid-cols-2">
