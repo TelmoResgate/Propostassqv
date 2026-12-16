@@ -57,6 +57,13 @@
       "when": 1796947578775,
       "tag": "0007_proposal_clone_manual_replies",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797383895546,
+      "tag": "0008_restrict_profile_email_reads",
+      "breakpoints": true
     }
   ]
 }
