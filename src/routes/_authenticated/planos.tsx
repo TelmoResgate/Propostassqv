@@ -401,7 +401,7 @@ function ExtraEditor({ e, onDone }: { e: Extra; onDone: () => void }) {
           <Field label="Tipo de cobrança">
             <select
               className={inputCls}
-              value={(f as Record<string, any>).billing_type ?? "por_nif"}
+              value={(f as Record<string, any>)["billing_type"] ?? "por_nif"}
               onChange={(event) => set("billing_type" as any, event.target.value)}
             >
               <option value="por_nif">Por NIF (mensal) — ex: QR Code Mesa, Reservas, Entregas SQV</option>
