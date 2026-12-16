@@ -418,7 +418,12 @@ function Roteiro({ leadId }: { leadId: string }) {
   }, [lead, modules, deck, rec, plan, existing, meetingsQuery.isSuccess]);
 
   if (!lead || !deck || !meetingsQuery.isSuccess) return <p className="text-muted-foreground">A gerar recomendação…</p>;
-  const title = (id: string) => (isSpecial(id) ? SPECIAL_SLIDES[id] : (modules.find((m) => m.id === id)?.title ?? id));
+  // Linha ~421
+  const title = (id: string) => {
+    if (isSpecial(id)) return SPECIAL_SLIDES[id];
+    const raw = modules.find((m) => m.id === id)?.title ?? id;
+    return interpolateText(raw, lead.restaurant ?? "") ?? raw;
+  };
   const available = [...modules.filter((m) => m.active).map((m) => m.id), ...Object.keys(SPECIAL_SLIDES)].filter(
     (id) => !isDerivedSlide(id) && !deck.includes(id),
   );
