@@ -86,7 +86,13 @@ export const VIDEOS_SLIDE = "testemunhos";
 const isNumbersModule = (m: { id: string; title: string } | undefined) =>
   !!m && (m.id === "estatisticas" || /decida com n[uú]meros/i.test(m.title));
 /** Answers only the consultant decides: the public link reads them but never writes them back. */
-export const consultantOnlyAnswer = (key: string) => /\.(mostrar_comparacao|base_valor)$/.test(key);
+export const consultantOnlyAnswer = (key: string) =>
+  /\.(mostrar_comparacao|base_valor)$/.test(key) || key.startsWith("extra.");
+
+/** Ilhas (Açores e Madeira): códigos postais que começam por 9 (ex: 9000-001, 9500-123). */
+export const isIslandPostalCode = (addressOrPostal: string | null | undefined): boolean =>
+  /\b9\d{3}-\d{3}\b/.test(addressOrPostal ?? "");
+(mostrar_comparacao|base_valor)$/.test(key);
 export type ServiceTopic = "reservas" | "mesa";
 export const SERVICE_TOPICS = ["reservas", "mesa"] as const;
 export const SERVICE_NAME: Record<ServiceTopic, string> = { reservas: "Reservas", mesa: "QR Code de mesa" };
