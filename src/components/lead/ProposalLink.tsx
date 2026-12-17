@@ -75,7 +75,7 @@ export function ProposalLink({
     await sent();
   };
 
-    const reactivate = async () => {
+  const reactivate = async () => {
     setBusy(true);
     const { error } = await supabase.from("meetings").update({ token_expires_at: linkExpiry() }).eq("id", meeting.id);
     if (!error) {
@@ -101,18 +101,6 @@ export function ProposalLink({
     );
     qc.removeQueries({ queryKey: ["meeting", meeting.id] });
     for (const key of [["lead-meetings", leadId], ["meetings"], ["activities", leadId], ["lead", leadId]])
-      void qc.invalidateQueries({ queryKey: key });
-    toast.success(`Proposta ativa durante ${LINK_DAYS} dias. O link é o mesmo.`);
-  };
-
-    await logActivity(
-      leadId,
-      "link_reativado",
-      `Proposta ${state.expired ? "reativada" : "prolongada"} pelo comercial por ${LINK_DAYS} dias · mesmo link`,
-      meeting.id,
-    );
-    qc.removeQueries({ queryKey: ["meeting", meeting.id] });
-    for (const key of [["lead-meetings", leadId], ["meetings"], ["activities", leadId]])
       void qc.invalidateQueries({ queryKey: key });
     toast.success(`Proposta ativa durante ${LINK_DAYS} dias. O link é o mesmo.`);
   };
