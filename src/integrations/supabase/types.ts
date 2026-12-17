@@ -93,6 +93,7 @@ export type Database = {
           billing_type: string
           description: string | null
           id: string
+          is_promo: boolean
           name: string
           price: number | null
           sort: number
@@ -104,6 +105,7 @@ export type Database = {
           billing_type?: string
           description?: string | null
           id: string
+          is_promo?: boolean
           name: string
           price?: number | null
           sort?: number
@@ -114,6 +116,7 @@ export type Database = {
           billing_type?: string
           description?: string | null
           id?: string
+          is_promo?: boolean
           name?: string
           price?: number | null
           sort?: number
