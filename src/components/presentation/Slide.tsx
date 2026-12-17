@@ -1883,7 +1883,23 @@ function PlanSlide({
               )}
             </div>
           ))}
-                {group && plan && (
+          {plan?.id === "S3" && leftOut.includes("reservas") && declined("reservas") && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1" role="note">
+              <p className="min-w-0">{S3_WITHOUT_RESERVATIONS}</p>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto p-0"
+                onClick={() => document.getElementById("planos")?.scrollIntoView({ behavior: "smooth" })}
+              >
+                Ver S2
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
+      {group && plan && (
         <section className="border-t border-border pt-8" aria-label="Orçamento por empresa">
           <GroupBudget
             plan={plan}
@@ -1899,18 +1915,6 @@ function PlanSlide({
               (topic === "mesa" ? calc.qrLocations : calc.reservationLocations).length > 0
             }
           />
-        </section>
-      )}
-      {group && plan && (
-        <section className="border-t border-border pt-8" aria-label="Orçamento por empresa">
-          <ExtrasBlock
-  extras={extras}
-  plan={plan}
-  restaurant={restaurant}
-  answers={answers}
-  onInclude={onInclude}
-  included={included}
-/>
         </section>
       )}
       {plan && (
