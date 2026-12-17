@@ -243,6 +243,7 @@ function Control() {
     new Date(iso).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const data: DeckData = {
     restaurant: lead.restaurant,
+    contactName: lead.contact_name,
     needs: lead.needs,
     answers: lead.discovery_answers as Answers,
     structure: (lead.business_structure ?? {}) as BusinessStructure,
