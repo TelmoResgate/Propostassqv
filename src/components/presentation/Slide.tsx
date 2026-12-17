@@ -98,6 +98,7 @@ export type DeckExtra = {
 };
 export type DeckData = {
   restaurant: string | null;
+  contactName?: string | null | undefined;
   needs: string[];
   answers?: Answers;
   structure?: BusinessStructure;
@@ -200,6 +201,7 @@ export function Slide({
           calc={data.calc}
           setupTotal={data.setupTotal}
           restaurant={data.restaurant}
+          contactName={data.contactName}
           structure={data.structure}
         />
       ) : id === "oportunidade" ? (
@@ -1779,6 +1781,7 @@ function PlanSlide({
   setupTotal,
   answers,
   restaurant,
+  contactName,
   structure,
   suggested,
   wantedReservations,
@@ -1800,6 +1803,7 @@ function PlanSlide({
   setupTotal?: number | undefined;
   answers: Answers;
   restaurant: string | null;
+  contactName?: string | null | undefined;
   structure?: BusinessStructure | undefined;
   suggested: string | null;
   wantedReservations: string[];
@@ -1910,11 +1914,10 @@ function PlanSlide({
             calc={calc}
             setupTotal={setupTotal}
             restaurant={restaurant}
+            contactName={contactName}
             answers={answers}
             onInclude={onInclude}
-            included={(topic) =>
-              (topic === "mesa" ? calc.qrLocations : calc.reservationLocations).length > 0
-            }
+            included={(topic) => (topic === "mesa" ? calc.qrLocations : calc.reservationLocations).length > 0}
           />
         </section>
       )}
@@ -1951,6 +1954,7 @@ function ExtrasBlock({
   extras,
   plan,
   restaurant,
+  contactName,
   answers = {},
   onInclude,
   included,
@@ -1958,13 +1962,14 @@ function ExtrasBlock({
   extras: DeckExtra[];
   plan?: DeckPlan | null;
   restaurant?: string | null | undefined;
+  contactName?: string | null | undefined;
   answers?: Answers | undefined;
   onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined;
   included?: ((topic: ServiceTopic) => boolean) | undefined;
 }) {
   if (!extras.length) return null;
 
-  const rawName = answers["contact_name"] || answers["nome"] || restaurant || "o seu restaurante";
+  const rawName = contactName || answers["contact_name"] || answers["nome"] || restaurant || "o seu restaurante";
   const clientName = rawName === "o seu restaurante" ? "O seu restaurante" : rawName;
 
   const isBundled = (extraId: string) => extraId === "reservas" && reservationsBundled(plan?.id);
@@ -2012,9 +2017,7 @@ function ExtrasBlock({
                 }
               }}
               className={`relative flex flex-col justify-between rounded-xl border p-4 transition-all ${
-                checked
-                  ? "border-primary bg-primary/10 shadow-sm"
-                  : "border-border bg-card/60 hover:border-border/80"
+                checked ? "border-primary bg-primary/10 shadow-sm" : "border-border bg-card/60 hover:border-border/80"
               } ${interactive ? "cursor-pointer select-none" : ""}`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -2077,6 +2080,7 @@ function GroupBudget({
   calc,
   setupTotal,
   restaurant,
+  contactName,
   answers,
   onInclude,
   included,
@@ -2088,6 +2092,7 @@ function GroupBudget({
   calc: Calc;
   setupTotal?: number | undefined;
   restaurant?: string | null | undefined;
+  contactName?: string | null | undefined;
   answers?: Answers | undefined;
   onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined;
   included?: ((topic: ServiceTopic) => boolean) | undefined;
@@ -2115,14 +2120,15 @@ function GroupBudget({
             0% por pedido e por reserva
           </li>
         </ul>
-       <ExtrasBlock
-  extras={extras}
-  plan={plan}
-  restaurant={restaurant}
-  answers={answers}
-  onInclude={onInclude}
-  included={included}
-/>
+        <ExtrasBlock
+          extras={extras}
+          plan={plan}
+          restaurant={restaurant}
+          contactName={contactName}
+          answers={answers}
+          onInclude={onInclude}
+          included={included}
+        />
       </div>
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
