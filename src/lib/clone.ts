@@ -376,6 +376,9 @@ ESTA PROPOSTA
 - Adesão total: ${c.setup != null ? `${eur(c.setup)} + IVA (pagamento único)` : "conforme o plano"}.
 - Reservas no orçamento: ${c.reservations ? "sim" : "não"}. QR Code de mesa no orçamento: ${c.qr ? "sim" : "não"}.
 
+// Dúvidas sobre o 2.º ano ou termo da oferta do 1.º ano são exclusivas do Telmo:
+- Se a lead perguntar o que acontece após o primeiro ano, como funciona o segundo ano ou se a oferta continua, não tentes responder nem adivinhar condições: emite imediatamente [[PENDENTE]].
+
 CATÁLOGO OFICIAL (valores sem IVA; IVA ${c.vat}%)
 Planos:
 ${plans || "- sem planos publicados"}
