@@ -75,14 +75,36 @@ export function ProposalLink({
     await sent();
   };
 
-  const reactivate = async () => {
+    const reactivate = async () => {
     setBusy(true);
     const { error } = await supabase.from("meetings").update({ token_expires_at: linkExpiry() }).eq("id", meeting.id);
+    if (!error) {
+      // Ativa a oferta na lead ao reativar
+      const { data: leadData } = await supabase.from("leads").select("discovery_answers").eq("id", leadId).maybeSingle();
+      const current = (leadData?.discovery_answers as Record<string, string> | null) ?? {};
+      if (current["extra.oferta_ativa"] !== "sim") {
+        await supabase.from("leads").update({
+          discovery_answers: { ...current, "extra.oferta_ativa": "sim" },
+        }).eq("id", leadId);
+      }
+    }
     setBusy(false);
     if (error) {
       toast.error("Não foi possível reativar a proposta.");
       return;
     }
+    await logActivity(
+      leadId,
+      "link_reativado",
+      `Proposta ${state.expired ? "reativada" : "prolongada"} pelo comercial por ${LINK_DAYS} dias · mesmo link`,
+      meeting.id,
+    );
+    qc.removeQueries({ queryKey: ["meeting", meeting.id] });
+    for (const key of [["lead-meetings", leadId], ["meetings"], ["activities", leadId], ["lead", leadId]])
+      void qc.invalidateQueries({ queryKey: key });
+    toast.success(`Proposta ativa durante ${LINK_DAYS} dias. O link é o mesmo.`);
+  };
+
     await logActivity(
       leadId,
       "link_reativado",
