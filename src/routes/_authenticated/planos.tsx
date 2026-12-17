@@ -339,6 +339,16 @@ function ExtraEditor({ e, onDone }: { e: Extra; onDone: () => void }) {
       toast.error(error.message);
       return;
     }
+    <label className="flex items-center gap-2 text-sm font-medium">
+      <input
+        type="checkbox"
+        checked={(f as Record<string, any>)["is_promo"] ?? false}
+        onChange={(e) => set("is_promo" as keyof Extra, e.target.checked as any)}
+        className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+      />
+      <span>Campanha: Incluir como oferta no 1.º ano</span>
+    </label>;
+
     await qc.invalidateQueries({ queryKey: ["extras"] });
     toast.success("Serviço guardado.");
     onDone();
