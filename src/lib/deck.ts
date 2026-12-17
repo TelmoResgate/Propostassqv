@@ -8,6 +8,7 @@ export function deckFromPublic(p: Record<string, unknown>): { data: DeckData; de
     index: Number(p["current_index"]) || 0,
     data: {
       restaurant: (p["restaurant"] as string) ?? null,
+      contactName: (p["contact_name"] as string) ?? null,
       needs: (p["needs"] as string[]) ?? [],
       answers: (p["answers"] as DeckData["answers"]) ?? {},
       structure: (p["structure"] as NonNullable<DeckData["structure"]>) ?? {},
@@ -24,7 +25,9 @@ export function deckFromPublic(p: Record<string, unknown>): { data: DeckData; de
       extras: (p["extras"] as DeckData["extras"]) ?? [],
       registerUrl: (p["register_url"] as string) ?? "https://sistemaquevende.pt/?c=pysmqeh",
       demoUrl: (p["demo_url"] as string) ?? null,
-      ...(typeof p["numbers_origin"] === "string" && p["numbers_origin"] in NUMBERS_ORIGIN_LABEL ? { numbersOrigin: p["numbers_origin"] as NumbersOrigin } : {}),
+      ...(typeof p["numbers_origin"] === "string" && p["numbers_origin"] in NUMBERS_ORIGIN_LABEL
+        ? { numbersOrigin: p["numbers_origin"] as NumbersOrigin }
+        : {}),
     },
   };
 }
