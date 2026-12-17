@@ -724,6 +724,32 @@ function Control() {
                 onClick={async () => {
                   if (await save({ token_expires_at: linkExpiry() }))
                     toast.success("Ligação reativada durante 7 dias.");
+                  {
+                    expired && m.public_token && (
+                      <Button
+                        className="mt-3"
+                        variant="outline"
+                        onClick={async () => {
+                          if (await save({ token_expires_at: linkExpiry() })) {
+                            if (lead?.id) {
+                              const current = (lead.discovery_answers as Record<string, string> | null) ?? {};
+                              if (current["extra.oferta_ativa"] !== "sim") {
+                                await supabase
+                                  .from("leads")
+                                  .update({
+                                    discovery_answers: { ...current, "extra.oferta_ativa": "sim" },
+                                  })
+                                  .eq("id", lead.id);
+                              }
+                            }
+                            toast.success("Ligação reativada durante 7 dias.");
+                          }
+                        }}
+                      >
+                        Reativar ligação por 7 dias
+                      </Button>
+                    );
+                  }
                 }}
               >
                 Reativar ligação por 7 dias
