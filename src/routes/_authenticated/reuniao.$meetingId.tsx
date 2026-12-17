@@ -483,6 +483,17 @@ function Control() {
         <div className="min-w-0">
           <div className="min-h-[600px] rounded-3xl border border-border bg-background/70 p-5 sm:p-8">
             {cur && cur !== "servicos" && <Slide id={cur} data={data} onCalc={onSlideCalc} />}
+            {cur && cur !== "servicos" && (
+              <Slide
+                id={cur}
+                data={data}
+                onCalc={onSlideCalc}
+                onAnswers={async (patch) => {
+                  await saveDiscoveryAnswers(lead.id, patch);
+                  qc.invalidateQueries({ queryKey: ["meeting", meeting.id] });
+                }}
+              />
+            )}
             <ConsultantServiceQuestions
               leadId={lead.id}
               topic={cur === "servicos" ? "screen" : cur === "plano" ? "both" : null}
