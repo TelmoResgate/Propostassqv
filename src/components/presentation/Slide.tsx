@@ -43,6 +43,7 @@ import {
   storefrontNote,
   withCommission,
   withPlatformMarkup,
+  reservationsBundled,
 } from "@/lib/sqv";
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import {
@@ -52,12 +53,6 @@ import {
   moduleSeenPatch,
   moduleTopic,
   shownServiceTopics,
-  physicalLabel,
-  storefrontNote,
-  withCommission,
-  withPlatformMarkup,
-  reservationsBundled,
-} from "@/lib/sqv";
   type ServiceTopic,
 } from "@/lib/journey";
 import { useEffect, useState } from "react";
@@ -1962,10 +1957,10 @@ function ExtrasBlock({
 }: {
   extras: DeckExtra[];
   plan?: DeckPlan | null;
-  restaurant?: string | null;
-  answers?: Answers;
+  restaurant?: string | null | undefined;
+  answers?: Answers | undefined;
   onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined;
-  included?: (topic: ServiceTopic) => boolean;
+  included?: ((topic: ServiceTopic) => boolean) | undefined;
 }) {
   if (!extras.length) return null;
 
@@ -2092,10 +2087,10 @@ function GroupBudget({
   extras: DeckExtra[];
   calc: Calc;
   setupTotal?: number | undefined;
-  restaurant?: string | null;
-  answers?: Answers;
+  restaurant?: string | null | undefined;
+  answers?: Answers | undefined;
   onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined;
-  included?: (topic: ServiceTopic) => boolean;
+  included?: ((topic: ServiceTopic) => boolean) | undefined;
 }) {
   const computed = computeConfiguredBudget(calc, plan, extras);
   const b = { ...computed, setupTotal: setupTotal ?? computed.setupTotal };
