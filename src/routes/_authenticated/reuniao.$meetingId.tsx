@@ -482,15 +482,33 @@ function Control() {
         </Card>
         <div className="min-w-0">
           <div className="min-h-[600px] rounded-3xl border border-border bg-background/70 p-5 sm:p-8">
-            {cur && cur !== "servicos" && <Slide id={cur} data={data} onCalc={onSlideCalc} />}
             {cur && cur !== "servicos" && (
               <Slide
                 id={cur}
                 data={data}
                 onCalc={onSlideCalc}
                 onAnswers={async (patch) => {
-                  await saveDiscoveryAnswers(lead.id, patch);
-                  qc.invalidateQueries({ queryKey: ["meeting", meeting.id] });
+                  const { data: fresh, error: readError } = await supabase
+                    .from("leads")
+                    .select("discovery_answers")
+                    .eq("id", lead.id)
+                    .single();
+                  if (readError || !fresh) {
+                    toast.error("Não foi possível carregar as respostas. Tente novamente.");
+                    return;
+                  }
+                  const { error } = await supabase
+                    .from("leads")
+                    .update({
+                      discovery_answers: { ...(fresh.discovery_answers as Answers), ...patch },
+                      discovery_updated_at: new Date().toISOString(),
+                    })
+                    .eq("id", lead.id);
+                  if (error) {
+                    toast.error("Não foi possível guardar as respostas. Tente novamente.");
+                    return;
+                  }
+                  await qc.invalidateQueries({ queryKey: ["lead", lead.id] });
                 }}
               />
             )}
