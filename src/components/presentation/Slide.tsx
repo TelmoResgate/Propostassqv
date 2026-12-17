@@ -2009,7 +2009,6 @@ function GroupBudget({
   onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined;
   included?: (topic: ServiceTopic) => boolean;
 }) {
-
   const computed = computeConfiguredBudget(calc, plan, extras);
   const b = { ...computed, setupTotal: setupTotal ?? computed.setupTotal };
   const multi = b.nifCount > 1;
