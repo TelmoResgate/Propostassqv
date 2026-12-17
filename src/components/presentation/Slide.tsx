@@ -52,6 +52,12 @@ import {
   moduleSeenPatch,
   moduleTopic,
   shownServiceTopics,
+  physicalLabel,
+  storefrontNote,
+  withCommission,
+  withPlatformMarkup,
+  reservationsBundled,
+} from "@/lib/sqv";
   type ServiceTopic,
 } from "@/lib/journey";
 import { useEffect, useState } from "react";
@@ -1946,20 +1952,102 @@ const EXTRA_UNITS: Record<string, string> = {
 };
 const EXTRA_NAMES: Record<string, string> = { multi: "SQV Multi" };
 
-function ExtrasBlock({ extras, plan }: { extras: DeckExtra[]; plan?: DeckPlan | null }) {
+function ExtrasBlock({
+  extras,
+  plan,
+  restaurant,
+  answers = {},
+  onInclude,
+  included,
+}: {
+  extras: DeckExtra[];
+  plan?: DeckPlan | null;
+  restaurant?: string | null;
+  answers?: Answers;
+  onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined;
+  included?: (topic: ServiceTopic) => boolean;
+}) {
   if (!extras.length) return null;
+
+  const rawName = answers["contact_name"] || answers["nome"] || restaurant || "o seu restaurante";
+  const clientName = rawName === "o seu restaurante" ? "O seu restaurante" : rawName;
+
+  const isBundled = (extraId: string) => extraId === "reservas" && reservationsBundled(plan?.id);
+
+  const isSelected = (extraId: string) => {
+    if (isBundled(extraId)) return true;
+    if (extraId === "mesa" && included) return included("mesa");
+    if (extraId === "reservas" && included) return included("reservas");
+    return answers[`extra.${extraId}`] === "sim";
+  };
+
+  const handleToggle = (extraId: string) => {
+    if (!onInclude || isBundled(extraId)) return;
+    if (extraId === "mesa" && included) {
+      onInclude("mesa", !included("mesa"));
+    } else if (extraId === "reservas" && included) {
+      onInclude("reservas", !included("reservas"));
+    }
+  };
+
   return (
     <div className="mt-8">
-      <p className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">Serviços adicionais</p>
+      <div className="space-y-1">
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Serviços adicionais</p>
+        <p className="text-sm font-medium text-foreground">
+          {clientName}, deseja adicionar serviços adicionais ao seu orçamento personalizado?
+        </p>
+      </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
-        {extras.map((e) => (
-          <div key={e.id} className="rounded-xl border border-border bg-card/60 p-4">
-            <p className="font-semibold">{EXTRA_NAMES[e.id] ?? e.name}</p>
-            <p className="text-sm text-primary">
-              {e.price != null ? `${eur(e.price)} ${EXTRA_UNITS[e.id] ?? e.unit ?? ""}` : ""}
-            </p>
-          </div>
-        ))}
+        {extras.map((e) => {
+          const bundled = isBundled(e.id);
+          const checked = isSelected(e.id);
+          const interactive = !!onInclude && !bundled && (e.id === "mesa" || e.id === "reservas");
+
+          return (
+            <div
+              key={e.id}
+              role={interactive ? "button" : undefined}
+              tabIndex={interactive ? 0 : undefined}
+              onClick={() => interactive && handleToggle(e.id)}
+              onKeyDown={(ev) => {
+                if (interactive && (ev.key === "Enter" || ev.key === " ")) {
+                  ev.preventDefault();
+                  handleToggle(e.id);
+                }
+              }}
+              className={`relative flex flex-col justify-between rounded-xl border p-4 transition-all ${
+                checked
+                  ? "border-primary bg-primary/10 shadow-sm"
+                  : "border-border bg-card/60 hover:border-border/80"
+              } ${interactive ? "cursor-pointer select-none" : ""}`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-semibold">{EXTRA_NAMES[e.id] ?? e.name}</p>
+                {(interactive || bundled) && (
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={bundled || !interactive}
+                    onChange={() => interactive && handleToggle(e.id)}
+                    aria-label={`Incluir ${EXTRA_NAMES[e.id] ?? e.name}`}
+                    className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                  />
+                )}
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-1">
+                <p className="text-sm text-primary">
+                  {e.price != null ? `${eur(e.price)} ${EXTRA_UNITS[e.id] ?? e.unit ?? ""}` : ""}
+                </p>
+                {bundled && (
+                  <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                    Incluído no {plan?.id} (0,00 €)
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
       {plan && <ExpansionNote plan={plan} extras={extras} />}
     </div>
@@ -2032,7 +2120,14 @@ function GroupBudget({
             0% por pedido e por reserva
           </li>
         </ul>
-        <ExtrasBlock extras={extras} plan={plan} />
+       <ExtrasBlock
+  extras={extras}
+  plan={plan}
+  restaurant={restaurant}
+  answers={answers}
+  onInclude={onInclude}
+  included={included}
+/>
       </div>
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
