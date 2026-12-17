@@ -1883,23 +1883,7 @@ function PlanSlide({
               )}
             </div>
           ))}
-          {plan?.id === "S3" && leftOut.includes("reservas") && declined("reservas") && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1" role="note">
-              <p className="min-w-0">{S3_WITHOUT_RESERVATIONS}</p>
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                className="h-auto p-0"
-                onClick={() => document.getElementById("planos")?.scrollIntoView({ behavior: "smooth" })}
-              >
-                Ver S2
-              </Button>
-            </div>
-          )}
-        </section>
-      )}
-      {group && plan && (
+                {group && plan && (
         <section className="border-t border-border pt-8" aria-label="Orçamento por empresa">
           <GroupBudget
             plan={plan}
@@ -1908,7 +1892,25 @@ function PlanSlide({
             extras={extras}
             calc={calc}
             setupTotal={setupTotal}
+            restaurant={restaurant}
+            answers={answers}
+            onInclude={onInclude}
+            included={(topic) =>
+              (topic === "mesa" ? calc.qrLocations : calc.reservationLocations).length > 0
+            }
           />
+        </section>
+      )}
+      {group && plan && (
+        <section className="border-t border-border pt-8" aria-label="Orçamento por empresa">
+          <ExtrasBlock
+  extras={extras}
+  plan={plan}
+  restaurant={restaurant}
+  answers={answers}
+  onInclude={onInclude}
+  included={included}
+/>
         </section>
       )}
       {plan && (
@@ -1987,6 +1989,10 @@ function GroupBudget({
   extras,
   calc,
   setupTotal,
+  restaurant,
+  answers,
+  onInclude,
+  included,
 }: {
   plan: DeckPlan;
   recommended: boolean;
@@ -1994,7 +2000,12 @@ function GroupBudget({
   extras: DeckExtra[];
   calc: Calc;
   setupTotal?: number | undefined;
+  restaurant?: string | null;
+  answers?: Answers;
+  onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined;
+  included?: (topic: ServiceTopic) => boolean;
 }) {
+
   const computed = computeConfiguredBudget(calc, plan, extras);
   const b = { ...computed, setupTotal: setupTotal ?? computed.setupTotal };
   const multi = b.nifCount > 1;
