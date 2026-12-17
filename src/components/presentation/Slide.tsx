@@ -1948,8 +1948,18 @@ const EXTRA_UNITS: Record<string, string> = {
   qr_multi: "/mês por morada adicional",
   fotos: "pagamento único",
 };
-const EXTRA_NAMES: Record<string, string> = { multi: "SQV Multi" };
-
+const interactive = !!onInclude && !bundled;
+const handleToggle = (extraId: string) => {
+  if (!onInclude || isBundled(extraId)) return;
+  if (extraId === "mesa" && included) {
+    onInclude("mesa", !included("mesa"));
+  } else if (extraId === "reservas" && included) {
+    onInclude("reservas", !included("reservas"));
+  } else if (onAnswers) {
+    const current = answers[`extra.${extraId}`] === "sim";
+    onAnswers({ [`extra.${extraId}`]: current ? "nao" : "sim" });
+  }
+};
 function ExtrasBlock({
   extras,
   plan,
