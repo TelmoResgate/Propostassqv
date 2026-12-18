@@ -192,7 +192,13 @@ function Control() {
   const plan = plans.find((p) => p.id === m.selected_plan && p.validated) ?? null;
   const leadAnswers = (lead.discovery_answers ?? {}) as Answers;
   const leadStructure = (lead.business_structure ?? {}) as BusinessStructure;
-  const calc = discoveryCalc(normalizeCalc(m.calc as Partial<Calc>), leadStructure, leadAnswers);
+  const rawCalc = normalizeCalc(m.calc as Partial<Calc>);
+  const derived = discoveryCalc(rawCalc, leadStructure, leadAnswers);
+  const calc = {
+    ...derived,
+    nifs: rawCalc.nifs?.length ? rawCalc.nifs : derived.nifs,
+    virtualBrands: rawCalc.virtualBrands?.length ? rawCalc.virtualBrands : derived.virtualBrands,
+  };
   const storeExtra = findStoreExtra(extras.filter((e) => e.validated));
   const catalog = extras.filter((e) => e.validated);
   const budget = computeConfiguredBudget(calc, plan ?? { id: "", monthly: null, setup_fee: null }, catalog);
@@ -752,33 +758,19 @@ function Control() {
                 className="mt-3"
                 variant="outline"
                 onClick={async () => {
-                  if (await save({ token_expires_at: linkExpiry() }))
+                  if (await save({ token_expires_at: linkExpiry() })) {
+                    if (lead?.id) {
+                      const current = (lead.discovery_answers as Record<string, string> | null) ?? {};
+                      if (current["extra.oferta_ativa"] !== "sim") {
+                        await supabase
+                          .from("leads")
+                          .update({
+                            discovery_answers: { ...current, "extra.oferta_ativa": "sim" },
+                          })
+                          .eq("id", lead.id);
+                      }
+                    }
                     toast.success("Ligação reativada durante 7 dias.");
-                  {
-                    expired && m.public_token && (
-                      <Button
-                        className="mt-3"
-                        variant="outline"
-                        onClick={async () => {
-                          if (await save({ token_expires_at: linkExpiry() })) {
-                            if (lead?.id) {
-                              const current = (lead.discovery_answers as Record<string, string> | null) ?? {};
-                              if (current["extra.oferta_ativa"] !== "sim") {
-                                await supabase
-                                  .from("leads")
-                                  .update({
-                                    discovery_answers: { ...current, "extra.oferta_ativa": "sim" },
-                                  })
-                                  .eq("id", lead.id);
-                              }
-                            }
-                            toast.success("Ligação reativada durante 7 dias.");
-                          }
-                        }}
-                      >
-                        Reativar ligação por 7 dias
-                      </Button>
-                    );
                   }
                 }}
               >
