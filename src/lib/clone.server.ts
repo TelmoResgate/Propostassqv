@@ -38,9 +38,6 @@ export async function touchConversation(conversationId: string, pendingQuestion?
   if (error) throw new Error(error.message);
 }
 export async function chatHistory(token: string, session: string) {
-  const proposal = await openProposal(token);
-  if (!proposal) return { messages: [] as ChatMessage[], manual: false };
-  const conversation = await findConversation(proposal.meetingId, session);
-  if (!conversation) return { messages: [] as ChatMessage[], manual: false };
-  return { messages: await conversationMessages(conversation.id), manual: conversation.manual };
-}
+  const { data: meeting } = await supabaseAdmin.from("meetings").select("id, lead_id, leads(contact_name, restaurant, logo_url)").eq("public_token", token).maybeSingle();
+if (!meeting) return null;
+return { payload: payload as Record<string, unknown>, meetingId: meeting.id, leadId: meeting.lead_id, contactName: meeting.leads?.contact_name ?? null, restaurant: meeting.leads?.restaurant ?? null, logoUrl: meeting.leads?.logo_url ?? null };
