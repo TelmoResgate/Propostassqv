@@ -117,28 +117,36 @@ export function budgetDocument({
   let monthlySavingPct = 0;
 
   if (plan.id === "S3") {
+    // Lê os preços reais do catálogo de extras
+    const price = (id: string, def: number) => extras.find((e) => e.id === id)?.price ?? def;
+    const qrBasePrice = price("mesa", 49.9);
+    const reservasBasePrice = price("reservas", 49.9);
+    const qrMultiPrice = price("qr_multi", 14.9);
+    const reservasMultiPrice = price("reservas_multi", 14.9);
+
     // No S3, o comparador legítimo é contratar os mesmos módulos via S2 avulso:
-    // S2 (base + lojas) + Reservas (base + lojas) + QR Code (base + lojas)
-    const s2Plan = { id: "S2", monthly: 99.9, setup_fee: 399.9 };
+    // S2 = 100,80 € base + lojas adicionais
+    const s2Plan = { id: "S2", monthly: 100.8, setup_fee: 399.9 };
     const s2Total = computeConfiguredBudget(calc, s2Plan, extras).monthlyTotal;
 
-    // Contagem de lojas físicas
+    // Lojas físicas adicionais
     const totalPhysical = (calc.nifs ?? [1]).reduce((sum, n) => sum + (n || 1), 0);
     const extraPhysical = Math.max(0, totalPhysical - (calc.nifs?.length || 1));
-    const extraStoresMonthly = extraPhysical * 14.9;
 
-    // Reservas e QR Code completos contratados em separado
-    const separateReservas = 49.9 + extraStoresMonthly;
-    const separateQr = 29.9 + extraStoresMonthly;
+    // Serviços contratados em separado a preço de catálogo:
+    // Reservas (base por NIF + lojas físicas adicionais)
+    const separateReservas = reservasBasePrice * (calc.nifs?.length || 1) + extraPhysical * reservasMultiPrice;
+    // QR Code (base por NIF + lojas físicas adicionais)
+    const separateQr = qrBasePrice * (calc.nifs?.length || 1) + extraPhysical * qrMultiPrice;
 
-    // Valor total se contratado em separado
+    // Valor total de tabela se contratado tudo avulso
     catalogMonthly = Math.round((s2Total + separateReservas + separateQr) * 100) / 100;
     monthlySaving = Math.round((catalogMonthly - b.monthlyTotal) * 100) / 100;
     monthlySavingPct = catalogMonthly > 0 ? Math.round((monthlySaving / catalogMonthly) * 1000) / 10 : 0;
   }
 
   const annualMonthlySaving = monthlySaving * 12;
-  const totalAnnualAdvantage = annualMonthlySaving + fotosValue;
+  const totalFirstYearAdvantage = annualMonthlySaving + fotosValue;
 
   const groups = b.groups.map((g, i) => {
     const nif = structure?.nifs?.[i];
@@ -186,7 +194,7 @@ export function budgetDocument({
       annualMonthlySaving,
       fotosOffered,
       fotosValue,
-      totalAnnualAdvantage,
+      totalFirstYearAdvantage,
     },
     study: simulatorDocument(calc, plan.id, b.setupTotal),
     warning: b.missingPrices.length
@@ -355,13 +363,13 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     cy += 6;
 
     font(9.5, "bold", GREEN);
-    const savingLabel = `Poupança mensal direta no plano: -${eur(cmp.monthlySaving)} / mês (-${cmp.monthlySavingPct.toFixed(1).replace(".", ",")}%)`;
+    const savingLabel = `Poupança na mensalidade: -${eur(cmp.monthlySaving)} / mês (-${cmp.monthlySavingPct.toFixed(1).replace(".", ",")}%)`;
     text(savingLabel, left + 6, cy);
-    if (cmp.totalAnnualAdvantage > 0) {
+    if (cmp.totalFirstYearAdvantage > 0) {
       font(9.5, "bold", GREEN);
       const advText = cmp.fotosOffered
-        ? `Vantagem total no 1.º ano: ${eur(cmp.totalAnnualAdvantage)} (inclui Fotografia)`
-        : `Vantagem acumulada no 1.º ano: ${eur(cmp.annualMonthlySaving)}`;
+        ? `Vantagens no 1.º ano: ${eur(cmp.totalFirstYearAdvantage)} (${eur(cmp.annualMonthlySaving)} no plano + ${eur(cmp.fotosValue)} oferta adesão)`
+        : `Vantagem no 1.º ano: ${eur(cmp.annualMonthlySaving)} poupados no plano`;
       text(advText, right - 6, cy, "right");
     }
     y += cmpH + 5;
