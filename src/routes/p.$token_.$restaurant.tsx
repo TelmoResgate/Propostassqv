@@ -2,15 +2,22 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PublicPresentation } from "@/components/presentation/PublicPresentation";
 import { getPublicProposalMeta } from "@/lib/proposal-meta.functions";
 
+const CANONICAL_ORIGIN = "https://propostassqv.lovable.app";
+
 export const Route = createFileRoute("/p/$token_/$restaurant")({
   ssr: "data-only",
   loader: async ({ params }) => {
     return getPublicProposalMeta({ data: { token: params.token } });
   },
-  head: ({ loaderData }) => {
+  head: ({ loaderData, params }) => {
     const restaurant = loaderData?.restaurant;
-    const title = restaurant ? `Proposta preparada para ${restaurant} · SQV` : "Apresentação SQV — Sistema Que Vende";
-    const desc = loaderData?.opportunity || "Proposta SQV personalizada para canal próprio sem comissões.";
+    const title = restaurant ? `${restaurant} — proposta de canal próprio | SQV` : "Proposta de canal próprio | SQV";
+    const desc = restaurant
+      ? `Loja online e app com a marca do ${restaurant}, 0% de comissão por pedido. Veja a proposta preparada para si.`
+      : "Loja online e app de canal próprio, 0% de comissão por pedido. Veja a proposta preparada para si.";
+
+    const canonicalUrl = `${CANONICAL_ORIGIN}/p/${encodeURIComponent(params.token)}/${encodeURIComponent(params.restaurant)}`;
+    const image = loaderData?.image;
 
     const meta: Array<{ title: string } | { name?: string; property?: string; content: string }> = [
       { title },
@@ -18,15 +25,15 @@ export const Route = createFileRoute("/p/$token_/$restaurant")({
       { name: "robots", content: "noindex" },
       { property: "og:title", content: title },
       { property: "og:description", content: desc },
+      { property: "og:url", content: canonicalUrl },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: loaderData?.image ? "summary_large_image" : "summary" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: title },
+      { name: "twitter:description", content: desc },
     ];
 
-    if (loaderData?.image) {
-      meta.push(
-        { property: "og:image", content: loaderData.image },
-        { name: "twitter:image", content: loaderData.image },
-      );
+    if (image) {
+      meta.push({ property: "og:image", content: image }, { name: "twitter:image", content: image });
     }
 
     return { meta };
