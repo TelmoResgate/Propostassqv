@@ -1979,16 +1979,17 @@ function ExtrasBlock({
 
   const rawName = contactName || answers["contact_name"] || answers["nome"] || restaurant || "o seu restaurante";
   const clientName = rawName === "o seu restaurante" ? "O seu restaurante" : rawName;
+  const address = typeof answers["morada"] === "string" ? answers["morada"] : undefined;
 
   const isBundled = (extraId: string) => extraId === "reservas" && reservationsBundled(plan?.id);
 
   const isPromo = (e: DeckExtra) => {
     if (!e.is_promo) return false;
-    if (e.id === "fotos" && isIslandPostalCode(answers["morada"])) return false;
+    if (e.id === "fotos" && isIslandPostalCode(address)) return false;
     return true;
   };
 
-  const isIslandRestricted = (e: DeckExtra) => e.id === "fotos" && isIslandPostalCode(answers["morada"]);
+  const isIslandRestricted = (e: DeckExtra) => e.id === "fotos" && isIslandPostalCode(address);
 
   const isSelected = (e: DeckExtra) => {
     if (isBundled(e.id)) return true;
