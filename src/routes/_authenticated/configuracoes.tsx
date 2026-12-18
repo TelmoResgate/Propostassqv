@@ -23,6 +23,77 @@ export const Route = createFileRoute("/_authenticated/configuracoes")({
   component: Config,
 });
 
+function SecurityCard() {
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("A palavra-passe deve ter pelo menos 6 carateres.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("As palavras-passe não coincidem.");
+      return;
+    }
+
+    setLoading(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setLoading(false);
+
+    if (error) {
+      toast.error("Erro ao atualizar palavra-passe: " + error.message);
+    } else {
+      toast.success("Palavra-passe guardada com sucesso! Já podes entrar com email e palavra-passe.");
+      setNewPassword("");
+      setConfirmPassword("");
+    }
+  };
+
+  return (
+    <Card className="space-y-4">
+      <div>
+        <h2 className="font-display text-lg font-bold">Acesso & Palavra-passe</h2>
+        <p className="text-sm text-muted-foreground">
+          Define ou altera a tua palavra-passe para poderes entrar tanto com Google como com email e senha.
+        </p>
+      </div>
+
+      <form onSubmit={handleUpdatePassword} className="space-y-4 max-w-md">
+        <Field label="Nova palavra-passe">
+          <input
+            type="password"
+            minLength={6}
+            className={inputCls}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Mínimo 6 carateres"
+            required
+          />
+        </Field>
+
+        <Field label="Confirmar nova palavra-passe">
+          <input
+            type="password"
+            minLength={6}
+            className={inputCls}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Repete a palavra-passe"
+            required
+          />
+        </Field>
+
+        <button type="submit" disabled={loading} className={btn.primary}>
+          {loading ? "A guardar..." : "Guardar palavra-passe"}
+        </button>
+      </form>
+    </Card>
+  );
+}
+
 function Config() {
   const qc = useQueryClient();
   const s = useQuery(settingsQ).data;
