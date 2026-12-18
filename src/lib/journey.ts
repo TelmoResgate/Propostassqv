@@ -1,6 +1,6 @@
 // Progressive discovery uses physical locations independently of virtual brands.
 import type { Answers, BusinessStructure } from "@/lib/discovery";
-import { normalizeCalc, usesPlatforms, type Calc } from "@/lib/sqv";
+import { isSpecial, normalizeCalc, usesPlatforms, type Calc } from "@/lib/sqv";
 
 export const RES_KEY = "reservas.jornada";
 export const RES_LOCS = "reservas.lojas";
@@ -40,6 +40,10 @@ export function topicAnswer(topic: Topic, answers: Answers): string | number | s
   const key = topic === "reservas" ? RES_KEY : topic === "mesa" ? QR_KEY : BRANDS_KEY;
   return answers[key];
 }
+/**
+ * Structural hiding only: a module that cannot apply to this business (several restaurants/brands with only one
+ * storefront). What the lead chooses not to see is never hidden here; see `skippedSlides`.
+ */
 export function hiddenSlides(
   answers: Answers,
   modules: { id: string; title: string }[] = [
@@ -52,7 +56,6 @@ export function hiddenSlides(
   return modules
     .filter((m) => {
       const topic = moduleTopic(m);
-      if (topic === "reservas" || topic === "mesa") return !moduleShown(topic, answers);
       if (topic === "multi")
         return answers[BRANDS_KEY] === "sim" && physicalLocations(structure).reduce((a, l) => a + 1 + l.brands, 0) <= 1;
       return false;
@@ -112,14 +115,46 @@ export function serviceAnswer(topic: ServiceTopic, answers: Answers): "sim" | "n
   const k = serviceKeys(topic);
   return yesNo(answers[k.uses] ?? answers[k.on]);
 }
-/** Asked only to a lead who uses no such service today; unanswered counts as not wanting to see the module. */
+/** Asked only to a lead who uses no such service today; "não" is an explicit refusal to see the module. */
 export const moduleInterest = (topic: ServiceTopic, answers: Answers) => yesNo(answers[serviceKeys(topic).wants]);
-/** The module is presented to a lead who uses the service, asked to see it or has it in the quote; older "Não" answers keep skipping it. */
+/**
+ * The module is presented unless the lead explicitly said she does not want to see it. Not using the service today,
+ * or leaving it out of the quote, never hides it: she may still be curious.
+ */
 export function moduleShown(topic: ServiceTopic, answers: Answers): boolean {
-  const k = serviceKeys(topic);
-  if (answers[k.uses] === "sim" || answers[k.wants] === "sim" || answers[k.on] === "sim") return true;
-  return answers[k.uses] == null && answers[k.on] !== "nao";
+  return moduleInterest(topic, answers) !== "nao";
 }
+
+// ---- What the lead chooses to see -------------------------------------------
+/** The lead's own, reversible choice about a library module: "nao" skips it, "sim" brings it back. */
+export const moduleViewKey = (id: string) => `modulo.${id}.ver`;
+export const moduleViewPatch = (id: string, view: boolean): Answers => ({ [moduleViewKey(id)]: view ? "sim" : "nao" });
+/** Only library modules can be skipped; the special slides (opening, numbers, simulators, plan, closing…) never can. */
+export const canSkipSlide = (id: string) => !isSpecial(id);
+/**
+ * A module the lead chose not to see. An explicit "sim" always wins over an earlier refusal, including the
+ * "Quer ver…?" answer of the services screen, so a skipped module can always be brought back.
+ */
+export function isModuleSkipped(m: { id: string; title: string }, answers: Answers): boolean {
+  if (!canSkipSlide(m.id)) return false;
+  const own = answers[moduleViewKey(m.id)];
+  if (own === "sim") return false;
+  if (own === "nao") return true;
+  const topic = moduleTopic(m);
+  return (topic === "reservas" || topic === "mesa") && moduleInterest(topic, answers) === "nao";
+}
+/** Skipped modules stay in the roteiro (shown muted, with a way back); only navigation steps over them. */
+export const skippedSlides = (answers: Answers, modules: { id: string; title: string }[]): string[] =>
+  modules.filter((m) => isModuleSkipped(m, answers)).map((m) => m.id);
+
+// ---- The challenges the lead confirms on the opening screen -----------------
+export const NEEDS_KEY = "desafios.escolhidos";
+/** Until the lead touches the opening screen the consultant's estimate stands; her own list replaces it afterwards. */
+export function effectiveNeeds(estimated: string[], answers: Answers): string[] {
+  const own = answers[NEEDS_KEY];
+  return Array.isArray(own) ? own : estimated;
+}
+
 /** Only an explicit choice at the end of the module (or in the answers editor) counts as a decision. */
 const includeDecided = (topic: ServiceTopic, answers: Answers) =>
   typeof answers[serviceKeys(topic).decidedAt] === "string";
@@ -188,9 +223,11 @@ export function serviceDecision(topic: ServiceTopic, answers: Answers) {
     decidedAt: includeDecided(topic, answers) ? at(k.decidedAt) : null,
   };
 }
-/** Service modules presented in this deck, in deck order. */
+/** Service modules presented in this deck, in deck order: the ones the lead has not skipped. */
 export function shownServiceTopics(modules: { id: string; title: string }[], answers: Answers): ServiceTopic[] {
-  return SERVICE_TOPICS.filter((topic) => modules.some((m) => moduleTopic(m) === topic) && moduleShown(topic, answers));
+  return SERVICE_TOPICS.filter((topic) =>
+    modules.some((m) => moduleTopic(m) === topic && !isModuleSkipped(m, answers)),
+  );
 }
 /** Unanswered services count as "Não" once the lead continues. */
 export function completeServiceAnswers(answers: Answers, structure: BusinessStructure): Answers {
@@ -203,32 +240,39 @@ export function completeServiceAnswers(answers: Answers, structure: BusinessStru
     ),
   );
 }
-/** Selected library modules always follow library order; the current-services and own-numbers screens are derived, never stored, and financial slides close the deck. */
-export function discoveryDeck(deck: string[], modules: { id: string; title: string; sort?: number }[]): string[] {
+/**
+ * The opening screen comes first. Selected library modules follow library order, except that, when the lead's needs
+ * are known, the modules that answer them come first (stable within each group). The current-services and
+ * own-numbers screens are derived, never stored, and financial slides close the deck.
+ */
+export function discoveryDeck(
+  deck: string[],
+  modules: { id: string; title: string; sort?: number; needs?: string[] }[],
+  needs?: string[],
+): string[] {
   const selected = new Set(deck);
-  const library = [...modules].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).filter((m) => selected.has(m.id));
+  const wanted = new Set(needs ?? []);
+  const answers = (m: { needs?: string[] }) => (m.needs ?? []).some((n) => wanted.has(n));
+  const sorted = [...modules].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).filter((m) => selected.has(m.id));
+  const library = wanted.size ? [...sorted.filter(answers), ...sorted.filter((m) => !answers(m))] : sorted;
   const ids = library.map((m) => m.id);
   const first = library.findIndex((m) => {
     const t = moduleTopic(m);
     return t === "reservas" || t === "mesa";
   });
   if (first >= 0) ids.splice(first, 0, SERVICES_SLIDE);
-  const closing = ["intro", "calculadora", "estrategia", "lucro", "plano", "fim"].filter((id) => selected.has(id));
+  const opening = selected.has("intro") ? ["intro"] : [];
+  const closing = ["calculadora", "estrategia", "lucro", "plano", "fim"].filter((id) => selected.has(id));
   // The lead's own numbers only matter when a simulator follows; they come before "Decida com números" or, without it, before the first simulator.
   if (closing.some((id) => id === "calculadora" || id === "estrategia")) {
     const stats = ids.findIndex((id) => isNumbersModule(library.find((m) => m.id === id)));
     if (stats >= 0) ids.splice(stats, 0, NUMBERS_SLIDE);
-    else
-      closing.splice(
-        closing.findIndex((id) => id !== "intro"),
-        0,
-        NUMBERS_SLIDE,
-      );
+    else closing.unshift(NUMBERS_SLIDE);
   }
   // Testimonial videos are derived, never stored: they sit right before the plan screen.
   const planAt = closing.indexOf("plano");
   if (planAt >= 0) closing.splice(planAt, 0, VIDEOS_SLIDE);
-  return [...ids, ...closing];
+  return [...opening, ...ids, ...closing];
 }
 
 export const OPPORTUNITY_SLIDE = "oportunidade";
