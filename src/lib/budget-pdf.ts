@@ -116,7 +116,7 @@ export function budgetDocument({
   let monthlySaving = 0;
   let monthlySavingPct = 0;
 
-    if (plan.id === "S3") {
+  if (plan.id === "S3") {
     // No S3, o comparador legítimo é contratar os mesmos módulos via S2 avulso com Reservas
     const s2Calc: Calc = {
       ...calc,
@@ -128,27 +128,6 @@ export function budgetDocument({
     const s2Total = computeConfiguredBudget(s2Calc, s2Plan, extras).monthlyTotal;
 
     catalogMonthly = Math.round(s2Total * 100) / 100;
-    monthlySaving = Math.round((catalogMonthly - b.monthlyTotal) * 100) / 100;
-    monthlySavingPct = catalogMonthly > 0 ? Math.round((monthlySaving / catalogMonthly) * 1000) / 10 : 0;
-  }
-
-    // No S3, o comparador legítimo é contratar os mesmos módulos via S2 avulso:
-    // S2 = 100,80 € base + lojas adicionais
-    const s2Plan = { id: "S2", monthly: 100.8, setup_fee: 399.9 };
-    const s2Total = computeConfiguredBudget(calc, s2Plan, extras).monthlyTotal;
-
-    // Lojas físicas adicionais
-    const totalPhysical = (calc.nifs ?? [1]).reduce((sum, n) => sum + (n || 1), 0);
-    const extraPhysical = Math.max(0, totalPhysical - (calc.nifs?.length || 1));
-
-    // Serviços contratados em separado a preço de catálogo:
-    // Reservas (base por NIF + lojas físicas adicionais)
-    const separateReservas = reservasBasePrice * (calc.nifs?.length || 1) + extraPhysical * reservasMultiPrice;
-    // QR Code (base por NIF + lojas físicas adicionais)
-    const separateQr = qrBasePrice * (calc.nifs?.length || 1) + extraPhysical * qrMultiPrice;
-
-    // Valor total de tabela se contratado tudo avulso
-    catalogMonthly = Math.round((s2Total + separateReservas + separateQr) * 100) / 100;
     monthlySaving = Math.round((catalogMonthly - b.monthlyTotal) * 100) / 100;
     monthlySavingPct = catalogMonthly > 0 ? Math.round((monthlySaving / catalogMonthly) * 1000) / 10 : 0;
   }
