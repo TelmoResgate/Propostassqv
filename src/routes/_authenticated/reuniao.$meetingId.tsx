@@ -760,14 +760,22 @@ function Control() {
                 onClick={async () => {
                   if (await save({ token_expires_at: linkExpiry() })) {
                     if (lead?.id) {
-                      const current = (lead.discovery_answers as Record<string, string> | null) ?? {};
+                      const { data: fresh } = await supabase
+                        .from("leads")
+                        .select("discovery_answers")
+                        .eq("id", lead.id)
+                        .single();
+
+                      const current = (fresh?.discovery_answers as Record<string, string> | null) ?? {};
                       if (current["extra.oferta_ativa"] !== "sim") {
                         await supabase
                           .from("leads")
                           .update({
                             discovery_answers: { ...current, "extra.oferta_ativa": "sim" },
+                            discovery_updated_at: new Date().toISOString(),
                           })
                           .eq("id", lead.id);
+                        await qc.invalidateQueries({ queryKey: ["lead", lead.id] });
                       }
                     }
                     toast.success("Ligação reativada durante 7 dias.");
