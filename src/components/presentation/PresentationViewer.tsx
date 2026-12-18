@@ -1,18 +1,28 @@
 import { LanguageSwitcher } from "@/components/presentation/LanguageSwitcher";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, Check, Lock } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, Eye, Lock, SkipForward } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Slide, interpolateText } from "@/components/presentation/Slide";
 import { deckFromPublic } from "@/lib/deck";
 import { SPECIAL_SLIDES, isSpecial, LEAD_NUMBER_KEYS, type Calc, type LeadCalcKey } from "@/lib/sqv";
-import { NUMBERS_SLIDE } from "@/lib/journey";
+import { NUMBERS_SLIDE, canSkipSlide, consultantOnlyAnswer, moduleViewPatch, skippedSlides } from "@/lib/journey";
 import type { Answers } from "@/lib/discovery";
 
 export type TrackFn = (type: "slide" | "video" | "link", slide: string | null, data?: Record<string, unknown>) => void;
 
 /** The slide the lead is on and the numbers in the simulators, as she has them now (sliders included). */
 export type SimulationSnapshot = { slide: string | null; calc: Calc };
+
+/**
+ * The lead decides what she sees, so the index opens every slide. Set to true to bring back the old rule that
+ * only slides already reached can be opened from the index.
+ */
+const LOCK_UNSEEN = false;
+
+/** Choices that take effect on screen at once, without waiting for the saved answers to come back. */
+const LOCAL_KEYS = /^(modulo|desafios)\./;
 
 /**
  * The slide the lead was on is remembered per proposal link. localStorage survives a phone discarding the tab
@@ -72,11 +82,24 @@ export function PresentationViewer({
   /** Called when the lead clicks "Rever a capa" to return to the cover screen. */
   onReviewCover?: () => void;
 }) {
-  const { data: shared, deck: fullDeck, index: consultantIndex } = deckFromPublic(payload);
-  const deck = fullDeck.filter((d) => !hidden.includes(d));
   // The lead's own simulation lives only in this browser and never writes to the meeting.
   const [localCalc, setLocalCalc] = useState<Partial<Calc> | null>(null);
+  // What she chose to see or to be about is applied here first, so the roteiro follows at once.
+  const [localAnswers, setLocalAnswers] = useState<Answers>({});
   const [indexModalOpen, setIndexModalOpen] = useState(false);
+
+  const {
+    data: shared,
+    deck: fullDeck,
+    index: consultantIndex,
+  } = deckFromPublic({
+    ...payload,
+    answers: { ...((payload["answers"] as Answers | undefined) ?? {}), ...localAnswers },
+  });
+  // Everything that applies to this business, in order; the modules she skipped stay listed but are stepped over.
+  const roteiro = fullDeck.filter((d) => !hidden.includes(d));
+  const skipped = new Set(skippedSlides(shared.answers ?? {}, shared.modules));
+  const deck = roteiro.filter((d) => !skipped.has(d));
 
   // New numbers from the lead replace whatever they had tried on those sliders; the other sliders keep their position.
   const answer =
@@ -96,6 +119,10 @@ export function PresentationViewer({
             delete next[key];
           return next;
         });
+      const immediate = Object.fromEntries(
+        Object.entries(patch).filter(([key]) => LOCAL_KEYS.test(key) && !consultantOnlyAnswer(key)),
+      );
+      if (Object.keys(immediate).length) setLocalAnswers((a) => ({ ...a, ...immediate }));
       onAnswers(patch);
     });
   const data = localCalc
@@ -116,8 +143,8 @@ export function PresentationViewer({
   const [selected, setSelected] = useState<string | null>(() => readSavedSlide(storageKey));
   const initial = Math.max(0, Math.min(consultantIndex, deck.length - 1));
   const selectedIndex = selected == null ? -1 : deck.indexOf(selected);
-  const removedAt = selected == null ? -1 : fullDeck.indexOf(selected);
-  const following = removedAt < 0 ? -1 : deck.findIndex((d) => fullDeck.indexOf(d) > removedAt);
+  const removedAt = selected == null ? -1 : roteiro.indexOf(selected);
+  const following = removedAt < 0 ? -1 : deck.findIndex((d) => roteiro.indexOf(d) > removedAt);
   const index =
     selectedIndex >= 0
       ? selectedIndex
@@ -143,8 +170,8 @@ export function PresentationViewer({
   // Capture the first slide once. Later consultant updates cannot take over this viewer.
   // A saved slide that no longer exists falls back to the opening slide.
   useEffect(() => {
-    if (id && (selected == null || !deck.includes(selected))) setSelected(id);
-  }, [id, selected, deck]);
+    if (id && (selected == null || !roteiro.includes(selected))) setSelected(id);
+  }, [id, selected, roteiro]);
   // Remember where the lead is, whichever way she got there (arrows, buttons, "ver plano"...).
   useEffect(() => {
     if (storageKey && selected) writeSavedSlide(storageKey, selected);
@@ -153,6 +180,32 @@ export function PresentationViewer({
     const slide = deck[Math.max(0, Math.min(next, deck.length - 1))];
     if (slide) setSelected(slide);
   };
+
+  // "Saltar este tema": reversible, and only for library modules; the choice is saved with her answers.
+  const canSkip = !!answer && !!id && canSkipSlide(id) && shared.modules.some((m) => m.id === id);
+  const skipModule = (moduleId: string) => {
+    if (!answer) return;
+    const landOn = deck[index + 1] ?? deck[index - 1] ?? null;
+    answer(moduleViewPatch(moduleId, false));
+    if (landOn) setSelected(landOn);
+    toast("Tema saltado", {
+      action: {
+        label: "Desfazer",
+        onClick: () => {
+          answer(moduleViewPatch(moduleId, true));
+          setSelected(moduleId);
+        },
+      },
+      duration: 5000,
+    });
+  };
+  const restoreModule = (moduleId: string) => {
+    if (!answer) return;
+    answer(moduleViewPatch(moduleId, true));
+    setSelected(moduleId);
+    setIndexModalOpen(false);
+  };
+
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
       const target = event.target;
@@ -241,7 +294,6 @@ export function PresentationViewer({
       window.removeEventListener("blur", blur);
     };
   }, [data.registerUrl]);
-  // Linhas ~244-245
   const title = (slide: string) => {
     if (isSpecial(slide)) return SPECIAL_SLIDES[slide];
     const raw = data.modules.find((m) => m.id === slide)?.title ?? slide;
@@ -254,33 +306,33 @@ export function PresentationViewer({
           sqv<span className="text-primary">.</span>{" "}
           <span className="ml-2 text-sm font-medium text-muted-foreground">Sistema Que Vende</span>
         </p>
-        <p className="flex items-center gap-2 break-words text-sm text-muted-foreground">
-          {typeof payload["logo_url"] === "string" && payload["logo_url"] ? (
-            <img src={payload["logo_url"] as string} alt="" className="h-8 max-w-[96px] rounded object-contain" />
-          ) : null}
-          {data.restaurant}
-        </p>
-        <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-6 sm:px-12">
-          <p className="font-display text-xl font-bold">
-            sqv<span className="text-primary">.</span>{" "}
-            <span className="ml-2 text-sm font-medium text-muted-foreground">Sistema Que Vende</span>
+        <div className="flex items-center gap-3 sm:gap-4">
+          <LanguageSwitcher />
+          <p className="flex items-center gap-2 break-words text-sm text-muted-foreground">
+            {typeof payload["logo_url"] === "string" && payload["logo_url"] ? (
+              <img src={payload["logo_url"] as string} alt="" className="h-8 max-w-[96px] rounded object-contain" />
+            ) : null}
+            {data.restaurant}
           </p>
-          <div className="flex items-center gap-3 sm:gap-4">
-            <LanguageSwitcher />
-            <p className="flex items-center gap-2 break-words text-sm text-muted-foreground">
-              {typeof payload["logo_url"] === "string" && payload["logo_url"] ? (
-                <img src={payload["logo_url"] as string} alt="" className="h-8 max-w-[96px] rounded object-contain" />
-              ) : null}
-              {data.restaurant}
-            </p>
-          </div>
-        </header>
+        </div>
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-6 sm:px-12">
         {id ? (
           (currentGate ?? (
             <>
               {banner?.(id)}
+              {canSkip && (
+                <div className="mb-3 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => skipModule(id)}
+                    className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <SkipForward aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>Saltar este tema</span>
+                  </button>
+                </div>
+              )}
               <Slide
                 id={id}
                 data={data}
@@ -335,7 +387,9 @@ export function PresentationViewer({
               <DialogHeader className="border-b border-border p-5 pb-4">
                 <DialogTitle className="text-base font-bold text-foreground">Índice da Apresentação</DialogTitle>
                 <p className="text-xs text-muted-foreground">
-                  Pode saltar diretamente para qualquer diapositivo que já tenha visto.
+                  {LOCK_UNSEEN
+                    ? "Pode saltar diretamente para qualquer diapositivo que já tenha visto."
+                    : "Escolha o que quer ver. Os temas que saltou podem ser recuperados aqui."}
                 </p>
               </DialogHeader>
 
@@ -365,18 +419,44 @@ export function PresentationViewer({
                 )}
               </div>
 
-              {/* Lista de Diapositivos */}
+              {/* Lista de Diapositivos: todos os que se aplicam; os saltados ficam esbatidos, com caminho de volta */}
               <div className="max-h-[50vh] overflow-y-auto p-3 space-y-1">
-                {deck.map((slide, i) => {
-                  const isCurrent = i === index;
-                  const isAccessible = i <= maxReachedIndex;
+                {roteiro.map((slide) => {
+                  const isSkipped = skipped.has(slide);
+                  const position = deck.indexOf(slide);
+                  const isCurrent = slide === id;
+                  const isAccessible = !LOCK_UNSEEN || (position >= 0 && position <= maxReachedIndex);
+                  if (isSkipped)
+                    return (
+                      <div
+                        key={slide}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground"
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5 truncate pr-2 opacity-50">
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
+                            –
+                          </span>
+                          <span className="truncate line-through">{title(slide)}</span>
+                        </span>
+                        {answer && (
+                          <button
+                            type="button"
+                            onClick={() => restoreModule(slide)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            <Eye aria-hidden="true" className="h-3.5 w-3.5" />
+                            Ver este módulo
+                          </button>
+                        )}
+                      </div>
+                    );
                   return (
                     <button
                       key={slide}
                       type="button"
                       disabled={!isAccessible}
                       onClick={() => {
-                        go(i);
+                        go(position);
                         setIndexModalOpen(false);
                       }}
                       className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors ${
@@ -395,7 +475,7 @@ export function PresentationViewer({
                               : "bg-muted text-muted-foreground"
                           }`}
                         >
-                          {i + 1}
+                          {position + 1}
                         </span>
                         <span className="truncate">{title(slide)}</span>
                       </span>
