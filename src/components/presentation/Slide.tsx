@@ -1979,23 +1979,30 @@ function ExtrasBlock({
 
   const rawName = contactName || answers["contact_name"] || answers["nome"] || restaurant || "o seu restaurante";
   const clientName = rawName === "o seu restaurante" ? "O seu restaurante" : rawName;
-  const address = typeof answers["morada"] === "string" ? answers["morada"] : undefined;
 
   const isBundled = (extraId: string) => extraId === "reservas" && reservationsBundled(plan?.id);
 
   const isPromo = (e: DeckExtra) => {
     if (!e.is_promo) return false;
-    if (e.id === "fotos" && isIslandPostalCode(address)) return false;
+    if (e.id === "fotos" && isIslandPostalCode(answers["morada"])) return false;
     return true;
   };
 
-  const isIslandRestricted = (e: DeckExtra) => e.id === "fotos" && isIslandPostalCode(address);
+  const isIslandRestricted = (e: DeckExtra) => e.id === "fotos" && isIslandPostalCode(answers["morada"]);
 
   const isSelected = (e: DeckExtra) => {
     if (isBundled(e.id)) return true;
     if (isPromo(e)) return true;
-    if (e.id === "mesa" && included) return included("mesa");
-    if (e.id === "reservas" && included) return included("reservas");
+    if (e.id === "mesa") {
+      if (answers["mesa.jornada"] === "sim") return true;
+      if (answers["mesa.jornada"] === "nao") return false;
+      return included ? included("mesa") : false;
+    }
+    if (e.id === "reservas") {
+      if (answers["reservas.jornada"] === "sim") return true;
+      if (answers["reservas.jornada"] === "nao") return false;
+      return included ? included("reservas") : false;
+    }
     return answers[`extra.${e.id}`] === "sim";
   };
 
@@ -2007,13 +2014,13 @@ function ExtrasBlock({
 
   const handleToggle = (e: DeckExtra) => {
     if (!canToggle(e)) return;
-    if (e.id === "mesa" && onInclude && included) {
-      onInclude("mesa", !included("mesa"));
-    } else if (e.id === "reservas" && onInclude && included) {
-      onInclude("reservas", !included("reservas"));
+    const currentlySelected = isSelected(e);
+    if (e.id === "mesa" && onInclude) {
+      onInclude("mesa", !currentlySelected);
+    } else if (e.id === "reservas" && onInclude) {
+      onInclude("reservas", !currentlySelected);
     } else if (onAnswers) {
-      const active = answers[`extra.${e.id}`] === "sim";
-      onAnswers({ [`extra.${e.id}`]: active ? "nao" : "sim" });
+      onAnswers({ [`extra.${e.id}`]: currentlySelected ? "nao" : "sim" });
     }
   };
 
@@ -2067,6 +2074,7 @@ function ExtrasBlock({
                       checked={checked}
                       disabled={bundled || !interactive}
                       onChange={() => interactive && handleToggle(e)}
+                      onClick={(ev) => ev.stopPropagation()}
                       aria-label={`Incluir ${EXTRA_NAMES[e.id] ?? e.name}`}
                       className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
                     />
