@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { CheckCircle2, Clock, Shield, ShieldCheck, UserCheck, UserX, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { settingsQ, useMe } from "@/lib/queries";
-import { btn, Card, Field, PageHeader, TextInput } from "@/components/kit";
+import { btn, Card, Field, inputCls, PageHeader, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
