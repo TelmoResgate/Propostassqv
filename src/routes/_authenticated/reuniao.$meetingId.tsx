@@ -190,7 +190,9 @@ function Control() {
       </div>
     );
   const plan = plans.find((p) => p.id === m.selected_plan && p.validated) ?? null;
-  const calc = normalizeCalc(m.calc as Partial<Calc>);
+  const leadAnswers = (lead.discovery_answers ?? {}) as Answers;
+  const leadStructure = (lead.business_structure ?? {}) as BusinessStructure;
+  const calc = discoveryCalc(normalizeCalc(m.calc as Partial<Calc>), leadStructure, leadAnswers);
   const storeExtra = findStoreExtra(extras.filter((e) => e.validated));
   const catalog = extras.filter((e) => e.validated);
   const budget = computeConfiguredBudget(calc, plan ?? { id: "", monthly: null, setup_fee: null }, catalog);
@@ -235,7 +237,6 @@ function Control() {
     onCalc(split.calc);
   };
   const numbersAt = (lead.discovery_answers as Answers | null)?.[LEAD_NUMBERS_AT];
-  const leadAnswers = (lead.discovery_answers ?? {}) as Answers;
   const serviceTopics = SERVICE_TOPICS.filter((topic) =>
     modules.some((x) => m.modules.includes(x.id) && moduleTopic(x) === topic),
   );
