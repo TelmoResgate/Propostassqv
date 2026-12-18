@@ -1,5 +1,6 @@
 import logo from "@/assets/sqv-logo.png.asset.json";
 import type { BusinessStructure } from "@/lib/discovery";
+import { isIslandPostalCode } from "@/lib/journey";
 import { CONTACT_NAME, CONTACT_PHONE_LABEL, MEETING_URL, restaurantSlug } from "@/lib/presentation-link";
 import {
   AVERAGE_LABEL,
@@ -31,10 +32,18 @@ export type BudgetGains = {
 export type BudgetPdfInput = {
   restaurant: string | null;
   plan: { id: string; name: string; monthly: number | null; setup_fee: number | null; features: string[] };
-  extras: { id: string; name: string; price: number | null; unit: string | null }[];
+  extras: {
+    id: string;
+    name: string;
+    price: number | null;
+    unit: string | null;
+    is_promo?: boolean;
+    billing_type?: string;
+  }[];
   calc: Calc;
   setupTotal?: number | undefined;
   structure?: BusinessStructure | undefined;
+  answers?: Record<string, any> | undefined;
   gains?: BudgetGains | undefined;
 };
 
@@ -82,9 +91,55 @@ export function simulatorDocument(calcInput: Calc, planId: string, setupTotal: n
 }
 
 /** Conteúdo da proposta de orçamento */
-export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, structure }: BudgetPdfInput) {
+export function budgetDocument({
+  restaurant,
+  plan,
+  extras,
+  calc,
+  setupTotal,
+  structure,
+  answers = {},
+}: BudgetPdfInput) {
   const computed = computeConfiguredBudget(calc, plan, extras);
   const b = { ...computed, setupTotal: setupTotal ?? computed.setupTotal };
+
+  // --- Verificação de Oferta da Sessão Fotográfica ---
+  const address = typeof answers["morada"] === "string" ? answers["morada"] : undefined;
+  const isIsland = isIslandPostalCode(address);
+  const fotosExtra = extras.find((e) => e.id === "fotos");
+  const fotosOffered =
+    !isIsland && (fotosExtra?.is_promo || answers["extra.fotos"] === "oferecido" || answers["extra.fotos"] === "sim");
+  const fotosValue = fotosOffered ? (fotosExtra?.price ?? 250) : 0;
+
+  // --- Cálculo Comparativo Defensável: Serviços em Separado vs. Pacote SQV ---
+  let catalogMonthly = b.monthlyTotal;
+  let monthlySaving = 0;
+  let monthlySavingPct = 0;
+
+  if (plan.id === "S3") {
+    // No S3, o comparador legítimo é contratar os mesmos módulos via S2 avulso:
+    // S2 (base + lojas) + Reservas (base + lojas) + QR Code (base + lojas)
+    const s2Plan = { id: "S2", monthly: 99.9, setup_fee: 399.9 };
+    const s2Total = computeConfiguredBudget(calc, s2Plan, extras).monthlyTotal;
+
+    // Contagem de lojas físicas
+    const totalPhysical = (calc.nifs ?? [1]).reduce((sum, n) => sum + (n || 1), 0);
+    const extraPhysical = Math.max(0, totalPhysical - (calc.nifs?.length || 1));
+    const extraStoresMonthly = extraPhysical * 14.9;
+
+    // Reservas e QR Code completos contratados em separado
+    const separateReservas = 49.9 + extraStoresMonthly;
+    const separateQr = 29.9 + extraStoresMonthly;
+
+    // Valor total se contratado em separado
+    catalogMonthly = Math.round((s2Total + separateReservas + separateQr) * 100) / 100;
+    monthlySaving = Math.round((catalogMonthly - b.monthlyTotal) * 100) / 100;
+    monthlySavingPct = catalogMonthly > 0 ? Math.round((monthlySaving / catalogMonthly) * 1000) / 10 : 0;
+  }
+
+  const annualMonthlySaving = monthlySaving * 12;
+  const totalAnnualAdvantage = annualMonthlySaving + fotosValue;
+
   const groups = b.groups.map((g, i) => {
     const nif = structure?.nifs?.[i];
     const rows: Row[] = [["Plano + restaurantes físicos", eur(g.base)]];
@@ -93,7 +148,7 @@ export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, str
     if (g.reservations > 0)
       rows.push([
         `Reservas · ${physicalLabel(g.reservations)}`,
-        g.reservationCost > 0 ? eur(g.reservationCost) : "Incluído no plano",
+        g.reservationCost > 0 ? eur(g.reservationCost) : "Incluído no plano (0,00 €)",
       ]);
     return {
       title: `${nif?.name?.trim() || `NIF ${g.nif}`} · ${compositionLabel(g.locations, g.brands)}`,
@@ -106,8 +161,9 @@ export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, str
       total: `${eur(g.total)} / mês`,
     };
   });
+
   const summary: Row[] = [
-    ["Taxa de Adesão única", eur(b.setupTotal)],
+    ["Taxa de Adesão única", fotosOffered ? `${eur(b.setupTotal)} (Sessão Fotográfica OFERTA)` : eur(b.setupTotal)],
     ["Investimento mensal global", `${eur(b.monthlyTotal)} / mês (+ IVA)`],
     [AVERAGE_LABEL, `${eur(b.averagePerLocation)} / mês`],
   ];
@@ -121,6 +177,17 @@ export function budgetDocument({ restaurant, plan, extras, calc, setupTotal, str
     summary,
     note,
     setupTotal: b.setupTotal,
+    comparison: {
+      hasAdvantage: monthlySaving > 0 || fotosOffered,
+      catalogMonthly,
+      finalMonthly: b.monthlyTotal,
+      monthlySaving,
+      monthlySavingPct,
+      annualMonthlySaving,
+      fotosOffered,
+      fotosValue,
+      totalAnnualAdvantage,
+    },
     study: simulatorDocument(calc, plan.id, b.setupTotal),
     warning: b.missingPrices.length
       ? `Orçamento incompleto: preços por confirmar para ${b.missingPrices.join(", ")}.`
@@ -210,7 +277,7 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
   }
   y += 3;
   font(9, "normal", MUTED);
-  text("PLANO", left, y);
+  text("PLANO INTEGRADO", left, y);
   y += 6;
   font(14, "bold", BLUE);
   text(d.plan, left, y);
@@ -228,6 +295,7 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     }
   y += 3;
 
+  // Grupos por NIF
   for (const g of d.groups) {
     const h = 15 + (g.names ? 5 : 0) + g.rows.length * 6 + 10;
     need(h + 5);
@@ -258,6 +326,48 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     y += h + 4;
   }
 
+  // --- BLOCO DE DESTAQUE: ANTES E DEPOIS (VANTAGENS COMERCIAIS) ---
+  if (d.comparison.hasAdvantage) {
+    const cmp = d.comparison;
+    const cmpH = 34;
+    need(cmpH + 5);
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(167, 243, 208);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(left, y, width, cmpH, 2.5, 2.5, "FD");
+
+    let cy = y + 6.5;
+    font(9, "bold", GREEN);
+    text("RESUMO DAS VANTAGENS & CONDIÇÕES DA PROPOSTA", left + 6, cy);
+    cy += 6.5;
+
+    font(9.5, "normal");
+    text("Valor de catálogo (serviços contratados em separado):", left + 6, cy);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(...MUTED);
+    text(`${eur(cmp.catalogMonthly)} / mês`, right - 6, cy, "right");
+    cy += 6;
+
+    font(10, "bold");
+    text("Investimento proposto com Plano Integrado:", left + 6, cy);
+    font(11, "bold", GREEN);
+    text(`${eur(cmp.finalMonthly)} / mês`, right - 6, cy, "right");
+    cy += 6;
+
+    font(9.5, "bold", GREEN);
+    const savingLabel = `Poupança mensal direta no plano: -${eur(cmp.monthlySaving)} / mês (-${cmp.monthlySavingPct.toFixed(1).replace(".", ",")}%)`;
+    text(savingLabel, left + 6, cy);
+    if (cmp.totalAnnualAdvantage > 0) {
+      font(9.5, "bold", GREEN);
+      const advText = cmp.fotosOffered
+        ? `Vantagem total no 1.º ano: ${eur(cmp.totalAnnualAdvantage)} (inclui Fotografia)`
+        : `Vantagem acumulada no 1.º ano: ${eur(cmp.annualMonthlySaving)}`;
+      text(advText, right - 6, cy, "right");
+    }
+    y += cmpH + 5;
+  }
+
+  // Resumo Financeiro
   const noteLines = doc.setFontSize(8.5).splitTextToSize(clean(d.note), width - 12) as string[];
   const summaryHeight = 13 + d.summary.length * 7.5 + noteLines.length * 4.2 + 5;
   need(summaryHeight + 6);
@@ -279,7 +389,17 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     text(line, left + 6, row);
     row += 4.2;
   }
-  y += summaryHeight + 6;
+  y += summaryHeight + 5;
+
+  // Frase oficial do rodapé
+  need(10);
+  font(8.5, "normal", MUTED);
+  text(
+    "Condições de campanha e ofertas válidas durante o 1.º ano de contrato (contrato anual, sem penalizações).",
+    left,
+    y,
+  );
+  y += 7;
 
   if (d.warning) {
     need(8);
@@ -372,7 +492,7 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     y += lossBoxH + 6;
 
     // --- BLOCO 2: Estratégia de Venda Direta SQV ---
-    const stratBoxH = 55;
+    const stratBoxH = 63;
     doc.setFillColor(236, 253, 245);
     doc.setDrawColor(167, 243, 208);
     doc.setLineWidth(0.4);
@@ -397,16 +517,24 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     text(`+${eur(s.revenueDiffMonthly)} / mês`, right - 6, sy, "right");
     sy += 6;
 
-    text("Mensalidade SQV (Delivery e Takeaway):", left + 6, sy);
+    text("Mensalidade SQV alocada a Delivery e Takeaway:", left + 6, sy);
     text(`-${eur(s.deliveryMonthlyFee)} / mês`, right - 6, sy, "right");
-    sy += 6;
+    sy += 5;
+
+    font(8, "normal", MUTED);
+    text(
+      "* Módulos de Sala (Reservas e QR Code) têm retorno e faturação próprios e não são deduzidos aqui.",
+      left + 6,
+      sy,
+    );
+    sy += 5;
 
     doc.setDrawColor(167, 243, 208);
     doc.line(left + 6, sy - 1, right - 6, sy - 1);
     sy += 4.5;
 
     font(10.5, "bold");
-    text("Benefício líquido incremental (após mensalidade SQV):", left + 6, sy);
+    text("Benefício líquido incremental (após mensalidade do canal direto):", left + 6, sy);
     font(12, "bold", GREEN);
     text(`+${eur(s.netMonthlyBenefit)} / mês`, right - 6, sy, "right");
     sy += 5;
