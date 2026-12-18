@@ -1,18 +1,50 @@
 import type { DeckData } from "@/components/presentation/Slide";
+import { discoveryDeck, effectiveNeeds, platformDeck } from "@/lib/journey";
 import { normalizeCalc, NUMBERS_ORIGIN_LABEL, type Calc, type NumbersOrigin } from "@/lib/sqv";
+
+/** A library module as the public payload carries it; `sort` and `needs` are optional because older payloads lack them. */
+type PublicModule = DeckData["modules"][number] & { sort?: number | null; needs?: string[] | null };
 
 // Normalises the public presentation payload into the shared slide data shape.
 export function deckFromPublic(p: Record<string, unknown>): { data: DeckData; deck: string[]; index: number } {
+  const answers = (p["answers"] as DeckData["answers"]) ?? {};
+  const content = (p["module_content"] as PublicModule[]) ?? [];
+  const stored = (p["modules"] as string[]) ?? [];
+  // The lead's own list of challenges replaces the consultant's estimate as soon as she touches the opening screen.
+  const needs = effectiveNeeds((p["needs"] as string[]) ?? [], answers);
+
+  // With each module's needs in the payload the roteiro is composed here exactly as on the consultant's screen:
+  // opening first, modules that answer the lead's needs next, then the closing slides. Without them the stored order
+  // stands, with the opening screen moved to the front.
+  const canCompose = content.length > 0 && content.every((m) => Array.isArray(m.needs));
+  const deck = canCompose
+    ? platformDeck(
+        discoveryDeck(
+          stored,
+          content.map((m, i) => ({ id: m.id, title: m.title, sort: m.sort ?? i, needs: m.needs ?? [] })),
+          needs,
+        ),
+        answers ?? {},
+      )
+    : stored.includes("intro")
+      ? ["intro", ...stored.filter((id) => id !== "intro")]
+      : stored;
+
+  // The consultant's index points into the stored deck; keep the same slide when the order changes.
+  const rawIndex = Number(p["current_index"]) || 0;
+  const landed = stored[Math.max(0, Math.min(rawIndex, stored.length - 1))];
+  const index = landed && deck.includes(landed) ? deck.indexOf(landed) : rawIndex;
+
   return {
-    deck: (p["modules"] as string[]) ?? [],
-    index: Number(p["current_index"]) || 0,
+    deck,
+    index,
     data: {
       restaurant: (p["restaurant"] as string) ?? null,
       contactName: (p["contact_name"] as string) ?? null,
-      needs: (p["needs"] as string[]) ?? [],
-      answers: (p["answers"] as DeckData["answers"]) ?? {},
+      needs,
+      answers,
       structure: (p["structure"] as NonNullable<DeckData["structure"]>) ?? {},
-      modules: (p["module_content"] as DeckData["modules"]) ?? [],
+      modules: content,
       calc: normalizeCalc((p["calc"] as Partial<Calc>) ?? {}),
       plan: (p["plan"] as DeckData["plan"]) ?? null,
       plans: (p["plans"] as DeckData["plans"]) ?? [],
