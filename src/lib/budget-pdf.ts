@@ -37,8 +37,8 @@ export type BudgetPdfInput = {
     name: string;
     price: number | null;
     unit: string | null;
-    is_promo?: boolean;
-    billing_type?: string;
+    is_promo?: boolean | null;
+    billing_type?: string | null;
   }[];
   calc: Calc;
   setupTotal?: number | undefined;
