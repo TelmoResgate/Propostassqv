@@ -145,14 +145,18 @@ export function recommendModules(
   numLocations: number,
   modules: ModuleLite[],
 ): string[] {
-  void needs;
   void services;
   void numLocations;
   const picked = modules
     .filter((m) => m.active)
-    .sort((a, b) => a.sort - b.sort)
+    .sort((a, b) => {
+      const aMatch = (a.needs ?? []).some((n) => needs.includes(n)) ? 0 : 1;
+      const bMatch = (b.needs ?? []).some((n) => needs.includes(n)) ? 0 : 1;
+      if (aMatch !== bMatch) return aMatch - bMatch;
+      return a.sort - b.sort;
+    })
     .map((m) => m.id);
-  return [...picked, "calculadora", "estrategia", "lucro", "plano", "fim"];
+  return ["intro", ...picked, "calculadora", "estrategia", "lucro", "plano", "fim"];
 }
 
 const ORDER_NEEDS = [
