@@ -330,6 +330,7 @@ function ExtraEditor({ e, onDone }: { e: Extra; onDone: () => void }) {
   const [f, setF] = useState(e);
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof Extra>(k: K, v: Extra[K]) => setF({ ...f, [k]: v });
+
   const save = async () => {
     setBusy(true);
     const { id, ...r } = f;
@@ -339,20 +340,11 @@ function ExtraEditor({ e, onDone }: { e: Extra; onDone: () => void }) {
       toast.error(error.message);
       return;
     }
-    <label className="flex items-center gap-2 text-sm font-medium">
-      <input
-        type="checkbox"
-        checked={(f as Record<string, any>)["is_promo"] ?? false}
-        onChange={(e) => set("is_promo" as keyof Extra, e.target.checked as any)}
-        className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
-      />
-      <span>Campanha: Incluir como oferta no 1.º ano</span>
-    </label>;
-
     await qc.invalidateQueries({ queryKey: ["extras"] });
     toast.success("Serviço guardado.");
     onDone();
   };
+
   const del = async () => {
     if (!confirm(`Eliminar ${e.name}?`)) return;
     setBusy(true);
@@ -366,6 +358,7 @@ function ExtraEditor({ e, onDone }: { e: Extra; onDone: () => void }) {
     toast.success("Serviço eliminado.");
     onDone();
   };
+
   return (
     <form
       className="space-y-4"
@@ -385,6 +378,18 @@ function ExtraEditor({ e, onDone }: { e: Extra; onDone: () => void }) {
           <TextInput value={f.unit} onChange={(v) => set("unit", v)} />
         </Field>
       </div>
+      <Field label="Tipo de cobrança">
+        <select
+          className={inputCls}
+          value={(f as Record<string, any>)["billing_type"] ?? "por_nif"}
+          onChange={(event) => set("billing_type" as any, event.target.value)}
+        >
+          <option value="por_nif">Por NIF (mensal) — ex: QR Code Mesa, Reservas, Entregas SQV</option>
+          <option value="loja_ou_marca">Por Loja Física adicional ou Marca Virtual (mensal) — ex: SQV Multi</option>
+          <option value="loja_fisica">Por Localização Física adicional (mensal) — ex: QR Code Multi</option>
+          <option value="pagamento_unico">Pagamento Único / Adesão (por quantidade) — ex: Sessão Fotográfica</option>
+        </select>
+      </Field>
       <Field label="Descrição">
         <textarea
           rows={3}
@@ -393,11 +398,22 @@ function ExtraEditor({ e, onDone }: { e: Extra; onDone: () => void }) {
           onChange={(event) => set("description", event.target.value)}
         />
       </Field>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.validated} onChange={(event) => set("validated", event.target.checked)} />{" "}
-        Validado
-      </label>
-      <div className="flex flex-wrap justify-between gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-6">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={(f as Record<string, any>)["is_promo"] ?? false}
+            onChange={(e) => set("is_promo" as keyof Extra, e.target.checked as any)}
+            className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+          />
+          <span>Campanha: Incluir como oferta no 1.º ano</span>
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={f.validated} onChange={(event) => set("validated", event.target.checked)} />{" "}
+          Validado
+        </label>
+      </div>
+      <div className="flex flex-wrap justify-between gap-2 pt-2">
         <Button type="button" variant="ghost" disabled={busy} onClick={() => void del()} className="text-destructive">
           <Trash2 /> Eliminar
         </Button>
@@ -408,20 +424,6 @@ function ExtraEditor({ e, onDone }: { e: Extra; onDone: () => void }) {
           <Button type="submit" disabled={busy}>
             <Save /> Guardar serviço
           </Button>
-          <Field label="Tipo de cobrança">
-            <select
-              className={inputCls}
-              value={(f as Record<string, any>)["billing_type"] ?? "por_nif"}
-              onChange={(event) => set("billing_type" as any, event.target.value)}
-            >
-              <option value="por_nif">Por NIF (mensal) — ex: QR Code Mesa, Reservas, Entregas SQV</option>
-              <option value="loja_ou_marca">Por Loja Física adicional ou Marca Virtual (mensal) — ex: SQV Multi</option>
-              <option value="loja_fisica">Por Localização Física adicional (mensal) — ex: QR Code Multi</option>
-              <option value="pagamento_unico">
-                Pagamento Único / Adesão (por quantidade) — ex: Sessão Fotográfica
-              </option>
-            </select>
-          </Field>
         </div>
       </div>
     </form>
