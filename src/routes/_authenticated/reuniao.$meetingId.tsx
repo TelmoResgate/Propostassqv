@@ -438,7 +438,6 @@ function Control() {
       <div className="grid gap-5 xl:grid-cols-[220px_minmax(0,1fr)] 2xl:grid-cols-[250px_minmax(0,1fr)_280px]">
         <Card className="p-3">
           <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Roteiro</p>
-                    <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Roteiro</p>
           {deck.map((id, i) => {
             const wasSkipped = leadAnswers[`modulo.${id}.ver`] === "nao";
             return (
@@ -469,6 +468,9 @@ function Control() {
               </div>
             );
           })}
+          {available.length > 0 && (
+            <div className="mt-3 border-t border-border pt-3">
+              <p className="px-2 text-xs text-muted-foreground">Surgiu outra necessidade? Mostrar já:</p>
               {available.map((id) => (
                 <button
                   key={id}
