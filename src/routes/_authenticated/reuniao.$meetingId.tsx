@@ -438,31 +438,37 @@ function Control() {
       <div className="grid gap-5 xl:grid-cols-[220px_minmax(0,1fr)] 2xl:grid-cols-[250px_minmax(0,1fr)_280px]">
         <Card className="p-3">
           <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Roteiro</p>
-          {deck.map((id, i) => (
-            <div
-              key={id}
-              className={cn(
-                "group flex items-center rounded-lg",
-                i === idx ? "bg-primary/15 text-primary" : "hover:bg-muted/50",
-              )}
-            >
-              <button onClick={() => save({ current_index: i })} className="flex-1 px-3 py-2 text-left text-sm">
-                {i + 1}. {title(id)}
-              </button>
-              <button
-                onClick={() =>
-                  save({ modules: deck.filter((x) => x !== id), current_index: Math.min(idx, deck.length - 2) })
-                }
-                className="px-2 opacity-0 group-hover:opacity-100"
-                aria-label="Remover"
+                    <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Roteiro</p>
+          {deck.map((id, i) => {
+            const wasSkipped = leadAnswers[`modulo.${id}.ver`] === "nao";
+            return (
+              <div
+                key={id}
+                className={cn(
+                  "group flex items-center rounded-lg",
+                  i === idx ? "bg-primary/15 text-primary" : "hover:bg-muted/50",
+                )}
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))}
-          {available.length > 0 && (
-            <div className="mt-3 border-t border-border pt-3">
-              <p className="px-2 text-xs text-muted-foreground">Surgiu outra necessidade? Mostrar já:</p>
+                <button onClick={() => save({ current_index: i })} className="flex-1 px-3 py-2 text-left text-sm">
+                  {i + 1}. {title(id)}
+                  {wasSkipped && (
+                    <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-500">
+                      a lead saltou
+                    </span>
+                  )}
+                </button>
+                <button
+                  onClick={() =>
+                    save({ modules: deck.filter((x) => x !== id), current_index: Math.min(idx, deck.length - 2) })
+                  }
+                  className="px-2 opacity-0 group-hover:opacity-100"
+                  aria-label="Remover"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            );
+          })}
               {available.map((id) => (
                 <button
                   key={id}
