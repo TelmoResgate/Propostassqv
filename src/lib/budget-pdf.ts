@@ -116,13 +116,21 @@ export function budgetDocument({
   let monthlySaving = 0;
   let monthlySavingPct = 0;
 
-  if (plan.id === "S3") {
-    // Lê os preços reais do catálogo de extras
-    const price = (id: string, def: number) => extras.find((e) => e.id === id)?.price ?? def;
-    const qrBasePrice = price("mesa", 49.9);
-    const reservasBasePrice = price("reservas", 49.9);
-    const qrMultiPrice = price("qr_multi", 14.9);
-    const reservasMultiPrice = price("reservas_multi", 14.9);
+    if (plan.id === "S3") {
+    // No S3, o comparador legítimo é contratar os mesmos módulos via S2 avulso com Reservas
+    const s2Calc: Calc = {
+      ...calc,
+      reservationLocations: calc.reservationLocations?.length
+        ? calc.reservationLocations
+        : (calc.nifs ?? [1]).flatMap((_, i) => [`${i}:0`]),
+    };
+    const s2Plan = { id: "S2", monthly: 100.8, setup_fee: 399.9 };
+    const s2Total = computeConfiguredBudget(s2Calc, s2Plan, extras).monthlyTotal;
+
+    catalogMonthly = Math.round(s2Total * 100) / 100;
+    monthlySaving = Math.round((catalogMonthly - b.monthlyTotal) * 100) / 100;
+    monthlySavingPct = catalogMonthly > 0 ? Math.round((monthlySaving / catalogMonthly) * 1000) / 10 : 0;
+  }
 
     // No S3, o comparador legítimo é contratar os mesmos módulos via S2 avulso:
     // S2 = 100,80 € base + lojas adicionais
@@ -334,42 +342,46 @@ export async function downloadBudgetPdf(input: BudgetPdfInput) {
     y += h + 4;
   }
 
-  // --- BLOCO DE DESTAQUE: ANTES E DEPOIS (VANTAGENS COMERCIAIS) ---
+    // --- BLOCO DE DESTAQUE: ANTES E DEPOIS (VANTAGENS COMERCIAIS) ---
   if (d.comparison.hasAdvantage) {
     const cmp = d.comparison;
-    const cmpH = 34;
+    const hasYearAdvantage = cmp.totalFirstYearAdvantage > 0;
+    const cmpH = hasYearAdvantage ? 37 : 31;
     need(cmpH + 5);
     doc.setFillColor(236, 253, 245);
     doc.setDrawColor(167, 243, 208);
     doc.setLineWidth(0.4);
     doc.roundedRect(left, y, width, cmpH, 2.5, 2.5, "FD");
 
-    let cy = y + 6.5;
+    let cy = y + 6;
     font(9, "bold", GREEN);
     text("RESUMO DAS VANTAGENS & CONDIÇÕES DA PROPOSTA", left + 6, cy);
-    cy += 6.5;
+    cy += 5.5;
 
     font(9.5, "normal");
     text("Valor de catálogo (serviços contratados em separado):", left + 6, cy);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(...MUTED);
     text(`${eur(cmp.catalogMonthly)} / mês`, right - 6, cy, "right");
-    cy += 6;
+    cy += 5.5;
 
     font(10, "bold");
     text("Investimento proposto com Plano Integrado:", left + 6, cy);
-    font(11, "bold", GREEN);
+    font(10.5, "bold", GREEN);
     text(`${eur(cmp.finalMonthly)} / mês`, right - 6, cy, "right");
-    cy += 6;
+    cy += 5.5;
 
     font(9.5, "bold", GREEN);
-    const savingLabel = `Poupança na mensalidade: -${eur(cmp.monthlySaving)} / mês (-${cmp.monthlySavingPct.toFixed(1).replace(".", ",")}%)`;
-    text(savingLabel, left + 6, cy);
-    if (cmp.totalFirstYearAdvantage > 0) {
+    text("Poupança na mensalidade:", left + 6, cy);
+    text(`-${eur(cmp.monthlySaving)} / mês (-${cmp.monthlySavingPct.toFixed(1).replace(".", ",")}%)`, right - 6, cy, "right");
+
+    if (hasYearAdvantage) {
+      cy += 5.5;
       font(9.5, "bold", GREEN);
+      text("Total de vantagens no 1.º ano:", left + 6, cy);
       const advText = cmp.fotosOffered
-        ? `Vantagens no 1.º ano: ${eur(cmp.totalFirstYearAdvantage)} (${eur(cmp.annualMonthlySaving)} no plano + ${eur(cmp.fotosValue)} oferta adesão)`
-        : `Vantagem no 1.º ano: ${eur(cmp.annualMonthlySaving)} poupados no plano`;
+        ? `${eur(cmp.totalFirstYearAdvantage)} (${eur(cmp.annualMonthlySaving)} no plano + ${eur(cmp.fotosValue)} oferta adesão)`
+        : `${eur(cmp.annualMonthlySaving)} poupados no plano`;
       text(advText, right - 6, cy, "right");
     }
     y += cmpH + 5;
