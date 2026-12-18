@@ -50,6 +50,7 @@ import {
   PLAN_KEY,
   SERVICE_NAME,
   includePatch,
+  isIslandPostalCode,
   moduleSeenPatch,
   moduleTopic,
   shownServiceTopics,
@@ -95,6 +96,8 @@ export type DeckExtra = {
   price: number | null;
   unit: string | null;
   description: string | null;
+  billing_type?: string | null;
+  is_promo?: boolean | null;
 };
 export type DeckData = {
   restaurant: string | null;
@@ -188,6 +191,7 @@ export function Slide({
           suggested={data.suggestedPlan ?? data.plan?.id ?? null}
           wantedReservations={data.wantedReservations ?? []}
           onPlan={onAnswers ? (planId) => onAnswers({ [PLAN_KEY]: planId }) : undefined}
+          onAnswers={onAnswers}
           upgraded={data.planUpgraded === true}
           leftOut={shownServiceTopics(data.modules, answers).filter((topic) => !included(topic))}
           declined={(topic) => typeof answers[`${topic}.incluir_em`] === "string"}
@@ -1786,6 +1790,7 @@ function PlanSlide({
   suggested,
   wantedReservations,
   onPlan,
+  onAnswers,
   leftOut,
   declined,
   onInclude,
@@ -1808,6 +1813,7 @@ function PlanSlide({
   suggested: string | null;
   wantedReservations: string[];
   onPlan?: ((planId: string) => void) | undefined;
+  onAnswers?: ((patch: Answers) => void) | undefined;
 }) {
   const group = !!plan;
   const intro = onPlan
@@ -1918,6 +1924,7 @@ function PlanSlide({
             answers={answers}
             onInclude={onInclude}
             included={(topic) => (topic === "mesa" ? calc.qrLocations : calc.reservationLocations).length > 0}
+            onAnswers={onAnswers}
           />
         </section>
       )}
@@ -1957,6 +1964,7 @@ function ExtrasBlock({
   answers = {},
   onInclude,
   included,
+  onAnswers,
 }: {
   extras: DeckExtra[];
   plan?: DeckPlan | null;
@@ -1965,6 +1973,7 @@ function ExtrasBlock({
   answers?: Answers | undefined;
   onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined;
   included?: ((topic: ServiceTopic) => boolean) | undefined;
+  onAnswers?: ((patch: Answers) => void) | undefined;
 }) {
   if (!extras.length) return null;
 
@@ -1973,21 +1982,41 @@ function ExtrasBlock({
 
   const isBundled = (extraId: string) => extraId === "reservas" && reservationsBundled(plan?.id);
 
-  const isSelected = (extraId: string) => {
-    if (isBundled(extraId)) return true;
-    if (extraId === "mesa" && included) return included("mesa");
-    if (extraId === "reservas" && included) return included("reservas");
-    return answers[`extra.${extraId}`] === "sim";
+  const isPromo = (e: DeckExtra) => {
+    if (!e.is_promo) return false;
+    if (e.id === "fotos" && isIslandPostalCode(answers["morada"])) return false;
+    return true;
   };
 
-  const handleToggle = (extraId: string) => {
-    if (!onInclude || isBundled(extraId)) return;
-    if (extraId === "mesa" && included) {
+  const isIslandRestricted = (e: DeckExtra) => e.id === "fotos" && isIslandPostalCode(answers["morada"]);
+
+  const isSelected = (e: DeckExtra) => {
+    if (isBundled(e.id)) return true;
+    if (isPromo(e)) return true;
+    if (e.id === "mesa" && included) return included("mesa");
+    if (e.id === "reservas" && included) return included("reservas");
+    return answers[`extra.${e.id}`] === "sim";
+  };
+
+  const canToggle = (e: DeckExtra) => {
+    if (isBundled(e.id) || isPromo(e)) return false;
+    if (e.id === "mesa" || e.id === "reservas") return !!onInclude;
+    return !!onAnswers;
+  };
+
+  const handleToggle = (e: DeckExtra) => {
+    if (!canToggle(e)) return;
+    if (e.id === "mesa" && onInclude && included) {
       onInclude("mesa", !included("mesa"));
-    } else if (extraId === "reservas" && included) {
+    } else if (e.id === "reservas" && onInclude && included) {
       onInclude("reservas", !included("reservas"));
+    } else if (onAnswers) {
+      const active = answers[`extra.${e.id}`] === "sim";
+      onAnswers({ [`extra.${e.id}`]: active ? "nao" : "sim" });
     }
   };
+
+  const hasAnyPromo = extras.some((e) => isPromo(e));
 
   return (
     <div className="mt-8">
@@ -2000,45 +2029,70 @@ function ExtrasBlock({
       <div className="mt-3 grid grid-cols-2 gap-3">
         {extras.map((e) => {
           const bundled = isBundled(e.id);
-          const checked = isSelected(e.id);
-          const interactive = !!onInclude && !bundled && (e.id === "mesa" || e.id === "reservas");
+          const promo = isPromo(e);
+          const checked = isSelected(e);
+          const interactive = canToggle(e);
 
           return (
             <div
               key={e.id}
               role={interactive ? "button" : undefined}
               tabIndex={interactive ? 0 : undefined}
-              onClick={() => interactive && handleToggle(e.id)}
+              onClick={() => interactive && handleToggle(e)}
               onKeyDown={(ev) => {
                 if (interactive && (ev.key === "Enter" || ev.key === " ")) {
                   ev.preventDefault();
-                  handleToggle(e.id);
+                  handleToggle(e);
                 }
               }}
               className={`relative flex flex-col justify-between rounded-xl border p-4 transition-all ${
-                checked ? "border-primary bg-primary/10 shadow-sm" : "border-border bg-card/60 hover:border-border/80"
+                promo
+                  ? "border-success/40 bg-success/5 shadow-sm"
+                  : checked
+                    ? "border-primary bg-primary/10 shadow-sm"
+                    : "border-border bg-card/60 hover:border-border/80"
               } ${interactive ? "cursor-pointer select-none" : ""}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <p className="font-semibold">{EXTRA_NAMES[e.id] ?? e.name}</p>
-                {(interactive || bundled) && (
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={bundled || !interactive}
-                    onChange={() => interactive && handleToggle(e.id)}
-                    aria-label={`Incluir ${EXTRA_NAMES[e.id] ?? e.name}`}
-                    className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
-                  />
+                {promo ? (
+                  <span className="rounded bg-success/20 px-2 py-0.5 text-xs font-semibold text-success">
+                    OFERTA no 1.º ano
+                  </span>
+                ) : (
+                  (interactive || bundled) && (
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={bundled || !interactive}
+                      onChange={() => interactive && handleToggle(e)}
+                      aria-label={`Incluir ${EXTRA_NAMES[e.id] ?? e.name}`}
+                      className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                    />
+                  )
                 )}
               </div>
               <div className="mt-2 flex flex-wrap items-baseline justify-between gap-1">
-                <p className="text-sm text-primary">
-                  {e.price != null ? `${eur(e.price)} ${EXTRA_UNITS[e.id] ?? e.unit ?? ""}` : ""}
-                </p>
+                {promo ? (
+                  <p className="text-sm font-semibold text-success">
+                    <span className="mr-2 text-xs text-muted-foreground line-through">
+                      {e.price != null ? eur(e.price) : ""}
+                    </span>
+                    0,00 €
+                  </p>
+                ) : (
+                  <p className="text-sm text-primary">
+                    {e.price != null ? `${eur(e.price)} ${EXTRA_UNITS[e.id] ?? e.unit ?? ""}` : ""}
+                  </p>
+                )}
                 {bundled && (
                   <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                     Incluído no {plan?.id} (0,00 €)
+                  </span>
+                )}
+                {isIslandRestricted(e) && (
+                  <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    Exclusivo Portugal Continental
                   </span>
                 )}
               </div>
@@ -2046,6 +2100,11 @@ function ExtrasBlock({
           );
         })}
       </div>
+      {hasAnyPromo && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Oferta válida durante o 1.º ano de contrato (contrato anual, sem fidelização obrigatória).
+        </p>
+      )}
       {plan && <ExpansionNote plan={plan} extras={extras} />}
     </div>
   );
@@ -2083,6 +2142,7 @@ function GroupBudget({
   answers,
   onInclude,
   included,
+  onAnswers,
 }: {
   plan: DeckPlan;
   recommended: boolean;
@@ -2095,6 +2155,7 @@ function GroupBudget({
   answers?: Answers | undefined;
   onInclude?: ((topic: ServiceTopic, include: boolean) => void) | undefined;
   included?: ((topic: ServiceTopic) => boolean) | undefined;
+  onAnswers?: ((patch: Answers) => void) | undefined;
 }) {
   const computed = computeConfiguredBudget(calc, plan, extras);
   const b = { ...computed, setupTotal: setupTotal ?? computed.setupTotal };
@@ -2127,6 +2188,7 @@ function GroupBudget({
           answers={answers}
           onInclude={onInclude}
           included={included}
+          onAnswers={onAnswers}
         />
       </div>
       <div className="space-y-4">
