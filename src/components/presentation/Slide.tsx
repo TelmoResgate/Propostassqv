@@ -30,6 +30,7 @@ import {
   type NumbersOrigin as Origin,
   findStoreExtra,
   needLabel,
+  NEEDS
   normalizeCalc,
   type Calc,
   hasOnlineStore,
@@ -56,6 +57,7 @@ import {
   shownServiceTopics,
   type ServiceTopic,
 } from "@/lib/journey";
+import { useEffect, useRef, useState } from "react";
 import { useEffect, useState } from "react";
 import { CurrentServices } from "./ServiceQuestions";
 import { LeadNumbersScreen } from "./LeadNumbers";
@@ -172,7 +174,8 @@ export function Slide({
   return (
     <div key={id} className="@container animate-in fade-in slide-in-from-bottom-2 duration-500 h-full">
       {id === "intro" ? (
-        <Intro name={name} needs={data.needs} />
+              {id === "intro" ? (
+        <Intro name={name} needs={data.needs} onAnswers={onAnswers} onNext={onNext} />
       ) : id === "calculadora" ? (
         <Calculator calc={data.calc} onCalc={onCalc} origin={origin} />
       ) : id === "estrategia" ? (
@@ -448,26 +451,86 @@ function Kicker({ children }: { children: React.ReactNode }) {
   return <p className="text-sm font-semibold uppercase tracking-[0.25em] text-primary">{children}</p>;
 }
 
-function Intro({ name, needs }: { name: string; needs: string[] }) {
+function Intro({
+  name,
+  needs,
+  onAnswers,
+  onNext,
+}: {
+  name: string;
+  needs: string[];
+  onAnswers?: (patch: Answers) => void;
+  onNext?: () => void;
+}) {
+  const [localNeeds, setLocalNeeds] = useState<string[]>(needs.length ? needs : ["encomendas_diretas"]);
+  const [reorderedNotice, setReorderedNotice] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (needs.length) setLocalNeeds(needs);
+  }, [needs]);
+
+  const toggleNeed = (needId: string) => {
+    if (!onAnswers) return;
+    const next = localNeeds.includes(needId)
+      ? localNeeds.filter((id) => id !== needId)
+      : [...localNeeds, needId];
+    setLocalNeeds(next);
+    setReorderedNotice(true);
+
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      onAnswers({ [NEEDS_KEY]: next });
+    }, 500);
+  };
+
   return (
     <div className="flex h-full flex-col justify-center">
       <Kicker>Apresentação preparada para</Kicker>
-      <h1 className="mt-4 font-display text-5xl font-bold leading-[1.05] tracking-tight md:text-7xl">{name}</h1>
-      <p className="mt-6 max-w-2xl text-xl text-muted-foreground">O que vamos resolver juntos:</p>
-      <div className="mt-8 grid max-w-4xl gap-3 md:grid-cols-2">
-        {(needs.length ? needs : ["encomendas_diretas"]).map((n, i) => (
-          <div
-            key={n}
-            className="flex items-center gap-4 rounded-2xl border border-border bg-card/70 p-5"
-            style={{ animationDelay: `${i * 60}ms` }}
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
-              <Target className="h-5 w-5" />
-            </span>
-            <span className="text-lg font-medium">{needLabel(n)}</span>
-          </div>
-        ))}
+      <h1 className="mt-4 font-display text-4xl font-bold leading-[1.05] tracking-tight md:text-6xl">{name}</h1>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-lg text-muted-foreground">O que vamos resolver juntos (clique para ajustar os desafios):</p>
+        {reorderedNotice && (
+          <span className="text-xs font-medium text-primary animate-in fade-in">
+            Ordenámos a apresentação pelo que escolheu.
+          </span>
+        )}
       </div>
+      <div className="mt-6 grid max-w-4xl gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        {NEEDS.map((n) => {
+          const active = localNeeds.includes(n.id);
+          return (
+            <button
+              key={n.id}
+              type="button"
+              disabled={!onAnswers}
+              onClick={() => toggleNeed(n.id)}
+              className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition-all ${
+                active
+                  ? "border-primary bg-primary/10 text-foreground shadow-xs"
+                  : "border-border bg-card/60 text-muted-foreground hover:border-border/80 hover:bg-card hover:text-foreground"
+              }`}
+            >
+              <span
+                className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors ${
+                  active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {active ? <Check className="h-4 w-4" /> : <Target className="h-4 w-4" />}
+              </span>
+              <span className="text-sm font-medium leading-snug">{n.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {onNext && (
+        <div className="mt-8 flex items-center gap-3">
+          <Button onClick={onNext} className="gap-2">
+            <span>Continuar</span>
+            <ArrowRight className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
