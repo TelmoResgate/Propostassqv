@@ -30,7 +30,7 @@ import {
   type NumbersOrigin as Origin,
   findStoreExtra,
   needLabel,
-  NEEDS
+  NEEDS,
   normalizeCalc,
   type Calc,
   hasOnlineStore,
@@ -49,6 +49,7 @@ import {
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import {
   PLAN_KEY,
+  NEEDS_KEY,
   SERVICE_NAME,
   includePatch,
   isIslandPostalCode,
@@ -58,7 +59,6 @@ import {
   type ServiceTopic,
 } from "@/lib/journey";
 import { useEffect, useRef, useState } from "react";
-import { useEffect, useState } from "react";
 import { CurrentServices } from "./ServiceQuestions";
 import { LeadNumbersScreen } from "./LeadNumbers";
 import { ServiceComparison } from "./ServiceComparison";
@@ -174,7 +174,6 @@ export function Slide({
   return (
     <div key={id} className="@container animate-in fade-in slide-in-from-bottom-2 duration-500 h-full">
       {id === "intro" ? (
-              {id === "intro" ? (
         <Intro name={name} needs={data.needs} onAnswers={onAnswers} onNext={onNext} />
       ) : id === "calculadora" ? (
         <Calculator calc={data.calc} onCalc={onCalc} origin={origin} />
@@ -459,8 +458,8 @@ function Intro({
 }: {
   name: string;
   needs: string[];
-  onAnswers?: (patch: Answers) => void;
-  onNext?: () => void;
+  onAnswers?: ((patch: Answers) => void) | undefined;
+  onNext?: (() => void) | undefined;
 }) {
   const [localNeeds, setLocalNeeds] = useState<string[]>(needs.length ? needs : ["encomendas_diretas"]);
   const [reorderedNotice, setReorderedNotice] = useState(false);
