@@ -1936,6 +1936,7 @@ function PlanSlide({
           calc={calc}
           setupTotal={setupTotal}
           structure={structure}
+          answers={answers}
         />
       )}
       {!group && extras.length > 0 && (
