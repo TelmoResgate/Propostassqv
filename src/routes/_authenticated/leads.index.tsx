@@ -47,8 +47,8 @@ function hasEmail(lead: Lead): boolean {
   return Boolean(lead.email?.trim());
 }
 
-function hasWhatsApp(lead: Lead): boolean {
-  return Boolean(lead.phone?.trim() && leadWhatsAppUrl(lead.phone));
+function hasPhone(lead: Lead): boolean {
+  return Boolean(lead.phone?.trim());
 }
 
 function Leads() {
