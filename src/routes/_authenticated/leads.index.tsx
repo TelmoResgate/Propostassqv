@@ -111,7 +111,7 @@ function Leads() {
 
   // Filtro final: pesquisa + estado + auditoria cumulativa (E)
 const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).length, [scopedLeads]);
-    if (st && l.status !== st) return false;
+    iif (audit.includes("no_phone") && hasPhone(l)) return false;
     if (q) {
       const match = [l.restaurant, l.contact_name, l.email, l.phone, l.location].join(" ").toLowerCase();
       if (!match.includes(q.toLowerCase())) return false;
