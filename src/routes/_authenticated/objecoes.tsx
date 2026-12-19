@@ -87,7 +87,7 @@ function ObjecoesPage() {
           is_active: item.is_active,
           version: (item.version || 1) + 1,
           updated_at: new Date().toISOString(),
-          updated_by: me?.user.id,
+          updated_by: me?.user.id ?? null,
         })
         .eq("id", item.id);
       if (error) throw error;
