@@ -125,6 +125,73 @@ export type Database = {
         }
         Relationships: []
       }
+      lead_objections: {
+        Row: {
+          channel: string
+          created_at: string
+          created_by: string | null
+          discovery_question: string
+          escalate_to_telmo: boolean
+          id: string
+          lead_id: string
+          lead_response: string
+          next_step: string
+          next_step_date: string | null
+          objection_id: string | null
+          profile: string
+          real_reason: string
+          response_sent: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel?: string
+          created_at?: string
+          created_by?: string | null
+          discovery_question?: string
+          escalate_to_telmo?: boolean
+          id?: string
+          lead_id: string
+          lead_response?: string
+          next_step?: string
+          next_step_date?: string | null
+          objection_id?: string | null
+          profile: string
+          real_reason?: string
+          response_sent?: string
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          created_by?: string | null
+          discovery_question?: string
+          escalate_to_telmo?: boolean
+          id?: string
+          lead_id?: string
+          lead_response?: string
+          next_step?: string
+          next_step_date?: string | null
+          objection_id?: string | null
+          profile?: string
+          real_reason?: string
+          response_sent?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_objections_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_objections_objection_id_fkey"
+            columns: ["objection_id"]
+            isOneToOne: false
+            referencedRelation: "objections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       leads: {
         Row: {
           avg_commission: number | null
@@ -370,6 +437,74 @@ export type Database = {
           sort?: number
           stats?: Json | null
           title?: string
+        }
+        Relationships: []
+      }
+      objection_rules: {
+        Row: {
+          content: NonNullable<Json>
+          id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          content?: NonNullable<Json>
+          id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          content?: NonNullable<Json>
+          id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      objections: {
+        Row: {
+          created_at: string
+          discovery_question: string
+          id: string
+          internal_notes: string
+          is_active: boolean
+          order_num: number
+          profile: string
+          short_response: string
+          title: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          discovery_question?: string
+          id?: string
+          internal_notes?: string
+          is_active?: boolean
+          order_num: number
+          profile: string
+          short_response?: string
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          created_at?: string
+          discovery_question?: string
+          id?: string
+          internal_notes?: string
+          is_active?: boolean
+          order_num?: number
+          profile?: string
+          short_response?: string
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
         }
         Relationships: []
       }
