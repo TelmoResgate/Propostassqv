@@ -110,7 +110,7 @@ function Leads() {
   const countNoWhatsApp = useMemo(() => scopedLeads.filter((l) => !hasWhatsApp(l)).length, [scopedLeads]);
 
   // Filtro final: pesquisa + estado + auditoria cumulativa (E)
-  const list = leads.filter((l) => {
+const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).length, [scopedLeads]);
     if (st && l.status !== st) return false;
     if (q) {
       const match = [l.restaurant, l.contact_name, l.email, l.phone, l.location].join(" ").toLowerCase();
