@@ -220,15 +220,15 @@ const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).lengt
           Sem email ({countNoEmail})
         </Button>
         <Button
-          type="button"
-          variant={audit.includes("no_whatsapp") ? "default" : "outline"}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => toggleAudit("no_whatsapp")}
-          aria-pressed={audit.includes("no_whatsapp")}
-        >
-          Sem WhatsApp ({countNoWhatsApp})
-        </Button>
+  type="button"
+  variant={audit.includes("no_phone") ? "default" : "outline"}
+  size="sm"
+  className="h-7 text-xs"
+  onClick={() => toggleAudit("no_phone")}
+  aria-pressed={audit.includes("no_phone")}
+>
+  Sem número ({countNoPhone})
+</Button>
 
         {audit.length > 0 && (
           <Button
