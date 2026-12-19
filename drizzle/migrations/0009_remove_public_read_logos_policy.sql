@@ -1,0 +1,1 @@
+DROP POLICY IF EXISTS "Public read logos" ON storage.objects;

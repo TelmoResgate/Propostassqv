@@ -64,6 +64,13 @@
       "when": 1797383895546,
       "tag": "0008_restrict_profile_email_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797640180074,
+      "tag": "0009_remove_public_read_logos_policy",
+      "breakpoints": true
     }
   ]
 }
