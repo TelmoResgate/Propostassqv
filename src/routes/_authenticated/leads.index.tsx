@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { LEAD_STATUSES, statusLabel } from "@/lib/sqv";
 import { Card, inputCls, PageHeader, StatusPill, fmtDate } from "@/components/kit";
 import { RESEARCH_KEY, type LeadResearch } from "@/lib/research";
-import { leadWhatsAppUrl } from "@/lib/presentation-link";
 
 export const Route = createFileRoute("/_authenticated/leads/")({
   loader: async ({ context }) => {
@@ -102,16 +101,16 @@ function Leads() {
     setAudit((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   };
 
-  // Contagens contextuais de auditoria (respeitam o estado selecionado)
+  // Contagens contextuais de auditoria (respeitam o estado de pipeline selecionado)
   const scopedLeads = useMemo(() => leads.filter((l) => !st || l.status === st), [leads, st]);
   const countNoPhoto = useMemo(() => scopedLeads.filter((l) => !hasPhoto(l)).length, [scopedLeads]);
   const countNoLogo = useMemo(() => scopedLeads.filter((l) => !hasLogo(l)).length, [scopedLeads]);
   const countNoEmail = useMemo(() => scopedLeads.filter((l) => !hasEmail(l)).length, [scopedLeads]);
-  const countNoWhatsApp = useMemo(() => scopedLeads.filter((l) => !hasWhatsApp(l)).length, [scopedLeads]);
+  const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).length, [scopedLeads]);
 
-  // Filtro final: pesquisa + estado + auditoria cumulativa (E)
-const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).length, [scopedLeads]);
-    iif (audit.includes("no_phone") && hasPhone(l)) return false;
+  // Filtro cumulativo: pesquisa + estado + chips de auditoria (E)
+  const list = leads.filter((l) => {
+    if (st && l.status !== st) return false;
     if (q) {
       const match = [l.restaurant, l.contact_name, l.email, l.phone, l.location].join(" ").toLowerCase();
       if (!match.includes(q.toLowerCase())) return false;
@@ -119,7 +118,7 @@ const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).lengt
     if (audit.includes("no_photo") && hasPhoto(l)) return false;
     if (audit.includes("no_logo") && hasLogo(l)) return false;
     if (audit.includes("no_email") && hasEmail(l)) return false;
-    if (audit.includes("no_whatsapp") && hasWhatsApp(l)) return false;
+    if (audit.includes("no_phone") && hasPhone(l)) return false;
     return true;
   });
 
@@ -220,15 +219,15 @@ const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).lengt
           Sem email ({countNoEmail})
         </Button>
         <Button
-  type="button"
-  variant={audit.includes("no_phone") ? "default" : "outline"}
-  size="sm"
-  className="h-7 text-xs"
-  onClick={() => toggleAudit("no_phone")}
-  aria-pressed={audit.includes("no_phone")}
->
-  Sem número ({countNoPhone})
-</Button>
+          type="button"
+          variant={audit.includes("no_phone") ? "default" : "outline"}
+          size="sm"
+          className="h-7 text-xs"
+          onClick={() => toggleAudit("no_phone")}
+          aria-pressed={audit.includes("no_phone")}
+        >
+          Sem número ({countNoPhone})
+        </Button>
 
         {audit.length > 0 && (
           <Button
