@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/leads/")({
   component: Leads,
 });
 
-type AuditFilter = "no_photo" | "no_logo" | "no_email" | "no_whatsapp";
+type AuditFilter = "no_photo" | "no_logo" | "no_email" | "no_phone";
 
 function hasPhoto(lead: Lead): boolean {
   const research = (lead.discovery_answers as Record<string, unknown>)?.[RESEARCH_KEY] as LeadResearch | undefined;
