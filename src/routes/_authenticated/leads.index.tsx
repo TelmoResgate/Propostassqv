@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Columns3, List, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import { engagementQ, leadsQ, meetingsQ, moveLead, type Lead } from "@/lib/queries";
 import { LeadBoard } from "@/components/lead/LeadBoard";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/leads/")({
   component: Leads,
 });
 
-type AuditFilter = "no_photo" | "no_logo" | "no_email" | "no_phone";
+type AuditFilter = "no_photo" | "no_logo" | "no_email" | "no_phone" | "escalate";
 
 function hasPhoto(lead: Lead): boolean {
   const research = (lead.discovery_answers as Record<string, unknown>)?.[RESEARCH_KEY] as LeadResearch | undefined;
@@ -55,6 +56,17 @@ function Leads() {
   const { data: meetings } = useSuspenseQuery(meetingsQ);
   const { data: signals } = useSuspenseQuery(engagementQ);
   const queryClient = useQueryClient();
+
+  // IDs das leads com pelo menos uma objeção marcada para escalar ao Telmo
+  const { data: escalatedIds = [] } = useQuery({
+    queryKey: ["leads_escalated"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("lead_objections").select("lead_id").eq("escalate_to_telmo", true);
+      if (error) throw error;
+      return Array.from(new Set((data ?? []).map((d) => d.lead_id as string)));
+    },
+  });
+  const escalated = useMemo(() => new Set(escalatedIds), [escalatedIds]);
 
   const [view, setView] = useState<"board" | "table">("board");
   useEffect(() => {
@@ -107,6 +119,7 @@ function Leads() {
   const countNoLogo = useMemo(() => scopedLeads.filter((l) => !hasLogo(l)).length, [scopedLeads]);
   const countNoEmail = useMemo(() => scopedLeads.filter((l) => !hasEmail(l)).length, [scopedLeads]);
   const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).length, [scopedLeads]);
+  const countEscalate = useMemo(() => scopedLeads.filter((l) => escalated.has(l.id)).length, [scopedLeads, escalated]);
 
   // Filtro cumulativo: pesquisa + estado + chips de auditoria (E)
   const list = leads.filter((l) => {
@@ -119,6 +132,7 @@ function Leads() {
     if (audit.includes("no_logo") && hasLogo(l)) return false;
     if (audit.includes("no_email") && hasEmail(l)) return false;
     if (audit.includes("no_phone") && hasPhone(l)) return false;
+    if (audit.includes("escalate") && !escalated.has(l.id)) return false;
     return true;
   });
 
@@ -154,6 +168,7 @@ function Leads() {
                 void queryClient.invalidateQueries({ queryKey: leadsQ.queryKey });
                 void queryClient.invalidateQueries({ queryKey: engagementQ.queryKey });
                 void queryClient.invalidateQueries({ queryKey: meetingsQ.queryKey });
+                void queryClient.invalidateQueries({ queryKey: ["leads_escalated"] });
               }}
             >
               <RefreshCw />
@@ -188,6 +203,16 @@ function Leads() {
       {/* Chips de Auditoria Rápida */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground mr-1">Auditoria:</span>
+        <Button
+          type="button"
+          variant={audit.includes("escalate") ? "default" : "outline"}
+          size="sm"
+          className="h-7 text-xs"
+          onClick={() => toggleAudit("escalate")}
+          aria-pressed={audit.includes("escalate")}
+        >
+          🔥 A escalar ({countEscalate})
+        </Button>
         <Button
           type="button"
           variant={audit.includes("no_photo") ? "default" : "outline"}
@@ -272,6 +297,11 @@ function Leads() {
                     <Link to="/leads/$leadId" params={{ leadId: l.id }} className="font-medium hover:text-primary">
                       {l.restaurant || "Sem nome"}
                     </Link>
+                    {escalated.has(l.id) && (
+                      <span className="ml-2 inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-500">
+                        🔥 A escalar
+                      </span>
+                    )}
                   </td>
                   <td>{l.contact_name}</td>
                   <td>{l.location}</td>
