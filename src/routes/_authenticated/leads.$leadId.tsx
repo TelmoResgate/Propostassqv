@@ -49,6 +49,10 @@ function LeadPage() {
   // The lead's one proposal: every edit here changes it in place, so its link never changes.
   const proposal = proposalMeeting(meetings);
 
+  // Guardrail "Primeira Negativa": nº de objeções registadas + modal de confirmação
+  const { data: objCount = 0 } = useLeadObjectionsCount(leadId);
+  const [pendingLostStatus, setPendingLostStatus] = useState(false);
+
   const [actType, setActType] = useState("nota");
   const [actNote, setActNote] = useState("");
   const [addingAct, setAddingAct] = useState(false);
@@ -168,10 +172,20 @@ function LeadPage() {
     }
   };
 
-  const setStatus = async (s: string) => {
+  const applyStatus = async (s: string) => {
     update("status", s);
     await logActivity(leadId, "estado", `Estado alterado para ${statusLabel(s)}`);
     qc.invalidateQueries({ queryKey: ["activities", leadId] });
+    qc.invalidateQueries({ queryKey: ["leads"] });
+  };
+
+  const setStatus = async (s: string) => {
+    // Guardrail: fechar como "nao_avancou" com 0 ou 1 objeções registadas pede confirmação
+    if (s === "nao_avancou" && objCount <= 1) {
+      setPendingLostStatus(true);
+      return;
+    }
+    await applyStatus(s);
   };
 
   const changePlan = async (id: string) => {
@@ -522,6 +536,9 @@ function LeadPage() {
             </div>
           </Card>
 
+          {/* Memória Comercial / Objeções */}
+          <LeadObjections leadId={leadId} phone={lead.phone} />
+
           {/* Notas Internas */}
           <Card>
             <h2 className="font-semibold border-b border-border pb-3 mb-4">Notas Internas</h2>
@@ -535,7 +552,6 @@ function LeadPage() {
           </Card>
         </div>
 
-        {/* Coluna Direita: Estado + Ações + Atividade (1 col) */}
         {/* Coluna Direita: Estado + Ações + Atividade (1 col) */}
         <div className="space-y-6">
           {/* Sales Intelligence & WhatsApp 1-Clique */}
@@ -650,6 +666,44 @@ function LeadPage() {
           </Card>
         </div>
       </div>
+
+      {/* Modal Guardrail: Primeira Negativa não fecha CL */}
+      {pendingLostStatus && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-4 rounded-xl border border-amber-500/50 bg-card p-6 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="shrink-0 rounded-full bg-amber-500/20 p-2 text-amber-500">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-foreground">Primeira negativa não fecha CL</h3>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  O Manual v2 define que uma recusa inicial nunca fecha a oportunidade automaticamente.
+                  <br />
+                  <br />
+                  Confirmas que a lead insistiu na recusa, pediu expressamente para parar o contacto ou confirmou estar
+                  bem servida?
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-border pt-3">
+              <button type="button" className={`${btn.ghost} text-xs`} onClick={() => setPendingLostStatus(false)}>
+                Tentar novo ângulo
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-destructive px-3 py-1.5 text-xs font-semibold text-destructive-foreground transition-colors hover:bg-destructive/90"
+                onClick={async () => {
+                  setPendingLostStatus(false);
+                  await applyStatus("nao_avancou");
+                }}
+              >
+                Confirmar fecho perdido
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
