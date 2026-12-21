@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Columns3, List, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { engagementQ, leadsQ, meetingsQ, moveLead, type Lead } from "@/lib/queries";
+import { engagementQ, leadsQ, meetingsQ, moveLead, useMe, type Lead } from "@/lib/queries";
 import { LeadBoard } from "@/components/lead/LeadBoard";
 import { Button } from "@/components/ui/button";
 import { LEAD_STATUSES, statusLabel } from "@/lib/sqv";
@@ -57,6 +57,30 @@ function Leads() {
   const { data: signals } = useSuspenseQuery(engagementQ);
   const queryClient = useQueryClient();
 
+  const me = useMe().data;
+  const isAdmin = me?.isAdmin;
+
+  // Carregar consultores ativos para atribuição (apenas para Admin)
+  const { data: consultants = [] } = useQuery({
+    queryKey: ["consultants_active"],
+    enabled: !!isAdmin,
+    queryFn: async () => {
+      const { data: profiles } = await supabase.from("profiles").select("id, full_name, email").order("full_name");
+      const { data: roles } = await supabase.from("user_roles").select("user_id, role");
+      const validRoles = new Set(["admin", "consultor"]);
+      const activeIds = new Set((roles ?? []).filter((r) => validRoles.has(r.role)).map((r) => r.user_id));
+      return (profiles ?? []).filter((p) => activeIds.has(p.id));
+    },
+  });
+
+  const consultantMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of consultants) {
+      map.set(c.id, c.full_name || c.email || "Consultor");
+    }
+    return map;
+  }, [consultants]);
+
   // IDs das leads com pelo menos uma objeção marcada para escalar ao Telmo
   const { data: escalatedIds = [] } = useQuery({
     queryKey: ["leads_escalated"],
@@ -107,7 +131,12 @@ function Leads() {
 
   const [q, setQ] = useState("");
   const [st, setSt] = useState("");
+  const [ownerFilter, setOwnerFilter] = useState("");
   const [audit, setAudit] = useState<AuditFilter[]>([]);
+
+  // Estado da seleção em lote (modo tabela para Admin)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [targetOwnerId, setTargetOwnerId] = useState<string>("");
 
   const toggleAudit = (key: AuditFilter) => {
     setAudit((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
@@ -121,9 +150,10 @@ function Leads() {
   const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).length, [scopedLeads]);
   const countEscalate = useMemo(() => scopedLeads.filter((l) => escalated.has(l.id)).length, [scopedLeads, escalated]);
 
-  // Filtro cumulativo: pesquisa + estado + chips de auditoria (E)
+  // Filtro cumulativo: pesquisa + estado + comercial + chips de auditoria
   const list = leads.filter((l) => {
     if (st && l.status !== st) return false;
+    if (ownerFilter && l.owner_id !== ownerFilter) return false;
     if (q) {
       const match = [l.restaurant, l.contact_name, l.email, l.phone, l.location].join(" ").toLowerCase();
       if (!match.includes(q.toLowerCase())) return false;
@@ -136,8 +166,48 @@ function Leads() {
     return true;
   });
 
+  // Funções de seleção de leads
+  const isAllSelected = list.length > 0 && list.every((l) => selectedIds.has(l.id));
+
+  const toggleSelectAll = () => {
+    if (isAllSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(list.map((l) => l.id)));
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  // Mutação para atribuição em lote
+  const assignBulk = useMutation({
+    mutationFn: async ({ leadIds, newOwnerId }: { leadIds: string[]; newOwnerId: string }) => {
+      const { error } = await supabase.from("leads").update({ owner_id: newOwnerId }).in("id", leadIds);
+      if (error) throw error;
+    },
+    onSuccess: (_, { leadIds, newOwnerId }) => {
+      const targetName = consultantMap.get(newOwnerId) || "consultor";
+      void queryClient.invalidateQueries({ queryKey: leadsQ.queryKey });
+      setSelectedIds(new Set());
+      setTargetOwnerId("");
+      toast.success(
+        `${leadIds.length} ${leadIds.length === 1 ? "lead atribuída" : "leads atribuídas"} a ${targetName}.`,
+      );
+    },
+    onError: (err: any) => {
+      toast.error("Erro ao atribuir leads: " + (err?.message || "Tente novamente."));
+    },
+  });
+
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="mx-auto max-w-7xl pb-16">
       <PageHeader
         title="Leads"
         sub={`${leads.length} leads registadas`}
@@ -198,6 +268,22 @@ function Leads() {
             </option>
           ))}
         </select>
+
+        {isAdmin && consultants.length > 0 && (
+          <select
+            aria-label="Filtrar por comercial"
+            className={`${inputCls} sm:max-w-xs`}
+            value={ownerFilter}
+            onChange={(e) => setOwnerFilter(e.target.value)}
+          >
+            <option value="">Todos os comerciais</option>
+            {consultants.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.full_name || c.email}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {/* Chips de Auditoria Rápida */}
@@ -282,7 +368,19 @@ function Leads() {
           <table className="w-full min-w-[760px] text-sm [&_th]:px-4 [&_th]:py-4 [&_td]:px-4 [&_td]:py-3">
             <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground">
               <tr className="border-b border-border">
+                {isAdmin && (
+                  <th className="w-10 p-4">
+                    <input
+                      type="checkbox"
+                      aria-label="Selecionar todas as leads visíveis"
+                      checked={isAllSelected}
+                      onChange={toggleSelectAll}
+                      className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                    />
+                  </th>
+                )}
                 <th className="p-4">Restaurante</th>
+                {isAdmin && <th>Comercial</th>}
                 <th>Contacto</th>
                 <th>Localização</th>
                 <th>Plano</th>
@@ -293,6 +391,17 @@ function Leads() {
             <tbody>
               {list.map((l) => (
                 <tr key={l.id} className="border-b border-border/60 hover:bg-muted/30">
+                  {isAdmin && (
+                    <td className="w-10 p-4">
+                      <input
+                        type="checkbox"
+                        aria-label={`Selecionar ${l.restaurant || "lead"}`}
+                        checked={selectedIds.has(l.id)}
+                        onChange={() => toggleSelectOne(l.id)}
+                        className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                      />
+                    </td>
+                  )}
                   <td className="p-4">
                     <Link to="/leads/$leadId" params={{ leadId: l.id }} className="font-medium hover:text-primary">
                       {l.restaurant || "Sem nome"}
@@ -303,6 +412,11 @@ function Leads() {
                       </span>
                     )}
                   </td>
+                  {isAdmin && (
+                    <td className="text-xs text-muted-foreground whitespace-nowrap">
+                      {l.owner_id ? consultantMap.get(l.owner_id) || "Atribuído" : "Por atribuir"}
+                    </td>
+                  )}
                   <td>{l.contact_name}</td>
                   <td>{l.location}</td>
                   <td>{l.recommended_plan}</td>
@@ -317,7 +431,7 @@ function Leads() {
               ))}
               {list.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-6 text-center text-muted-foreground">
+                  <td colSpan={isAdmin ? 8 : 6} className="p-6 text-center text-muted-foreground">
                     Nenhuma lead encontrada com os filtros selecionados.
                   </td>
                 </tr>
@@ -325,6 +439,50 @@ function Leads() {
             </tbody>
           </table>
         </Card>
+      )}
+
+      {/* Barra de Ação Flutuante para Atribuição em Lote (Apenas Admin em Modo Tabela) */}
+      {isAdmin && view === "table" && selectedIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-card/95 px-5 py-3 shadow-2xl backdrop-blur-md">
+          <span className="text-sm font-semibold text-foreground whitespace-nowrap">
+            {selectedIds.size} {selectedIds.size === 1 ? "lead selecionada" : "leads selecionadas"}
+          </span>
+          <div className="h-4 w-px bg-border" />
+          <select
+            className={`${inputCls} h-9 text-xs py-1 min-w-[160px]`}
+            value={targetOwnerId}
+            onChange={(e) => setTargetOwnerId(e.target.value)}
+            aria-label="Selecionar consultor para atribuição"
+          >
+            <option value="">Atribuir a…</option>
+            {consultants.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.full_name || c.email}
+              </option>
+            ))}
+          </select>
+          <Button
+            size="sm"
+            disabled={!targetOwnerId || assignBulk.isPending}
+            onClick={() => {
+              if (!targetOwnerId) return;
+              assignBulk.mutate({
+                leadIds: Array.from(selectedIds),
+                newOwnerId: targetOwnerId,
+              });
+            }}
+          >
+            {assignBulk.isPending ? "A atribuir…" : "Atribuir"}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => setSelectedIds(new Set())}
+          >
+            Limpar
+          </Button>
+        </div>
       )}
     </div>
   );
