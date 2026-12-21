@@ -1,3 +1,5 @@
+import { AlertTriangle } from "lucide-react";
+import { LeadObjections, useLeadObjectionsCount } from "@/components/lead/LeadObjections";
 import { SalesIntelCard } from "@/components/lead/SalesIntelCard";
 import { ContactRoleSelect } from "@/components/lead/ContactRoleSelect";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
