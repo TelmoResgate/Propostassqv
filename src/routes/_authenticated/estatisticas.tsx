@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   ArrowUpRight,
@@ -57,6 +57,7 @@ export const Route = createFileRoute("/_authenticated/estatisticas")({
 });
 
 function EstatisticasPage() {
+  const queryClient = useQueryClient();
   const leadsQuery = useQuery(leadsQ);
   const meetingsQuery = useQuery(meetingsQ);
   const engagementQuery = useQuery(engagementQ);
@@ -154,6 +155,7 @@ function EstatisticasPage() {
     void meetingsQuery.refetch();
     void engagementQuery.refetch();
     void actsQuery.refetch();
+    void queryClient.invalidateQueries({ queryKey: ["global-presentation-events"] });
   };
 
   return (
