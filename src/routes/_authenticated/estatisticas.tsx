@@ -30,6 +30,7 @@ import {
 import { leadWhatsAppUrl } from "@/lib/presentation-link";
 import { computeSalesIntel } from "@/lib/sales-intel";
 import { proposalMeeting } from "@/lib/meeting-edit";
+import { SlideAnalytics } from "@/components/presentation/SlideAnalytics";
 import { Button } from "@/components/ui/button";
 import { btn, Card, fmtDate, PageHeader, StatusPill } from "@/components/kit";
 import { cn } from "@/lib/utils";
@@ -298,6 +299,9 @@ function EstatisticasPage() {
           </div>
         </div>
       </Card>
+
+      {/* 3.1 RETENÇÃO E DESEMPENHO GLOBAL SLIDE A SLIDE */}
+      <SlideAnalytics />
 
       {/* 4. TABELA DO RADAR: TOP LEADS MAIS QUENTES */}
       <Card className="mt-8">
