@@ -10,7 +10,11 @@ import { SPECIAL_SLIDES, isSpecial, LEAD_NUMBER_KEYS, type Calc, type LeadCalcKe
 import { NUMBERS_SLIDE, canSkipSlide, consultantOnlyAnswer, moduleViewPatch, skippedSlides } from "@/lib/journey";
 import type { Answers } from "@/lib/discovery";
 
-export type TrackFn = (type: "slide" | "video" | "link", slide: string | null, data?: Record<string, unknown>) => void;
+export type TrackFn = (
+  type: "slide" | "video" | "link" | "skip",
+  slide: string | null,
+  data?: Record<string, unknown>,
+) => void;
 
 /** The slide the lead is on and the numbers in the simulators, as she has them now (sliders included). */
 export type SimulationSnapshot = { slide: string | null; calc: Calc };
@@ -181,13 +185,36 @@ export function PresentationViewer({
     if (slide) setSelected(slide);
   };
 
-  // "Saltar este tema": reversible, and only for library modules; the choice is saved with her answers.
+  // Referências de telemetria: tempo de ecrã por diapositivo e envio seguro (sem duplicados)
+  const rootRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef(onTrack);
+  trackRef.current = onTrack;
+  const slideStartRef = useRef<number>(Date.now());
+  const slideSentRef = useRef<boolean>(false);
+
+  const flushSlideTime = (slideId: string | null) => {
+    if (!slideId || !trackRef.current || slideSentRef.current) return 0;
+    slideSentRef.current = true;
+    const elapsed = Math.round((Date.now() - slideStartRef.current) / 1000);
+    const capped = Math.min(Math.max(elapsed, 0), 600); // Teto de segurança: 10 minutos
+    trackRef.current("slide", slideId, { seconds: capped });
+    return capped;
+  };
+
+  // "Saltar este tema": faz flush dos segundos vistos, dispara 'skip' e avança
   const canSkip = !!answer && !!id && canSkipSlide(id) && shared.modules.some((m) => m.id === id);
   const skipModule = (moduleId: string) => {
     if (!answer) return;
+
+    // 1. Flush do tempo que esteve a olhar + registo do evento skip com esses segundos
+    const seconds = flushSlideTime(moduleId);
+    trackRef.current?.("skip", moduleId, { seconds });
+
+    // 2. Avança para o próximo slide
     const landOn = deck[index + 1] ?? deck[index - 1] ?? null;
     answer(moduleViewPatch(moduleId, false));
     if (landOn) setSelected(landOn);
+
     toast("Tema saltado", {
       action: {
         label: "Desfazer",
@@ -199,6 +226,7 @@ export function PresentationViewer({
       duration: 5000,
     });
   };
+
   const restoreModule = (moduleId: string) => {
     if (!answer) return;
     answer(moduleViewPatch(moduleId, true));
@@ -233,34 +261,35 @@ export function PresentationViewer({
   useEffect(() => {
     simulationRef.current?.({ slide: id ?? null, calc: data.calc });
   }, [simulationKey]);
-  // Behaviour telemetry: time per slide, link clicks and video plays (only when onTrack is given).
-  const rootRef = useRef<HTMLDivElement>(null);
-  const trackRef = useRef(onTrack);
-  trackRef.current = onTrack;
+
+  // Telemetria por diapositivo com controlo de visibilidade e teto
   useEffect(() => {
     if (!id || !trackRef.current) return;
-    let start = Date.now();
-    let sent = false;
-    const flush = () => {
-      if (sent) return;
-      sent = true;
-      trackRef.current?.("slide", id, { seconds: Math.round((Date.now() - start) / 1000) });
-    };
+    slideStartRef.current = Date.now();
+    slideSentRef.current = false;
+
     const vis = () => {
-      if (document.visibilityState === "hidden") flush();
-      else {
-        start = Date.now();
-        sent = false;
+      if (document.visibilityState === "hidden") {
+        flushSlideTime(id);
+      } else {
+        slideStartRef.current = Date.now();
+        slideSentRef.current = false;
       }
     };
+
+    const onHide = () => flushSlideTime(id);
+
     document.addEventListener("visibilitychange", vis);
-    window.addEventListener("pagehide", flush);
+    window.addEventListener("pagehide", onHide);
+
     return () => {
-      flush();
+      flushSlideTime(id);
       document.removeEventListener("visibilitychange", vis);
-      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("pagehide", onHide);
     };
   }, [id]);
+
+  // Telemetria de vídeos e links (só quando onTrack é dado)
   const idRef = useRef(id);
   idRef.current = id;
   useEffect(() => {
