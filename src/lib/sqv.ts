@@ -41,6 +41,20 @@ export const CUISINE_TYPES = [
   "Outro",
 ];
 
+export const SPECIAL_SLIDES = {
+  intro: "Desafios do restaurante",
+  numeros: "Os seus números",
+  oportunidade: "Novo canal de vendas",
+  calculadora: "Preços nas plataformas",
+  estrategia: "Estratégia e poupança SQV",
+  lucro: "Lucro do canal próprio",
+  testemunhos: "Testemunhos",
+  ficou_por_ver: "Ficou por ver",
+  plano: "Plano recomendado",
+  servicos: "Serviços atuais",
+  fim: "Conclusão e adesão",
+} as const;
+
 export const NEEDS = [
   { id: "comissoes", label: "Reduzir comissões dos marketplaces" },
   { id: "encomendas_diretas", label: "Aumentar encomendas diretas" },
