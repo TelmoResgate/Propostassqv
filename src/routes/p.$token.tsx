@@ -21,8 +21,9 @@ export const Route = createFileRoute("/p/$token")({
 
     const meta: Array<{ title: string } | { name?: string; property?: string; content: string }> = [
       { title },
-      { name: "description", content: desc },
-      { name: "robots", content: "noindex" },
+      { name: "googlebot", content: "noindex, nofollow" },
+      { name: "bingbot", content: "noindex, nofollow" },
+      { property: "og:site_name", content: "SQV · Sistema Que Vende" },
       { property: "og:title", content: title },
       { property: "og:description", content: desc },
       { property: "og:url", content: canonicalUrl },
