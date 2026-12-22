@@ -7,7 +7,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Slide, interpolateText } from "@/components/presentation/Slide";
 import { deckFromPublic } from "@/lib/deck";
 import { SPECIAL_SLIDES, isSpecial, LEAD_NUMBER_KEYS, type Calc, type LeadCalcKey } from "@/lib/sqv";
-import { NUMBERS_SLIDE, canSkipSlide, consultantOnlyAnswer, isDerivedSlide, moduleViewPatch, skippedSlides } from "@/lib/journey";
+import {
+  NUMBERS_SLIDE,
+  canSkipSlide,
+  consultantOnlyAnswer,
+  isDerivedSlide,
+  moduleViewPatch,
+  skippedSlides,
+} from "@/lib/journey";
 import type { Answers } from "@/lib/discovery";
 
 export type TrackFn = (
@@ -164,6 +171,10 @@ export function PresentationViewer({
   const savedMaxId = readSavedSlide(maxStorageKey);
   const savedMaxIdx = savedMaxId ? deck.indexOf(savedMaxId) : -1;
   const maxReachedIndex = Math.max(index, savedMaxIdx >= 0 ? savedMaxIdx : index);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [id]);
 
   useEffect(() => {
     if (maxStorageKey && id && index >= maxReachedIndex) {
