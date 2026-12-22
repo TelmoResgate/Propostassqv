@@ -157,15 +157,15 @@ export function executeDryRun(
 
   rawRows.forEach((row, idx) => {
     const rowNumber = idx + 2; // Linha 1 é cabeçalho
-    const name = row.nome || row.restaurant || row.name || "";
+    const name = row["nome"] || row["restaurant"] || row["name"] || "";
     if (!name.trim()) {
       errors.push({ rowNumber, reason: "Nome do restaurante em branco" });
       return;
     }
 
-    const phoneRaw = row.telefone || row.phone || row.whatsapp || "";
+    const phoneRaw = row["telefone"] || row["phone"] || row["whatsapp"] || "";
     const phoneNorm = normalizePhone(phoneRaw);
-    const city = row.cidade || row.city || row.morada || "";
+    const city = row["cidade"] || row["city"] || row["morada"] || "";
     const nameCityKey = `${normalizeText(name)}__${normalizeText(city)}`;
 
     // 1. Verificação de Duplicado por Telefone
@@ -195,8 +195,8 @@ export function executeDryRun(
     fileNameCities.add(nameCityKey);
 
     // 3. Regra de Email (Aceita Gmail/Hotmail/domínios normais; apenas classe C ou inválido fica em hold)
-    const rawEmail = (row.email || "").trim();
-    const emailClass = (row.email_classe || "").trim();
+    const rawEmail = (row["email"] || "").trim();
+    const emailClass = (row["email_classe"] || "").trim();
     let finalEmail: string | null = null;
     let holdNote = "";
 
@@ -210,18 +210,18 @@ export function executeDryRun(
     }
 
     // 4. Morada e Localização
-    const address = row.morada || "";
+    const address = row["morada"] || "";
     const location = [address, city].filter(Boolean).join(", ") || city || null;
 
     // 5. Imagens (Foto Google e Logótipo)
-    const logoGoogle = row.logo_google?.trim() || null;
-    const fotoGoogle = row.foto_google?.trim() || null;
+    const logoGoogle = row["logo_google"]?.trim() || null;
+    const fotoGoogle = row["foto_google"]?.trim() || null;
     const logoUrl = logoGoogle || (fotoGoogle && !logoGoogle ? fotoGoogle : null);
 
     // 6. Redes Sociais
     const socials = [
-      row.instagram ? `Instagram: ${row.instagram}` : null,
-      row.facebook ? `Facebook: ${row.facebook}` : null,
+      row["instagram"] ? `Instagram: ${row["instagram"]}` : null,
+      row["facebook"] ? `Facebook: ${row["facebook"]}` : null,
     ]
       .filter(Boolean)
       .join(" | ");
@@ -229,11 +229,11 @@ export function executeDryRun(
     // 7. Notas Estruturadas
     const noteLines: string[] = [
       `Importado de CSV Outscraper em ${today}.`,
-      row.rating ? `Google: ${row.rating}★ (${row.reviews || 0} reviews)` : null,
-      row.tier ? `Tier: ${row.tier}` : null,
-      row.query ? `Pesquisa: ${row.query}` : null,
-      row.order_links ? `Pedidos: ${row.order_links}` : null,
-      row.reservation_links ? `Reservas: ${row.reservation_links}` : null,
+      row["rating"] ? `Google: ${row["rating"]}★ (${row["reviews"] || 0} reviews)` : null,
+      row["tier"] ? `Tier: ${row["tier"]}` : null,
+      row["query"] ? `Pesquisa: ${row["query"]}` : null,
+      row["order_links"] ? `Pedidos: ${row["order_links"]}` : null,
+      row["reservation_links"] ? `Reservas: ${row["reservation_links"]}` : null,
       fotoGoogle ? "Imagem Google por validar no preview" : null,
       holdNote ? holdNote.trim() : null,
     ].filter((line): line is string => Boolean(line));
@@ -244,14 +244,14 @@ export function executeDryRun(
         photo_url: fotoGoogle,
       },
       outscraper: {
-        tier: row.tier || null,
-        rating: row.rating || null,
-        reviews: row.reviews || null,
-        query: row.query || null,
-        order_links: row.order_links || null,
-        reservation_links: row.reservation_links || null,
+        tier: row["tier"] || null,
+        rating: row["rating"] || null,
+        reviews: row["reviews"] || null,
+        query: row["query"] || null,
+        order_links: row["order_links"] || null,
+        reservation_links: row["reservation_links"] || null,
         email_classe: emailClass || null,
-        emails_todos: row.emails_todos || null,
+        emails_todos: row["emails_todos"] || null,
       },
     };
 
@@ -260,7 +260,7 @@ export function executeDryRun(
       location,
       phone: phoneRaw.trim() || null,
       email: finalEmail,
-      website: row.website?.trim() || null,
+      website: row["website"]?.trim() || null,
       logo_url: logoUrl,
       social: socials || null,
       notes: noteLines.join("\n"),
