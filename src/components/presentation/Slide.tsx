@@ -89,6 +89,10 @@ export type DeckModule = {
   solucao?: string[] | null;
   show_without_vat?: boolean | null;
   show_media?: boolean | null;
+  checklist_title?: string | null;
+  estimated_seconds?: number | null;
+  is_required?: boolean | null;
+  needs?: string[];
 };
 
 export type DeckPlan = PricingPlan;
@@ -174,7 +178,14 @@ export function Slide({
   return (
     <div key={id} className="@container animate-in fade-in slide-in-from-bottom-2 duration-500 h-full">
       {id === "intro" ? (
-        <Intro name={name} needs={data.needs} onAnswers={onAnswers} onNext={onNext} />
+        <Intro
+          name={name}
+          needs={data.needs}
+          modules={data.modules}
+          answers={data.answers}
+          onAnswers={onAnswers}
+          onNext={onNext}
+        />
       ) : id === "calculadora" ? (
         <Calculator calc={data.calc} onCalc={onCalc} origin={origin} />
       ) : id === "estrategia" ? (
@@ -453,88 +464,122 @@ function Kicker({ children }: { children: React.ReactNode }) {
 function Intro({
   name,
   needs,
+  modules = [],
+  answers = {},
   onAnswers,
   onNext,
 }: {
   name: string;
   needs: string[];
+  modules?: DeckModule[];
+  answers?: Answers;
   onAnswers?: ((patch: Answers) => void) | undefined;
   onNext?: (() => void) | undefined;
 }) {
-  const [localNeeds, setLocalNeeds] = useState<string[]>(needs.length ? needs : ["encomendas_diretas"]);
-  const [reorderedNotice, setReorderedNotice] = useState(false);
+  // Apenas módulos que não são estruturais/obrigatórios
+  const optionals = useMemo(() => modules.filter((m) => !m.is_required), [modules]);
+
+  // Pré-seleção inteligente: marcada se a lead já respondeu "sim", ou se coincide com as needs da lead
+  const computeInitialSelected = (): string[] => {
+    return optionals
+      .filter((m) => {
+        const stored = answers[`modulo.${m.id}.ver`];
+        if (stored === "sim") return true;
+        if (stored === "nao") return false;
+        // Se ainda não houve escolha, pré-seleciona se tiver alguma necessidade em comum
+        const mNeeds = Array.isArray(m.needs) ? m.needs : [];
+        if (needs.length && mNeeds.some((n) => needs.includes(n))) return true;
+        return false;
+      })
+      .map((m) => m.id);
+  };
+
+  const [selected, setSelected] = useState<string[]>(computeInitialSelected);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    if (needs.length) setLocalNeeds(needs);
-  }, [needs]);
-
-  const toggleNeed = (needId: string) => {
+  const toggleModule = (id: string) => {
     if (!onAnswers) return;
-    const next = localNeeds.includes(needId)
-      ? localNeeds.filter((id) => id !== needId)
-      : [...localNeeds, needId];
-    setLocalNeeds(next);
-    setReorderedNotice(true);
+    const isSelected = selected.includes(id);
+    const next = isSelected ? selected.filter((x) => x !== id) : [...selected, id];
+    setSelected(next);
 
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
-      onAnswers({ [NEEDS_KEY]: next });
-    }, 500);
+      onAnswers({ [`modulo.${id}.ver`]: isSelected ? "nao" : "sim" });
+    }, 400);
   };
 
+  // Cálculo do tempo total estimado
+  const totalSeconds = useMemo(() => {
+    return optionals.filter((m) => selected.includes(m.id)).reduce((acc, m) => acc + (m.estimated_seconds ?? 40), 0);
+  }, [optionals, selected]);
+
+  const timeLabel =
+    totalSeconds < 60 ? `~${totalSeconds || 40}s` : `~${Math.max(1, Math.round(totalSeconds / 60))} min`;
+
   return (
-    <div className="flex h-full flex-col justify-center">
+    <div className="flex h-full flex-col justify-center max-w-4xl mx-auto">
       <Kicker>Apresentação preparada para</Kicker>
-      <h1 className="mt-4 font-display text-4xl font-bold leading-[1.05] tracking-tight md:text-6xl">{name}</h1>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-lg text-muted-foreground">O que vamos resolver juntos (clique para ajustar os desafios):</p>
-        {reorderedNotice && (
-          <span className="text-xs font-medium text-primary animate-in fade-in">
-            Ordenámos a apresentação pelo que escolheu.
-          </span>
-        )}
+      <h1 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight md:text-5xl">{name}</h1>
+
+      <div className="mt-4">
+        <p className="text-lg font-medium text-foreground">Qual destes desafios quer resolver primeiro?</p>
+        <p className="text-sm text-muted-foreground">
+          Ajustámos a apresentação às necessidades do seu restaurante. Marque ou desmarque o que quer ver:
+        </p>
       </div>
-      <div className="mt-6 grid max-w-4xl gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-        {NEEDS.map((n) => {
-          const active = localNeeds.includes(n.id);
+
+      <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+        {optionals.map((m) => {
+          const active = selected.includes(m.id);
+          const title = m.checklist_title?.trim() || m.title;
+          const sec = m.estimated_seconds ?? 40;
+
           return (
             <button
-              key={n.id}
+              key={m.id}
               type="button"
               disabled={!onAnswers}
-              onClick={() => toggleNeed(n.id)}
-              className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition-all ${
+              onClick={() => toggleModule(m.id)}
+              className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-all ${
                 active
                   ? "border-primary bg-primary/10 text-foreground shadow-xs"
                   : "border-border bg-card/60 text-muted-foreground hover:border-border/80 hover:bg-card hover:text-foreground"
               }`}
             >
-              <span
-                className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors ${
-                  active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {active ? <Check className="h-4 w-4" /> : <Target className="h-4 w-4" />}
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors ${
+                    active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {active ? <Check className="h-4 w-4" /> : <Target className="h-4 w-4" />}
+                </span>
+                <span className="text-sm font-medium leading-snug truncate">{title}</span>
+              </div>
+              <span className="rounded-full bg-muted/80 px-2 py-0.5 text-[11px] font-semibold text-muted-foreground shrink-0">
+                ~{sec}s
               </span>
-              <span className="text-sm font-medium leading-snug">{n.label}</span>
             </button>
           );
         })}
       </div>
-      {onNext && (
-        <div className="mt-8 flex items-center gap-3">
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-5">
+        <p className="text-xs text-muted-foreground font-medium">
+          {selected.length} {selected.length === 1 ? "tema selecionado" : "temas selecionados"} · {timeLabel} de leitura
+        </p>
+
+        {onNext && (
           <Button onClick={onNext} className="gap-2">
-            <span>Continuar</span>
+            <span>Ver apresentação personalizada</span>
             <ArrowRight className="h-4 w-4" />
           </Button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
-
-const S3_WITHOUT_RESERVATIONS = "O plano S3 já inclui reservas. Se não as pretende usar, o S2 pode ser mais adequado.";
 
 /** Closes a service module: seeing it is one thing, having it in the quote is the lead's own choice. */
 function IncludeChoice({
