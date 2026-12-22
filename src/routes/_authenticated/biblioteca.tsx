@@ -94,6 +94,15 @@ function Biblioteca() {
                 {!m.active && <p className="text-xs text-muted-foreground">Inativo</p>}
               </div>
 
+              <div className="flex items-center gap-2 mt-1">
+                <p className="font-medium truncate">{m.title}</p>
+                {m.is_required && (
+                  <span className="rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 text-[10px] font-semibold shrink-0">
+                    Obrigatório
+                  </span>
+                )}
+              </div>
+
               {isAdmin && (
                 <div className="flex flex-col gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
@@ -360,6 +369,32 @@ function Editor({ m, canEdit, onDone }: { m: ModuleRow; canEdit: boolean; onDone
             </div>
           </div>
         )}
+        <div className="flex flex-wrap items-center gap-6 pt-2">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={f.is_required ?? false}
+              onChange={(e) => set("is_required", e.target.checked)}
+            />{" "}
+            Módulo obrigatório na proposta (sempre exibido, não aparece no checklist da lead)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={f.show_without_vat ?? false}
+              onChange={(e) => set("show_without_vat", e.target.checked)}
+            />{" "}
+            Mostrar nota «Valores sem IVA»
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={f.show_media ?? false}
+              onChange={(e) => set("show_media", e.target.checked)}
+            />{" "}
+            Apresentar multimédia neste layout
+          </label>
+        </div>
         <Field label="Necessidades que resolve (para recomendação)">
           <Chips options={[...NEEDS]} selected={f.needs} onToggle={(v) => set("needs", toggle(f.needs, v))} />
         </Field>
