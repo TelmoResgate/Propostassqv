@@ -6,6 +6,7 @@ export const RES_KEY = "reservas.jornada";
 export const RES_LOCS = "reservas.lojas";
 export const QR_KEY = "mesa.jornada";
 export const QR_LOCS = "mesa.lojas";
+export const MISSED_SLIDE = "ficou_por_ver";
 export const BRANDS_KEY = "multi.marcas_confirmadas";
 export type Topic = "reservas" | "mesa" | "multi";
 export function moduleTopic(m: { id: string; title: string }): Topic | null {
@@ -269,6 +270,14 @@ export function discoveryDeck(
     if (stats >= 0) ids.splice(stats, 0, NUMBERS_SLIDE);
     else closing.unshift(NUMBERS_SLIDE);
   }
+
+  // Separador «Ficou por ver» imediatamente antes do plano comercial
+  const planAt = closing.indexOf("plano");
+  if (planAt >= 0) {
+    closing.splice(planAt, 0, MISSED_SLIDE);
+    closing.splice(planAt, 0, VIDEOS_SLIDE);
+  }
+
   // Testimonial videos are derived, never stored: they sit right before the plan screen.
   const planAt = closing.indexOf("plano");
   if (planAt >= 0) closing.splice(planAt, 0, VIDEOS_SLIDE);
@@ -279,7 +288,11 @@ export const OPPORTUNITY_SLIDE = "oportunidade";
 const SIMULATOR_SLIDES = ["calculadora", "estrategia", "lucro"];
 /** Screens derived from the answers: the consultant never adds or stores them. */
 export const isDerivedSlide = (id: string) =>
-  id === SERVICES_SLIDE || id === NUMBERS_SLIDE || id === OPPORTUNITY_SLIDE || id === VIDEOS_SLIDE;
+  id === SERVICES_SLIDE ||
+  id === NUMBERS_SLIDE ||
+  id === OPPORTUNITY_SLIDE ||
+  id === VIDEOS_SLIDE ||
+  id === MISSED_SLIDE;
 /**
  * A restaurant that does not sell on delivery platforms has nothing to compare: the platform simulators give way
  * to one opportunity screen, in the place of the first. Display only; the stored deck keeps the simulators.
