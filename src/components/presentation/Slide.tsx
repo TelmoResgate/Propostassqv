@@ -242,7 +242,6 @@ export function Slide({
           onNext={onNext}
         />
       ) : id === "fim" ? (
-      ) : id === "fim" ? (
         <Closing data={data} name={name} onJoin={onJoin} />
       ) : (
         <ModuleSlide m={current} name={data.restaurant ?? ""} demoUrl={data.demoUrl} data={data}>
