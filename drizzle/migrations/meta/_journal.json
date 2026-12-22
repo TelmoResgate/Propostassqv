@@ -78,6 +78,13 @@
       "when": 1797647753543,
       "tag": "0010_restrict_objections_access_to_team",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797947327960,
+      "tag": "0011_harden_roles_objections_avatars",
+      "breakpoints": true
     }
   ]
 }

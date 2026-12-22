@@ -7,13 +7,21 @@ export interface ProposalEmailProps {
   customMessage?: string;
 }
 
-export function renderProposalEmailHtml({
-  restaurant,
-  contactName,
-  proposalUrl,
-  customMessage,
-}: ProposalEmailProps): string {
-  const contact = contactName ? contactName.trim().split(" ")[0] : "Olá";
+/** Neutraliza marcação em texto vindo do formulário antes de o colocar no e-mail. */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function renderProposalEmailHtml(props: ProposalEmailProps): string {
+  const restaurant = escapeHtml(props.restaurant);
+  const proposalUrl = escapeHtml(props.proposalUrl);
+  const customMessage = props.customMessage ? escapeHtml(props.customMessage) : "";
+  const contact = escapeHtml(props.contactName?.trim().split(" ")[0] || "Olá");
   const messageBlock = customMessage
     ? `<div style="background-color: #f0f7ff; border-left: 4px solid #0057a3; padding: 14px 18px; margin: 20px 0; border-radius: 4px; font-style: italic; color: #1e3a8a; line-height: 1.6;">
         ${customMessage.replace(/\n/g, "<br/>")}

@@ -135,16 +135,9 @@ function ObjecoesPage() {
             <Sparkles className="h-4 w-4" /> Regras Fundamentais (Método SQV)
           </div>
           <ul className="space-y-1.5 text-xs text-muted-foreground list-disc pl-4">
-            {rules?.regras_fundamentais?.map((r, i) => (
+            {(rules?.regras_fundamentais ?? []).map((r, i) => (
               <li key={i}>{r}</li>
-            )) ?? (
-              <>
-                <li>Classificar sempre o perfil da objeção antes de responder.</li>
-                <li>Isolar a objeção real: garantir que resolvendo este ponto avançamos.</li>
-                <li>Números só quando ajudam: recorrer ao simulador para demonstrar poupança.</li>
-                <li>Nunca repetir argumentos já registados anteriormente nesta lead.</li>
-              </>
-            )}
+            ))}
           </ul>
         </Card>
 
@@ -153,16 +146,9 @@ function ObjecoesPage() {
             <ShieldAlert className="h-4 w-4" /> Avisos Críticos de Conduta
           </div>
           <ul className="space-y-1.5 text-xs text-muted-foreground list-disc pl-4">
-            {rules?.avisos_criticos?.map((a, i) => (
+            {(rules?.avisos_criticos ?? []).map((a, i) => (
               <li key={i}>{a}</li>
-            )) ?? (
-              <>
-                <li>Nunca revelar o que a lead viu ou mexeu na proposta pública.</li>
-                <li>Nunca usar «vocês» — referir sempre «o restaurante» ou «a casa».</li>
-                <li>Preços apenas quando expressamente pedidos.</li>
-                <li>Primeira negativa nunca fecha CL (Perdida) automaticamente.</li>
-              </>
-            )}
+            ))}
           </ul>
         </Card>
       </div>
