@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tansta
 import { useEffect, useMemo, useState } from "react";
 import { Columns3, List, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
+import { Columns3, List, RefreshCw, Upload, X } from "lucide-react";
+import { CsvLeadImporterModal } from "@/components/lead/CsvLeadImporterModal";
 import { supabase } from "@/integrations/supabase/client";
 import { engagementQ, leadsQ, meetingsQ, moveLead, useMe, type Lead } from "@/lib/queries";
 import { LeadBoard } from "@/components/lead/LeadBoard";
@@ -55,6 +57,7 @@ function Leads() {
   const { data: leads } = useSuspenseQuery(leadsQ);
   const { data: meetings } = useSuspenseQuery(meetingsQ);
   const { data: signals } = useSuspenseQuery(engagementQ);
+  const [showCsvImport, setShowCsvImport] = useState(false);
   const queryClient = useQueryClient();
 
   const me = useMe().data;
@@ -242,6 +245,10 @@ function Leads() {
               }}
             >
               <RefreshCw />
+            </Button>
+            <Button variant="outline" onClick={() => setShowCsvImport(true)} className="gap-1.5">
+              <Upload className="h-4 w-4" />
+              Importar CSV
             </Button>
           </div>
         }
@@ -482,6 +489,7 @@ function Leads() {
           >
             Limpar
           </Button>
+          <CsvLeadImporterModal open={showCsvImport} onOpenChange={setShowCsvImport} existingLeads={leads} />
         </div>
       )}
     </div>
