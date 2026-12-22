@@ -8,6 +8,7 @@ import { Slide, interpolateText } from "@/components/presentation/Slide";
 import { deckFromPublic } from "@/lib/deck";
 import { SPECIAL_SLIDES, isSpecial, LEAD_NUMBER_KEYS, type Calc, type LeadCalcKey } from "@/lib/sqv";
 import { NUMBERS_SLIDE, canSkipSlide, consultantOnlyAnswer, moduleViewPatch, skippedSlides } from "@/lib/journey";
+import { NUMBERS_SLIDE, canSkipSlide, consultantOnlyAnswer, isDerivedSlide, moduleViewPatch, skippedSlides } from "@/lib/journey";
 import type { Answers } from "@/lib/discovery";
 
 export type TrackFn = (
@@ -335,23 +336,20 @@ export function PresentationViewer({
           sqv<span className="text-primary">.</span>{" "}
           <span className="ml-2 text-sm font-medium text-muted-foreground">Sistema Que Vende</span>
         </p>
-        <div className="flex items-center gap-3 sm:gap-4">
+                <div className="flex items-center gap-3 sm:gap-4">
           <LanguageSwitcher />
+          {/* Indicador de progresso nos temas opcionais */}
+          {(() => {
+            const activeTopics = deck.filter((d) => !isSpecial(d) && !isDerivedSlide(d));
+            const currentTopicIdx = activeTopics.indexOf(id ?? "");
+            if (currentTopicIdx < 0) return null;
+            return (
+              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                Tema {currentTopicIdx + 1} de {activeTopics.length}
+              </span>
+            );
+          })()}
           <p className="flex items-center gap-2 break-words text-sm text-muted-foreground">
-            {typeof payload["logo_url"] === "string" && payload["logo_url"] ? (
-              <img src={payload["logo_url"] as string} alt="" className="h-8 max-w-[96px] rounded object-contain" />
-            ) : null}
-            {data.restaurant}
-          </p>
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-6 sm:px-12">
-        {id ? (
-          (currentGate ?? (
-            <>
-              {banner?.(id)}
-              {canSkip && (
-                <div className="mb-3 flex justify-end">
                   <button
                     type="button"
                     onClick={() => skipModule(id)}
