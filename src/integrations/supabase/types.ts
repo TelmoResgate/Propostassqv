@@ -383,6 +383,7 @@ export type Database = {
           dor: string[] | null
           highlight: string | null
           id: string
+          is_required: boolean | null
           kicker: string | null
           layout: string | null
           links: NonNullable<Json>
@@ -405,6 +406,7 @@ export type Database = {
           dor?: string[] | null
           highlight?: string | null
           id: string
+          is_required?: boolean | null
           kicker?: string | null
           layout?: string | null
           links?: NonNullable<Json>
@@ -426,6 +428,7 @@ export type Database = {
           dor?: string[] | null
           highlight?: string | null
           id?: string
+          is_required?: boolean | null
           kicker?: string | null
           layout?: string | null
           links?: NonNullable<Json>
