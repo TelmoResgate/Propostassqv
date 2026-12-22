@@ -135,19 +135,6 @@ export function adherenceByMonth(
   return { thisMonth, lastMonth, total };
 }
 
-// Fixed slides that wrap the library modules in every deck.
-export const SPECIAL_SLIDES = {
-  intro: "Desafios do restaurante",
-  numeros: "Os seus números",
-  oportunidade: "Novo canal de vendas",
-  calculadora: "Preços nas plataformas",
-  estrategia: "Estratégia e poupança SQV",
-  lucro: "Lucro do canal próprio",
-  testemunhos: "Testemunhos",
-  plano: "Plano recomendado",
-  servicos: "Serviços atuais",
-  fim: "Conclusão e adesão",
-} as const;
 export type SpecialSlide = keyof typeof SPECIAL_SLIDES;
 export const isSpecial = (id: string): id is SpecialSlide => id in SPECIAL_SLIDES;
 
