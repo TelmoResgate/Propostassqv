@@ -392,6 +392,47 @@ function Editor({ m, canEdit, onDone }: { m: ModuleRow; canEdit: boolean; onDone
               checked={f.show_media ?? false}
               onChange={(e) => set("show_media", e.target.checked)}
             />{" "}
+            {/* Configuração para o ecrã de checklist da proposta */}
+            {!f.is_required && (
+              <div className="rounded-xl border border-border bg-card/60 p-4 space-y-4">
+                <div>
+                  <p className="text-sm font-semibold">Checklist de Abertura da Lead</p>
+                  <p className="text-xs text-muted-foreground">
+                    Como este módulo surge no ecrã de personalização inicial quando a lead escolhe o que quer ver.
+                  </p>
+                </div>
+
+                <Field label="Título focado no ganho / dor (opcional — usa o título do módulo se vazio)">
+                  <TextInput
+                    value={f.checklist_title ?? ""}
+                    placeholder="Ex.: Reservas diretas sem TheFork e sem comissões"
+                    onChange={(v) => set("checklist_title", v.trim() ? v : null)}
+                  />
+                </Field>
+
+                <Field label="Tempo estimado de leitura (segundos, por defeito 40s)">
+                  <TextInput
+                    type="number"
+                    value={String(f.estimated_seconds ?? 40)}
+                    placeholder="40"
+                    onChange={(v) => set("estimated_seconds", parseInt(v, 10) || 40)}
+                  />
+                </Field>
+
+                {/* Pré-visualização ao vivo */}
+                <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-primary">
+                    Pré-visualização do cartão da lead
+                  </p>
+                  <div className="mt-1.5 flex items-center justify-between gap-3">
+                    <span className="text-sm font-medium">{f.checklist_title?.trim() || f.title}</span>
+                    <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary shrink-0">
+                      ~{f.estimated_seconds ?? 40}s
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
             Apresentar multimédia neste layout
           </label>
         </div>
