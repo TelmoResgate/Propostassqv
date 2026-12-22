@@ -488,13 +488,6 @@ function Leads() {
           >
             Limpar
           </Button>
-               {/* Barra de Ação Flutuante para Atribuição em Lote */}
-      {isAdmin && view === "table" && selectedIds.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 z-50 ...">
-          ...
-          <Button variant="ghost" ... onClick={() => setSelectedIds(new Set())}>
-            Limpar
-          </Button>
         </div>
       )}
 
