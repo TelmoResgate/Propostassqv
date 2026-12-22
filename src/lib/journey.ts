@@ -278,9 +278,6 @@ export function discoveryDeck(
     closing.splice(planAt, 0, VIDEOS_SLIDE);
   }
 
-  // Testimonial videos are derived, never stored: they sit right before the plan screen.
-  const planAt = closing.indexOf("plano");
-  if (planAt >= 0) closing.splice(planAt, 0, VIDEOS_SLIDE);
   return [...opening, ...ids, ...closing];
 }
 

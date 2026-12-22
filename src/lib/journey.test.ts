@@ -48,6 +48,15 @@ describe("journey", () => {
 });
 
 describe("descoberta progressiva", () => {
+  it("insere testemunhos e ficou por ver uma única vez antes do plano", () => {
+    expect(discoveryDeck(["intro", "plano", "fim"], [])).toEqual([
+      "intro",
+      "testemunhos",
+      "ficou_por_ver",
+      "plano",
+      "fim",
+    ]);
+  });
   const modules = [
     { id: "mod_res", title: "Reservas de mesa sem comissões" },
     { id: "mod_qr", title: "Peça e pague diretamente na mesa, por QR Code" },
