@@ -78,8 +78,8 @@ export function LeadRadar({
   // Gancho de chamada determinístico (sem IA) com limiar de 20s
   const qualifiedSlides = s.top.filter(([slide, sec]) => sec >= 20 && slide !== "fim");
   const callHook = (() => {
-    if (qualifiedSlides.length === 0) return null;
     const [first, second] = qualifiedSlides;
+    if (!first) return null;
     const skippedKeys = Object.keys(skippedMap);
 
     let tip = `A lead focou-se em "${name(first[0])}" (${dur(first[1])})`;
