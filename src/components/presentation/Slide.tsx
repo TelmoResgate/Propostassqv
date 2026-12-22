@@ -67,6 +67,76 @@ import { Button } from "@/components/ui/button";
 import type { Media } from "@/lib/queries";
 import { ExtraCatalog, PlanComparison, type PricingPlan } from "@/components/pricing/PlanComparison";
 
+import { isModuleSkipped } from "@/lib/journey";
+
+function FicouPorVer({
+  modules = [],
+  answers = {},
+  onAnswers,
+  onNext,
+}: {
+  modules: DeckModule[];
+  answers: Answers;
+  onAnswers?: ((patch: Answers) => void) | undefined;
+  onNext?: (() => void) | undefined;
+}) {
+  const skipped = useMemo(() => {
+    return modules.filter((m) => {
+      if (m.is_required) return false;
+      return isModuleSkipped(m, answers);
+    });
+  }, [modules, answers]);
+
+  return (
+    <div className="flex h-full flex-col justify-center max-w-4xl mx-auto px-4 py-8">
+      <Kicker>Antes de vermos a proposta comercial</Kicker>
+      <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight md:text-4xl">
+        {skipped.length > 0 ? "Ficou algum tema por ver?" : "Viu todos os temas da apresentação"}
+      </h2>
+      <p className="mt-2 text-base text-muted-foreground">
+        {skipped.length > 0
+          ? "Saltou estes pontos durante o percurso. Se tiver curiosidade, pode espreitá-los agora ou seguir diretamente para os valores:"
+          : "Tem o panorama completo da solução SQV. Pode avançar diretamente para a proposta e orçamento detalhado."}
+      </p>
+
+      {skipped.length > 0 && (
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          {skipped.map((m) => {
+            const title = m.checklist_title?.trim() || m.title;
+            const sec = m.estimated_seconds ?? 40;
+
+            return (
+              <div
+                key={m.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card/60 p-4"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground truncate">{title}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Leitura rápida · ~{sec}s</p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onAnswers?.({ [`modulo.${m.id}.ver`]: "sim" })}
+                  className="shrink-0 text-xs"
+                >
+                  Ver agora
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="mt-8 flex items-center justify-end gap-3 border-t border-border/60 pt-5">
+        <Button onClick={onNext} size="lg" className="font-semibold shadow-md">
+          Avançar para a proposta comercial →
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export type StatItem = {
   value: string;
   label: string;
@@ -232,15 +302,10 @@ export function Slide({
           onChange={onAnswers}
           onContinue={onNext}
         />
-            ) : id === "testemunhos" ? (
+      ) : id === "testemunhos" ? (
         <VideosSlide onNext={onNext} />
       ) : id === "ficou_por_ver" ? (
-        <FicouPorVer
-          modules={data.modules}
-          answers={data.answers ?? {}}
-          onAnswers={onAnswers}
-          onNext={onNext}
-        />
+        <FicouPorVer modules={data.modules} answers={data.answers ?? {}} onAnswers={onAnswers} onNext={onNext} />
       ) : id === "fim" ? (
         <Closing data={data} name={name} onJoin={onJoin} />
       ) : (
@@ -309,7 +374,8 @@ function FicouPorVer({
         Ficou algum tema por ver?
       </h2>
       <p className="mt-2 text-base text-muted-foreground">
-        Saltou estes pontos no início. Se tiver curiosidade, pode espreitá-los agora ou seguir diretamente para os valores:
+        Saltou estes pontos no início. Se tiver curiosidade, pode espreitá-los agora ou seguir diretamente para os
+        valores:
       </p>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
