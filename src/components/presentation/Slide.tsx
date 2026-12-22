@@ -58,7 +58,7 @@ import {
   shownServiceTopics,
   type ServiceTopic,
 } from "@/lib/journey";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CurrentServices } from "./ServiceQuestions";
 import { LeadNumbersScreen } from "./LeadNumbers";
 import { ServiceComparison } from "./ServiceComparison";
@@ -182,7 +182,7 @@ export function Slide({
           name={name}
           needs={data.needs}
           modules={data.modules}
-          answers={data.answers}
+          answers={data.answers ?? {}}
           onAnswers={onAnswers}
           onNext={onNext}
         />
@@ -456,6 +456,8 @@ function OpportunitySlide({
     </div>
   );
 }
+
+const S3_WITHOUT_RESERVATIONS = "O plano S3 já inclui reservas. Se não as pretende usar, o S2 pode ser mais adequado.";
 
 function Kicker({ children }: { children: React.ReactNode }) {
   return <p className="text-sm font-semibold uppercase tracking-[0.25em] text-primary">{children}</p>;
