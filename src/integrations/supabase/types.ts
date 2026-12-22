@@ -377,10 +377,12 @@ export type Database = {
         Row: {
           active: boolean
           benefits: string[]
+          checklist_title: string | null
           compatible_plans: string[]
           description: string | null
           discovery_questions: NonNullable<Json>
           dor: string[] | null
+          estimated_seconds: number | null
           highlight: string | null
           id: string
           is_required: boolean | null
@@ -400,10 +402,12 @@ export type Database = {
         Insert: {
           active?: boolean
           benefits?: string[]
+          checklist_title?: string | null
           compatible_plans?: string[]
           description?: string | null
           discovery_questions?: NonNullable<Json>
           dor?: string[] | null
+          estimated_seconds?: number | null
           highlight?: string | null
           id: string
           is_required?: boolean | null
@@ -422,10 +426,12 @@ export type Database = {
         Update: {
           active?: boolean
           benefits?: string[]
+          checklist_title?: string | null
           compatible_plans?: string[]
           description?: string | null
           discovery_questions?: NonNullable<Json>
           dor?: string[] | null
+          estimated_seconds?: number | null
           highlight?: string | null
           id?: string
           is_required?: boolean | null
