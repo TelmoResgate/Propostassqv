@@ -9,7 +9,7 @@ import type { Lead, Meeting } from "@/lib/queries";
 export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeting | null | undefined }) {
   const intel = computeSalesIntel(lead, proposal);
   const [linkExpired, setLinkExpired] = useState(
-    () => !!proposal && linkStatus(proposal.token_expires_at) === "expired",
+    () => !!proposal && linkStatus(proposal.token_expires_at).expired,
   );
   const [reactivating, setReactivating] = useState(false);
   const [activeTab, setActiveTab] = useState<SalesScript["id"]>("cold");

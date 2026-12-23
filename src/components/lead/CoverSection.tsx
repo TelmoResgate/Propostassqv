@@ -73,7 +73,7 @@ export function CoverSection({
           focus={research.photo_focus}
           onChange={(url) => onChange({ photo_url: url })}
           onFocusChange={(focus) => onChange({ photo_focus: focus })}
-          ogImageUrl={research.og_image_url}
+          ogImageUrl={research.og_image_url ?? null}
           onOgImageChange={(url) => onChange({ og_image_url: url })}
         />
 
