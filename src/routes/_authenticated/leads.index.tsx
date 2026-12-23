@@ -71,6 +71,18 @@ function Leads() {
   const me = useMe().data;
   const isAdmin = me?.isAdmin;
 
+  // Filtros principais
+  const [q, setQ] = useState("");
+  const [st, setSt] = useState("");
+  const [ownerFilter, setOwnerFilter] = useState("");
+  const [audit, setAudit] = useState<AuditFilter[]>([]);
+  const [stepFilter, setStepFilter] = useState<TaskStepCode | "">("");
+  const [urgencyFilter, setUrgencyFilter] = useState<TaskUrgency | "">("");
+
+  // Estado da seleção em lote (modo tabela para Admin)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [targetOwnerId, setTargetOwnerId] = useState<string>("");
+
   // Carregar consultores ativos para atribuição (apenas para Admin)
   const { data: consultants = [] } = useQuery({
     queryKey: ["consultants_active"],
@@ -104,9 +116,6 @@ function Leads() {
   const escalated = useMemo(() => new Set(escalatedIds), [escalatedIds]);
 
   // Tarefas de follow-up abertas, agrupadas por lead
-  const [stepFilter, setStepFilter] = useState<TaskStepCode | "">("");
-  const [urgencyFilter, setUrgencyFilter] = useState<TaskUrgency | "">("");
-
   const { data: openTasks = [] } = useQuery({
     queryKey: ["lead-tasks-open"],
     queryFn: async () => {
@@ -116,10 +125,11 @@ function Leads() {
         .in("status", OPEN_TASK_STATUSES)
         .order("due_at", { ascending: true, nullsFirst: false })
         .limit(1000);
-      if (error) throw error;
+      if (error) throw new Error(error.message);
       return (data ?? []) as LeadTaskRow[];
     },
   });
+  const tasksTruncated = openTasks.length >= 1000;
 
   const tasksByLead = useMemo(() => {
     const map = new Map<string, LeadTaskRow[]>();
@@ -130,28 +140,6 @@ function Leads() {
     }
     return map;
   }, [openTasks]);
-
-  const urgencyCounts = useMemo(() => {
-    let atrasada = 0;
-    let hoje = 0;
-    let breve = 0;
-    for (const tasks of tasksByLead.values()) {
-      const u = highestUrgency(tasks);
-      if (u === "atrasada") atrasada += 1;
-      else if (u === "hoje") hoje += 1;
-      else if (u === "breve") breve += 1;
-    }
-    return { atrasada, hoje, breve };
-  }, [tasksByLead]);
-
-  const stepLeadCounts = useMemo(() => {
-    const map = new Map<TaskStepCode, number>();
-    for (const tasks of tasksByLead.values()) {
-      const seen = new Set(tasks.map((t) => t.step_code));
-      for (const s of seen) map.set(s, (map.get(s) ?? 0) + 1);
-    }
-    return map;
-  }, [tasksByLead]);
 
   const [view, setView] = useState<"board" | "table">("board");
   useEffect(() => {
@@ -190,45 +178,87 @@ function Leads() {
     },
   });
 
-  const [q, setQ] = useState("");
-  const [st, setSt] = useState("");
-  const [ownerFilter, setOwnerFilter] = useState("");
-  const [audit, setAudit] = useState<AuditFilter[]>([]);
-
-  // Estado da seleção em lote (modo tabela para Admin)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [targetOwnerId, setTargetOwnerId] = useState<string>("");
-
   const toggleAudit = (key: AuditFilter) => {
     setAudit((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   };
 
-  // Contagens contextuais de auditoria (respeitam o estado de pipeline selecionado)
-  const scopedLeads = useMemo(() => leads.filter((l) => !st || l.status === st), [leads, st]);
+  // Base comum: respeita estado, comercial e pesquisa (usada nas contagens de auditoria e tarefas)
+  const scopedLeads = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    return leads.filter((l) => {
+      if (st && l.status !== st) return false;
+      if (ownerFilter && l.owner_id !== ownerFilter) return false;
+      if (query) {
+        const match = [l.restaurant, l.contact_name, l.email, l.phone, l.location].join(" ").toLowerCase();
+        if (!match.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [leads, st, ownerFilter, q]);
+
+  // Contagens contextuais de auditoria
   const countNoPhoto = useMemo(() => scopedLeads.filter((l) => !hasPhoto(l)).length, [scopedLeads]);
   const countNoLogo = useMemo(() => scopedLeads.filter((l) => !hasLogo(l)).length, [scopedLeads]);
   const countNoEmail = useMemo(() => scopedLeads.filter((l) => !hasEmail(l)).length, [scopedLeads]);
   const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).length, [scopedLeads]);
   const countEscalate = useMemo(() => scopedLeads.filter((l) => escalated.has(l.id)).length, [scopedLeads, escalated]);
 
-  // Filtro cumulativo: pesquisa + estado + comercial + chips de auditoria + tarefas
-  const list = leads.filter((l) => {
-    if (st && l.status !== st) return false;
-    if (ownerFilter && l.owner_id !== ownerFilter) return false;
-    if (q) {
-      const match = [l.restaurant, l.contact_name, l.email, l.phone, l.location].join(" ").toLowerCase();
-      if (!match.includes(q.toLowerCase())) return false;
+  // Contagens contextuais de tarefas (respeitam estado, comercial e pesquisa)
+  const urgencyCounts = useMemo(() => {
+    let atrasada = 0;
+    let hoje = 0;
+    let breve = 0;
+    for (const l of scopedLeads) {
+      const tasks = tasksByLead.get(l.id);
+      if (!tasks || tasks.length === 0) continue;
+      const u = highestUrgency(tasks);
+      if (u === "atrasada") atrasada += 1;
+      else if (u === "hoje") hoje += 1;
+      else if (u === "breve") breve += 1;
     }
-    if (audit.includes("no_photo") && hasPhoto(l)) return false;
-    if (audit.includes("no_logo") && hasLogo(l)) return false;
-    if (audit.includes("no_email") && hasEmail(l)) return false;
-    if (audit.includes("no_phone") && hasPhone(l)) return false;
-    if (audit.includes("escalate") && !escalated.has(l.id)) return false;
-    const lt = tasksByLead.get(l.id) ?? [];
-    if (stepFilter && !lt.some((t) => t.step_code === stepFilter)) return false;
-    if (urgencyFilter && (lt.length === 0 || highestUrgency(lt) !== urgencyFilter)) return false;
-    return true;
-  });
+    return { atrasada, hoje, breve };
+  }, [scopedLeads, tasksByLead]);
+
+  const stepLeadCounts = useMemo(() => {
+    const map = new Map<TaskStepCode, number>();
+    for (const l of scopedLeads) {
+      const tasks = tasksByLead.get(l.id);
+      if (!tasks || tasks.length === 0) continue;
+      const seen = new Set(tasks.map((t) => t.step_code));
+      for (const s of seen) map.set(s, (map.get(s) ?? 0) + 1);
+    }
+    return map;
+  }, [scopedLeads, tasksByLead]);
+
+  // Filtro cumulativo: base (pesquisa + estado + comercial) + auditoria + tarefas
+  const list = useMemo(() => {
+    return scopedLeads.filter((l) => {
+      if (audit.includes("no_photo") && hasPhoto(l)) return false;
+      if (audit.includes("no_logo") && hasLogo(l)) return false;
+      if (audit.includes("no_email") && hasEmail(l)) return false;
+      if (audit.includes("no_phone") && hasPhone(l)) return false;
+      if (audit.includes("escalate") && !escalated.has(l.id)) return false;
+      const lt = tasksByLead.get(l.id) ?? [];
+      if (stepFilter && !lt.some((t) => t.step_code === stepFilter)) return false;
+      if (urgencyFilter && (lt.length === 0 || highestUrgency(lt) !== urgencyFilter)) return false;
+      return true;
+    });
+  }, [scopedLeads, audit, escalated, tasksByLead, stepFilter, urgencyFilter]);
+
+  // Remove da seleção em lote qualquer lead que tenha deixado de estar visível após mudar filtros
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const visible = new Set(list.map((l) => l.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (visible.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [list]);
 
   // Funções de seleção de leads
   const isAllSelected = list.length > 0 && list.every((l) => selectedIds.has(l.id));
@@ -315,6 +345,13 @@ function Leads() {
           </div>
         }
       />
+
+      {tasksTruncated && (
+        <p className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground">
+          A carregar as primeiras 1000 tarefas abertas. Algumas contagens podem estar parciais até concluir tarefas
+          antigas.
+        </p>
+      )}
 
       <div className="mb-3 flex flex-wrap gap-3">
         <input
