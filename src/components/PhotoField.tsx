@@ -58,7 +58,7 @@ export function PhotoField({
   onChange: (url: string | null) => void;
   onFocusChange?: (focus: { x: number; y: number } | null) => void;
   ogImageUrl?: string | null;
-  onOgImageChange?: (url: string | null) => void;
+  onOgImageChange?: (url: string | null, sourceUrl?: string) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -78,7 +78,7 @@ export function PhotoField({
         );
         return;
       }
-      onOgImageChange(await uploadOgImage(result.blob));
+      onOgImageChange(await uploadOgImage(result.blob), photoUrl);
     } catch {
       setOgWarning("Não foi possível guardar a imagem de partilha.");
     } finally {
