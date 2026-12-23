@@ -9,7 +9,8 @@ import { normalizeCalc, type Calc } from "@/lib/sqv";
 
 export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeting | null | undefined }) {
   const intel = computeSalesIntel(lead, proposal);
-  const [linkExpired, setLinkExpired] = useState(() => !!proposal && linkStatus(proposal.token_expires_at).expired);
+  const [reactivated, setReactivated] = useState(false);
+  const linkExpired = !reactivated && !!proposal && linkStatus(proposal.token_expires_at).expired;
   const missingProposal = !proposal?.public_token;
   const unconfirmed =
     !!proposal?.selected_plan &&
@@ -69,7 +70,7 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
               try {
                 if (!proposal) return;
                 await reactivateProposalLink(proposal.id);
-                setLinkExpired(false);
+                setReactivated(true);
                 toast.success("Link reativado por mais 7 dias (mesmo token).");
               } catch {
                 toast.error("Não foi possível reativar o link.");
