@@ -4,6 +4,9 @@ import { RESEARCH_KEY, type LeadResearch } from "@/lib/research";
 export interface ProposalPublicMeta {
   restaurant: string | null;
   image: string;
+  imageType: string;
+  imageWidth: number | null;
+  imageHeight: number | null;
   opportunity: string | null;
 }
 
@@ -28,11 +31,19 @@ export async function fetchProposalPublicMeta(token: string): Promise<ProposalPu
   const answers = (payload["answers"] as Record<string, unknown> | undefined) ?? {};
   const research = answers[RESEARCH_KEY] as LeadResearch | undefined;
 
-  const resolvedImage = toAbsoluteUrl(research?.photo_url) || toAbsoluteUrl(logoUrl) || DEFAULT_OG_IMAGE;
+  const ogImage = toAbsoluteUrl(research?.og_image_url);
+  const resolvedImage = ogImage || toAbsoluteUrl(research?.photo_url) || toAbsoluteUrl(logoUrl) || DEFAULT_OG_IMAGE;
 
   return {
     restaurant,
     image: resolvedImage,
+    imageType: resolvedImage.toLowerCase().includes(".png")
+      ? "image/png"
+      : resolvedImage.toLowerCase().includes(".webp")
+        ? "image/webp"
+        : "image/jpeg",
+    imageWidth: ogImage ? 1200 : null,
+    imageHeight: ogImage ? 630 : null,
     opportunity: research?.opportunity || null,
   };
 }
