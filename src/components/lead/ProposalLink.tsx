@@ -4,7 +4,14 @@ import { Copy, ExternalLink, MessageCircle, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity, presentationSent, type Meeting } from "@/lib/queries";
-import { LINK_DAYS, leadWhatsAppUrl, linkExpiry, linkStatus, presentationPath } from "@/lib/presentation-link";
+import {
+  LINK_DAYS,
+  leadWhatsAppUrl,
+  linkExpiry,
+  linkStatus,
+  presentationPath,
+  publicProposalUrl,
+} from "@/lib/presentation-link";
 import { normalizeCalc, type Calc } from "@/lib/sqv";
 import { btn, Card } from "@/components/kit";
 import { cn } from "@/lib/utils";
@@ -34,7 +41,7 @@ export function ProposalLink({
   const [busy, setBusy] = useState(false);
   if (!meeting.public_token) return null;
   const path = presentationPath(meeting.public_token, restaurant);
-  const url = `${window.location.origin}${path}`;
+  const url = publicProposalUrl(meeting.public_token, restaurant);
   const state = linkStatus(meeting.token_expires_at);
   const unconfirmed = !!meeting.selected_plan && !normalizeCalc(meeting.calc as Partial<Calc>).structureConfirmed;
 
@@ -80,12 +87,19 @@ export function ProposalLink({
     const { error } = await supabase.from("meetings").update({ token_expires_at: linkExpiry() }).eq("id", meeting.id);
     if (!error) {
       // Ativa a oferta na lead ao reativar
-      const { data: leadData } = await supabase.from("leads").select("discovery_answers").eq("id", leadId).maybeSingle();
+      const { data: leadData } = await supabase
+        .from("leads")
+        .select("discovery_answers")
+        .eq("id", leadId)
+        .maybeSingle();
       const current = (leadData?.discovery_answers as Record<string, string> | null) ?? {};
       if (current["extra.oferta_ativa"] !== "sim") {
-        await supabase.from("leads").update({
-          discovery_answers: { ...current, "extra.oferta_ativa": "sim" },
-        }).eq("id", leadId);
+        await supabase
+          .from("leads")
+          .update({
+            discovery_answers: { ...current, "extra.oferta_ativa": "sim" },
+          })
+          .eq("id", leadId);
       }
     }
     setBusy(false);
