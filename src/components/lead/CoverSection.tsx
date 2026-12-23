@@ -74,7 +74,9 @@ export function CoverSection({
           onChange={(url) => onChange({ photo_url: url })}
           onFocusChange={(focus) => onChange({ photo_focus: focus })}
           ogImageUrl={research.og_image_url ?? null}
-          onOgImageChange={(url) => onChange({ og_image_url: url })}
+          onOgImageChange={(url, sourceUrl) =>
+            onChange({ og_image_url: url, ...(sourceUrl ? { photo_url: sourceUrl } : {}) })
+          }
         />
 
         <div className="space-y-4">
