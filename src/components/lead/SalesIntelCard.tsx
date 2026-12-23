@@ -3,11 +3,15 @@ import { MessageCircle, Copy, Sparkles, TrendingDown, Check, Lightbulb } from "l
 import { toast } from "sonner";
 import { Card, btn } from "@/components/kit";
 import { computeSalesIntel, type SalesScript } from "@/lib/sales-intel";
-import { leadWhatsAppUrl } from "@/lib/presentation-link";
+import { leadWhatsAppUrl, linkStatus, reactivateProposalLink } from "@/lib/presentation-link";
 import type { Lead, Meeting } from "@/lib/queries";
 
 export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeting | null | undefined }) {
   const intel = computeSalesIntel(lead, proposal);
+  const [linkExpired, setLinkExpired] = useState(
+    () => !!proposal && linkStatus(proposal.token_expires_at) === "expired",
+  );
+  const [reactivating, setReactivating] = useState(false);
   const [activeTab, setActiveTab] = useState<SalesScript["id"]>("cold");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -17,6 +21,11 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
   const activeScript = intel.scripts.find((s) => s.id === activeTab) || intel.scripts[0]!;
 
   const handleCopyText = (id: string, text: string) => {
+    const script = intel.scripts.find((s) => s.id === id);
+    if (linkExpired && script?.includesLink) {
+      toast.error("Link expirado. Reativa o link antes de enviar este guião.");
+      return;
+    }
     navigator.clipboard.writeText(text);
     setCopiedId(id);
     toast.success("Mensagem copiada para a área de transferência!");
@@ -39,6 +48,30 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
         </span>
       </div>
 
+      {linkExpired && proposal ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+          <span>Link da proposta expirado. Os guiões com link estão bloqueados.</span>
+          <button
+            type="button"
+            disabled={reactivating}
+            className="rounded border px-2 py-1 disabled:opacity-50"
+            onClick={async () => {
+              setReactivating(true);
+              try {
+                await reactivateProposalLink(proposal.id);
+                setLinkExpired(false);
+                toast.success("Link reativado por mais 7 dias (mesmo token).");
+              } catch {
+                toast.error("Não foi possível reativar o link.");
+              } finally {
+                setReactivating(false);
+              }
+            }}
+          >
+            {reactivating ? "A reativar…" : "Reativar link (+7 dias)"}
+          </button>
+        </div>
+      ) : null}
       {/* Ângulo e Destaque Financeiro */}
       <div className="space-y-3 mb-4">
         <p className="text-xs text-muted-foreground leading-relaxed">{intel.hook}</p>
