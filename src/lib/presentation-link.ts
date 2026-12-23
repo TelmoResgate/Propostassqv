@@ -83,3 +83,11 @@ export const CANONICAL_ORIGIN = "https://propostassqv.lovable.app";
 export function publicProposalUrl(token: string, restaurant: string | null | undefined) {
   return `${CANONICAL_ORIGIN}${presentationPath(token, restaurant)}`;
 }
+
+export async function reactivateProposalLink(meetingId: string): Promise<string> {
+  const { supabase } = await import("@/integrations/supabase/client");
+  const expires = new Date(Date.now() + 7 * 86_400_000).toISOString();
+  const { error } = await supabase.from("meetings").update({ token_expires_at: expires }).eq("id", meetingId);
+  if (error) throw error;
+  return expires;
+}
