@@ -77,3 +77,9 @@ export function linkStatus(expires: string | null, now = new Date()) {
           : `Expirado há ${days} ${days === 1 ? "dia" : "dias"}`,
   };
 }
+
+export const CANONICAL_ORIGIN = "https://propostas.sqv.pt";
+
+export function publicProposalUrl(token: string, restaurant: string | null | undefined) {
+  return `${CANONICAL_ORIGIN}${presentationPath(token, restaurant)}`;
+}
