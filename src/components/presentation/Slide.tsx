@@ -163,6 +163,9 @@ export type DeckModule = {
   estimated_seconds?: number | null;
   is_required?: boolean | null;
   needs?: string[];
+  preview_url?: string | null;
+  video_url?: string | null;
+  video_path?: string | null;
 };
 
 export type DeckPlan = PricingPlan;
