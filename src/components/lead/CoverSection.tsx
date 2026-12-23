@@ -62,12 +62,7 @@ export function CoverSection({
             Personaliza o ecrã inicial da proposta com a pesquisa e foto do restaurante.
           </p>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => setPreviewOpen(true)}
-        >
+        <Button type="button" size="sm" variant="outline" onClick={() => setPreviewOpen(true)}>
           <Eye className="mr-2 h-4 w-4" /> Pré-visualizar Capa
         </Button>
       </div>
@@ -78,13 +73,17 @@ export function CoverSection({
           focus={research.photo_focus}
           onChange={(url) => onChange({ photo_url: url })}
           onFocusChange={(focus) => onChange({ photo_focus: focus })}
+          ogImageUrl={research.og_image_url}
+          onOgImageChange={(url) => onChange({ og_image_url: url })}
         />
 
         <div className="space-y-4">
           <div>
             <div className="flex items-center justify-between text-sm font-medium">
               <span>O que gostámos (máx. 320 carateres)</span>
-              <span className={`text-xs ${likedCount > 300 ? "text-amber-500 font-semibold" : "text-muted-foreground"}`}>
+              <span
+                className={`text-xs ${likedCount > 300 ? "text-amber-500 font-semibold" : "text-muted-foreground"}`}
+              >
                 {likedCount}/320
               </span>
             </div>
@@ -120,17 +119,9 @@ export function CoverSection({
       {/* Etiquetas O Que Vimos */}
       <div className="mt-5 border-t border-border pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-medium">
-            O que vimos no mercado ({research.seen?.length ?? 0}/4 etiquetas)
-          </p>
+          <p className="text-sm font-medium">O que vimos no mercado ({research.seen?.length ?? 0}/4 etiquetas)</p>
           {(!research.seen || research.seen.length === 0) && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-xs text-primary"
-              onClick={fillFromLead}
-            >
+            <Button type="button" variant="ghost" size="sm" className="text-xs text-primary" onClick={fillFromLead}>
               <Sparkles className="mr-1.5 h-3.5 w-3.5" /> Sugerir a partir da Lead
             </Button>
           )}
