@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { generateOgImage, uploadOgImage } from "@/lib/src/lib/og-image";
 
 async function compressImageToWebp(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
@@ -49,14 +50,41 @@ export function PhotoField({
   focus,
   onChange,
   onFocusChange,
+  ogImageUrl,
+  onOgImageChange,
 }: {
   value: string | null | undefined;
   focus?: { x: number; y: number } | null | undefined;
   onChange: (url: string | null) => void;
   onFocusChange?: (focus: { x: number; y: number } | null) => void;
+  ogImageUrl?: string | null;
+  onOgImageChange?: (url: string | null) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [ogBusy, setOgBusy] = useState(false);
+  const [ogWarning, setOgWarning] = useState<string | null>(null);
+  const makeOg = async (photoUrl: string) => {
+    if (!onOgImageChange) return;
+    setOgBusy(true);
+    setOgWarning(null);
+    try {
+      const result = await generateOgImage(photoUrl);
+      if (!result.ok) {
+        setOgWarning(
+          result.reason === "cors_blocked"
+            ? "Não foi possível gerar a imagem de partilha (CORS). A proposta usa a foto/logo."
+            : "Não foi possível gerar a imagem de partilha leve.",
+        );
+        return;
+      }
+      onOgImageChange(await uploadOgImage(result.blob));
+    } catch {
+      setOgWarning("Não foi possível guardar a imagem de partilha.");
+    } finally {
+      setOgBusy(false);
+    }
+  };
 
   const currentFocus = focus ?? { x: 50, y: 35 };
 
@@ -84,6 +112,7 @@ export function PhotoField({
 
       const publicUrl = supabase.storage.from("logos").getPublicUrl(path).data.publicUrl;
       onChange(publicUrl);
+      void makeOg(publicUrl);
       toast.success("Fotografia otimizada e carregada.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível carregar a fotografia.");
@@ -103,6 +132,20 @@ export function PhotoField({
 
   return (
     <div className="space-y-3">
+      {onOgImageChange ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            disabled={!value || ogBusy}
+            onClick={() => value && void makeOg(value)}
+            className="rounded border px-2 py-1 disabled:opacity-50"
+          >
+            {ogBusy ? "A gerar imagem leve…" : "Gerar imagem leve de partilha"}
+          </button>
+          {ogImageUrl ? <span>Imagem leve pronta ✓</span> : null}
+          {ogWarning ? <span className="text-amber-600">{ogWarning}</span> : null}
+        </div>
+      ) : null}
       <label className="block text-sm font-medium">
         Fotografia do espaço / restaurante (URL)
         <Input
