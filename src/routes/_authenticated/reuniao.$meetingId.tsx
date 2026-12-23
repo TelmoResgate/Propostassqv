@@ -269,7 +269,7 @@ function Control() {
     demoUrl: settings.demo_url,
   };
   const publicPath = m.public_token ? presentationPath(m.public_token, lead.restaurant) : null;
-  const publicUrl = publicPath ? `${window.location.origin}${publicPath}` : "";
+  const publicUrl = publicPath ? `https://propostassqv.lovable.app${publicPath}` : "";
   const expired = linkExpired(m.token_expires_at);
   const title = (id: string) => {
     if (isSpecial(id)) return SPECIAL_SLIDES[id];
