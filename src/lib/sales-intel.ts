@@ -1,5 +1,5 @@
 import type { Lead, Meeting } from "@/lib/queries";
-import { leadWhatsAppUrl, presentationPath } from "@/lib/presentation-link";
+import { leadWhatsAppUrl, publicProposalUrl } from "@/lib/presentation-link";
 import { RESEARCH_KEY, type LeadResearch } from "@/lib/research";
 
 export type PitchAngle = "delivery_leak" | "phone_reservations" | "multi_store" | "general_cold";
@@ -9,6 +9,7 @@ export interface ScriptPart {
   label: string;
   text: string;
   waUrl: string | null;
+  includesLink: boolean;
 }
 
 export interface SalesScript {
@@ -16,6 +17,7 @@ export interface SalesScript {
   label: string;
   text: string;
   waUrl: string | null;
+  includesLink: boolean;
   parts?: ScriptPart[];
 }
 
@@ -47,9 +49,7 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
   const rawName = lead.restaurant?.trim() || "Restaurante";
   const restaurantLabel = `o restaurante ${rawName}`;
   const token = meeting?.public_token;
-  const path = token ? presentationPath(token, lead.restaurant) : "";
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://propostassqv.lovable.app";
-  const proposalUrl = path ? `${origin}${path}` : "";
+  const proposalUrl = token ? publicProposalUrl(token, lead.restaurant) : "";
 
   // 1. Dados Financeiros Reais (sem valores fictícios)
   const hasRealRev = lead.monthly_revenue != null || (lead.avg_orders != null && lead.avg_ticket != null);
@@ -117,9 +117,27 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
 
     coldScriptText = `${p1}\n\n---\n\n${p2}\n\n---\n\n${p3}`;
     coldParts = [
-      { id: "cold_p1", label: "Parte 1 (Apresentação & Elogio)", text: p1, waUrl: leadWhatsAppUrl(lead.phone, p1) },
-      { id: "cold_p2", label: "Parte 2 (Canais & Oportunidade)", text: p2, waUrl: leadWhatsAppUrl(lead.phone, p2) },
-      { id: "cold_p3", label: "Parte 3 (Link & Pergunta)", text: p3, waUrl: leadWhatsAppUrl(lead.phone, p3) },
+      {
+        id: "cold_p1",
+        label: "Parte 1 (Apresentação & Elogio)",
+        text: p1,
+        includesLink: false,
+        waUrl: leadWhatsAppUrl(lead.phone, p1),
+      },
+      {
+        id: "cold_p2",
+        label: "Parte 2 (Canais & Oportunidade)",
+        text: p2,
+        includesLink: false,
+        waUrl: leadWhatsAppUrl(lead.phone, p2),
+      },
+      {
+        id: "cold_p3",
+        label: "Parte 3 (Link & Pergunta)",
+        text: p3,
+        includesLink: true,
+        waUrl: leadWhatsAppUrl(lead.phone, p3),
+      },
     ];
   } else {
     coldScriptText = proposalUrl
@@ -151,6 +169,7 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
       id: "cold",
       label: "1. Abordagem",
       text: coldScriptText,
+      includesLink: true,
       waUrl: leadWhatsAppUrl(lead.phone, coldParts ? coldParts[0]!.text : coldScriptText),
       ...(coldParts ? { parts: coldParts } : {}),
     },
@@ -158,24 +177,28 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
       id: "fu1",
       label: "2. Follow-up 1 (2 dias)",
       text: fu1Text,
+      includesLink: true,
       waUrl: leadWhatsAppUrl(lead.phone, fu1Text),
     },
     {
       id: "fu2",
       label: "3. Follow-up 2 (5 dias)",
       text: fu2Text,
+      includesLink: false,
       waUrl: leadWhatsAppUrl(lead.phone, fu2Text),
     },
     {
       id: "fu3",
       label: "4. Despedida (10 dias)",
       text: fu3Text,
+      includesLink: true,
       waUrl: leadWhatsAppUrl(lead.phone, fu3Text),
     },
     {
       id: "closing",
       label: "5. Fecho",
       text: closingText,
+      includesLink: true,
       waUrl: leadWhatsAppUrl(lead.phone, closingText),
     },
   ];
