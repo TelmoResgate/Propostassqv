@@ -1,3 +1,4 @@
+import { LeadTasksSection } from "@/components/lead/LeadTasksSection";
 import { AlertTriangle } from "lucide-react";
 import { LeadObjections, useLeadObjectionsCount } from "@/components/lead/LeadObjections";
 import { SalesIntelCard } from "@/components/lead/SalesIntelCard";
@@ -597,6 +598,7 @@ function LeadPage() {
             </div>
           </Card>
 
+          <LeadTasksSection lead={lead} />
           {/* Registo de Atividade */}
           <Card>
             <h2 className="font-semibold border-b border-border pb-3 mb-4">Registar Atividade</h2>
