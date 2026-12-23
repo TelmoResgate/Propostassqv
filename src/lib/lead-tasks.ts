@@ -191,3 +191,94 @@ export function suggestNextTask(
 
   return null;
 }
+
+export type TaskUrgency = "atrasada" | "hoje" | "breve" | "normal";
+
+export interface LeadTaskRow {
+  id: string;
+  lead_id: string;
+  track: TaskTrack;
+  channel: TaskChannel;
+  step_code: TaskStepCode;
+  title: string;
+  status: TaskStatus;
+  assigned_to: string | null;
+  due_at: string | null;
+  outcome: string | null;
+  notes: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export const OPEN_TASK_STATUSES: TaskStatus[] = ["por_fazer", "em_curso", "bloqueada"];
+
+export const STEP_ORDER: TaskStepCode[] = [
+  "fase1",
+  "email_2_1",
+  "wa_2_2",
+  "dm_2_3",
+  "fl1",
+  "fl2",
+  "fl3",
+  "decisao",
+  "outro",
+];
+
+/** Diferença em dias (inteiro) entre `dateStr` (YYYY-MM-DD) e `today` (YYYY-MM-DD). */
+export function daysUntilDate(dateStr: string | null, today = addBusinessAdjustedDays(new Date(), 0)): number | null {
+  if (!dateStr) return null;
+  const a = new Date(`${today}T00:00:00`);
+  const b = new Date(`${dateStr.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
+  return Math.round((b.getTime() - a.getTime()) / 86_400_000);
+}
+
+/** Classificação para o mapa de calor de urgência. */
+export function taskUrgency(
+  status: TaskStatus,
+  dueAt: string | null,
+  today = addBusinessAdjustedDays(new Date(), 0),
+): TaskUrgency {
+  if (!OPEN_TASK_STATUSES.includes(status) || !dueAt) return "normal";
+  const diff = daysUntilDate(dueAt, today);
+  if (diff === null) return "normal";
+  if (diff < 0) return "atrasada";
+  if (diff === 0) return "hoje";
+  if (diff <= 3) return "breve";
+  return "normal";
+}
+
+export const URGENCY_LABEL: Record<TaskUrgency, string> = {
+  atrasada: "Atrasada",
+  hoje: "Hoje",
+  breve: "≤ 3 dias",
+  normal: "Em dia",
+};
+
+export const URGENCY_BADGE: Record<TaskUrgency, string> = {
+  atrasada: "border-destructive/40 bg-destructive/15 text-destructive",
+  hoje: "border-warning/40 bg-warning/15 text-warning",
+  breve: "border-primary/40 bg-primary/15 text-primary",
+  normal: "border-border bg-muted text-muted-foreground",
+};
+
+export const URGENCY_BORDER: Record<TaskUrgency, string> = {
+  atrasada: "border-l-4 border-l-destructive",
+  hoje: "border-l-4 border-l-warning",
+  breve: "border-l-4 border-l-primary",
+  normal: "border-l-4 border-l-transparent",
+};
+
+/** Devolve a urgência mais alta de uma lista de tarefas abertas. */
+export function highestUrgency(
+  tasks: Pick<LeadTaskRow, "status" | "due_at">[],
+  today = addBusinessAdjustedDays(new Date(), 0),
+): TaskUrgency {
+  const rank: Record<TaskUrgency, number> = { atrasada: 3, hoje: 2, breve: 1, normal: 0 };
+  let best: TaskUrgency = "normal";
+  for (const t of tasks) {
+    const u = taskUrgency(t.status, t.due_at, today);
+    if (rank[u] > rank[best]) best = u;
+  }
+  return best;
+}
