@@ -78,7 +78,7 @@ export function linkStatus(expires: string | null, now = new Date()) {
   };
 }
 
-export const CANONICAL_ORIGIN = "https://propostas.sqv.pt";
+export const CANONICAL_ORIGIN = "https://propostassqv.lovable.app";
 
 export function publicProposalUrl(token: string, restaurant: string | null | undefined) {
   return `${CANONICAL_ORIGIN}${presentationPath(token, restaurant)}`;
