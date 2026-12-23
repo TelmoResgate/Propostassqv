@@ -62,7 +62,11 @@ export function addBusinessAdjustedDays(base: Date, days: number): string {
   return `${y}-${m}-${day}`;
 }
 
-export function isTaskOverdue(status: TaskStatus, dueAt: string | null, today = addBusinessAdjustedDays(new Date(), 0)): boolean {
+export function isTaskOverdue(
+  status: TaskStatus,
+  dueAt: string | null,
+  today = addBusinessAdjustedDays(new Date(), 0),
+): boolean {
   return (status === "por_fazer" || status === "em_curso" || status === "bloqueada") && !!dueAt && dueAt < today;
 }
 
@@ -103,25 +107,11 @@ export function suggestNextTask(
         due_at: addBusinessAdjustedDays(now, 0),
       };
     }
-    return {
-      track: "telmo",
-      channel: "whatsapp",
-      step_code: "wa_2_2",
-      title: "2.2 Enviar WhatsApp de 1.º contacto (sem email)",
-      assigned_to: TRACK_OWNERS.telmo,
-      due_at: addBusinessAdjustedDays(now, 0),
-    };
+    return null; // Sem email: 2.2 TELMO só é criada manualmente.
   }
 
   if (current.step_code === "email_2_1") {
-    return {
-      track: "telmo",
-      channel: "whatsapp",
-      step_code: "wa_2_2",
-      title: "2.2 Enviar WhatsApp de 1.º contacto",
-      assigned_to: TRACK_OWNERS.telmo,
-      due_at: addBusinessAdjustedDays(now, 1),
-    };
+    return null; // Após email: 2.2 TELMO só é criada manualmente.
   }
 
   if (current.step_code === "wa_2_2") {
