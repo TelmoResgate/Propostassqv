@@ -1,13 +1,26 @@
-import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus, Trash2, Upload, X } from "lucide-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { modulesQ, useMe, type Media, type ModuleRow } from "@/lib/queries";
+import { modulesQ, settingsQ, useMe, type Media, type ModuleRow } from "@/lib/queries";
+import { isHttpsUrl, parseVideoUrl, resolveVideoSource, uploadModuleMedia } from "@/lib/media-url";
 import { NEEDS, normalizeCalc } from "@/lib/sqv";
 import { btn, Card, Chips, Field, inputCls, PageHeader, TextInput, toggle } from "@/components/kit";
 import { ModuleSlide, type DeckData, type DeckModule, type StatItem } from "@/components/presentation/Slide";
+
+// Tipos locais: os tipos gerados do Supabase ainda não têm estas colunas (não editar types.ts à mão).
+type ModuleWithMedia = ModuleRow & {
+  preview_url?: string | null;
+  video_url?: string | null;
+  video_path?: string | null;
+};
+
+type SettingsWithReviewVideo = {
+  review_video_url?: string | null;
+  review_video_path?: string | null;
+};
 
 export const Route = createFileRoute("/_authenticated/biblioteca")({
   head: () => ({
@@ -90,17 +103,15 @@ function Biblioteca() {
                   </span>
                   <p className="text-xs uppercase tracking-wider text-primary truncate">{m.kicker}</p>
                 </div>
-                <p className="font-medium truncate mt-1">{m.title}</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <p className="font-medium truncate">{m.title}</p>
+                  {m.is_required && (
+                    <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                      Obrigatório
+                    </span>
+                  )}
+                </div>
                 {!m.active && <p className="text-xs text-muted-foreground">Inativo</p>}
-              </div>
-
-              <div className="flex items-center gap-2 mt-1">
-                <p className="font-medium truncate">{m.title}</p>
-                {m.is_required && (
-                  <span className="rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 text-[10px] font-semibold shrink-0">
-                    Obrigatório
-                  </span>
-                )}
               </div>
 
               {isAdmin && (
@@ -139,18 +150,22 @@ function Biblioteca() {
           </Card>
         )}
       </div>
+
+      <div className="mt-8">
+        <ReviewVideoCard canEdit={!!isAdmin} />
+      </div>
     </div>
   );
 }
 
 function Editor({ m, canEdit, onDone }: { m: ModuleRow; canEdit: boolean; onDone: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState(m);
+  const [f, setF] = useState<ModuleWithMedia>(m as ModuleWithMedia);
   const [media, setMedia] = useState<Media[]>((m.media as Media[]) ?? []);
   const [links, setLinks] = useState<Media[]>((m.links as Media[]) ?? []);
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   const [previewWithLeadData, setPreviewWithLeadData] = useState(false);
-  const set = <K extends keyof ModuleRow>(k: K, v: ModuleRow[K]) => setF({ ...f, [k]: v });
+  const set = <K extends keyof ModuleWithMedia>(k: K, v: ModuleWithMedia[K]) => setF({ ...f, [k]: v });
   const layout = (f.layout as DeckModule["layout"]) || "lista";
   const stats: StatItem[] = Array.isArray(f.stats) ? (f.stats as unknown as StatItem[]) : [];
   const setStats = (next: StatItem[]) => set("stats", next as unknown as ModuleRow["stats"]);
@@ -171,6 +186,9 @@ function Editor({ m, canEdit, onDone }: { m: ModuleRow; canEdit: boolean; onDone
     solucao: f.solucao,
     show_without_vat: f.show_without_vat,
     show_media: f.show_media,
+    preview_url: f.preview_url ?? null,
+    video_url: f.video_url ?? null,
+    video_path: f.video_path ?? null,
   };
   const sampleData: DeckData = {
     restaurant: "Restaurante Exemplo",
@@ -185,10 +203,27 @@ function Editor({ m, canEdit, onDone }: { m: ModuleRow; canEdit: boolean; onDone
     demoUrl: null,
   };
   const save = async () => {
+    const previewUrl = f.preview_url?.trim() || null;
+    const videoUrl = f.video_url?.trim() || null;
+    if (previewUrl && !isHttpsUrl(previewUrl)) {
+      toast.error("A imagem de pré-visualização tem de usar https://.");
+      return;
+    }
+    if (videoUrl && !parseVideoUrl(videoUrl)) {
+      toast.error("Use um link https:// de YouTube, Vimeo, Loom ou ficheiro .mp4/.webm.");
+      return;
+    }
     const { id, ...rest } = f;
     const { error } = await supabase
       .from("modules")
-      .update({ ...rest, media, links })
+      .update({
+        ...rest,
+        preview_url: previewUrl,
+        video_url: videoUrl,
+        video_path: f.video_path ?? null,
+        media,
+        links,
+      } as never)
       .eq("id", id);
     if (error) {
       toast.error(error.message);
@@ -392,50 +427,52 @@ function Editor({ m, canEdit, onDone }: { m: ModuleRow; canEdit: boolean; onDone
               checked={f.show_media ?? false}
               onChange={(e) => set("show_media", e.target.checked)}
             />{" "}
-            {/* Configuração para o ecrã de checklist da proposta */}
-            {!f.is_required && (
-              <div className="rounded-xl border border-border bg-card/60 p-4 space-y-4">
-                <div>
-                  <p className="text-sm font-semibold">Checklist de Abertura da Lead</p>
-                  <p className="text-xs text-muted-foreground">
-                    Como este módulo surge no ecrã de personalização inicial quando a lead escolhe o que quer ver.
-                  </p>
-                </div>
-
-                <Field label="Título focado no ganho / dor (opcional — usa o título do módulo se vazio)">
-                  <TextInput
-                    value={f.checklist_title ?? ""}
-                    placeholder="Ex.: Reservas diretas sem TheFork e sem comissões"
-                    onChange={(v) => set("checklist_title", v.trim() ? v : null)}
-                  />
-                </Field>
-
-                <Field label="Tempo estimado de leitura (segundos, por defeito 40s)">
-                  <TextInput
-                    type="number"
-                    value={String(f.estimated_seconds ?? 40)}
-                    placeholder="40"
-                    onChange={(v) => set("estimated_seconds", parseInt(v, 10) || 40)}
-                  />
-                </Field>
-
-                {/* Pré-visualização ao vivo */}
-                <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-primary">
-                    Pré-visualização do cartão da lead
-                  </p>
-                  <div className="mt-1.5 flex items-center justify-between gap-3">
-                    <span className="text-sm font-medium">{f.checklist_title?.trim() || f.title}</span>
-                    <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary shrink-0">
-                      ~{f.estimated_seconds ?? 40}s
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
             Apresentar multimédia neste layout
           </label>
         </div>
+
+        {/* Configuração para o ecrã de checklist da proposta (fora do <label>, para não alterar show_media ao clicar) */}
+        {!f.is_required && (
+          <div className="space-y-4 rounded-xl border border-border bg-card/60 p-4">
+            <div>
+              <p className="text-sm font-semibold">Checklist de Abertura da Lead</p>
+              <p className="text-xs text-muted-foreground">
+                Como este módulo surge no ecrã de personalização inicial quando a lead escolhe o que quer ver.
+              </p>
+            </div>
+
+            <Field label="Título focado no ganho / dor (opcional — usa o título do módulo se vazio)">
+              <TextInput
+                value={f.checklist_title ?? ""}
+                placeholder="Ex.: Reservas diretas sem TheFork e sem comissões"
+                onChange={(v) => set("checklist_title", v.trim() ? v : null)}
+              />
+            </Field>
+
+            <Field label="Tempo estimado de leitura (segundos, por defeito 40s)">
+              <TextInput
+                type="number"
+                value={String(f.estimated_seconds ?? 40)}
+                placeholder="40"
+                onChange={(v) => set("estimated_seconds", parseInt(v, 10) || 40)}
+              />
+            </Field>
+
+            {/* Pré-visualização ao vivo */}
+            <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-primary">
+                Pré-visualização do cartão da lead
+              </p>
+              <div className="mt-1.5 flex items-center justify-between gap-3">
+                <span className="text-sm font-medium">{f.checklist_title?.trim() || f.title}</span>
+                <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                  ~{f.estimated_seconds ?? 40}s
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
         <Field label="Necessidades que resolve (para recomendação)">
           <Chips options={[...NEEDS]} selected={f.needs} onToggle={(v) => set("needs", toggle(f.needs, v))} />
         </Field>
@@ -446,6 +483,16 @@ function Editor({ m, canEdit, onDone }: { m: ModuleRow; canEdit: boolean; onDone
             onToggle={(v) => set("compatible_plans", toggle(f.compatible_plans, v))}
           />
         </Field>
+
+        <ModuleMediaFields
+          moduleId={f.id}
+          previewUrl={f.preview_url ?? null}
+          videoUrl={f.video_url ?? null}
+          videoPath={f.video_path ?? null}
+          onPreviewChange={(url) => setF((prev) => ({ ...prev, preview_url: url }))}
+          onVideoChange={(url, path) => setF((prev) => ({ ...prev, video_url: url, video_path: path }))}
+        />
+
         <MediaList
           title="Imagens e vídeos (URL de captura de ecrã, YouTube, Vimeo ou MP4)"
           items={media}
@@ -581,5 +628,311 @@ function MediaList({
         </button>
       </div>
     </Field>
+  );
+}
+
+function ModuleMediaFields({
+  moduleId,
+  previewUrl,
+  videoUrl,
+  videoPath,
+  onPreviewChange,
+  onVideoChange,
+}: {
+  moduleId: string;
+  previewUrl: string | null;
+  videoUrl: string | null;
+  videoPath: string | null;
+  onPreviewChange: (url: string | null) => void;
+  onVideoChange: (url: string | null, path: string | null) => void;
+}) {
+  const [uploadingPreview, setUploadingPreview] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const previewInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const parsedVideo = resolveVideoSource(videoUrl, videoPath);
+
+  const handlePreviewFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingPreview(true);
+    try {
+      const { publicUrl } = await uploadModuleMedia(file, `previews/${moduleId}`, "image");
+      if (publicUrl) onPreviewChange(publicUrl);
+      toast.success("Imagem carregada. Clique em Guardar para gravar no módulo.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao carregar imagem.");
+    } finally {
+      setUploadingPreview(false);
+    }
+  };
+
+  const handleVideoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingVideo(true);
+    try {
+      const { path } = await uploadModuleMedia(file, `videos/${moduleId}`, "video");
+      onVideoChange(null, path);
+      toast.success("Vídeo carregado. Clique em Guardar para gravar no módulo.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao carregar vídeo.");
+    } finally {
+      setUploadingVideo(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5 rounded-xl border border-border bg-card/60 p-4">
+      <div>
+        <p className="text-sm font-semibold">Pré-visualização e Vídeo do Módulo</p>
+        <p className="text-xs text-muted-foreground">
+          Opcional. Aceita apenas https://, embeds de YouTube/Vimeo/Loom ou ficheiros até 50 MB.
+        </p>
+      </div>
+
+      {/* Imagem de pré-visualização */}
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-foreground">Imagem de pré-visualização (PNG, JPEG ou WebP)</p>
+        <div className="flex flex-wrap gap-2">
+          <input
+            className={`${inputCls} min-w-[220px] flex-1`}
+            placeholder="https://... (ou carregue ficheiro)"
+            value={previewUrl ?? ""}
+            onChange={(e) => onPreviewChange(e.target.value || null)}
+          />
+          <input
+            ref={previewInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={handlePreviewFile}
+          />
+          <button
+            type="button"
+            disabled={uploadingPreview}
+            onClick={() => previewInputRef.current?.click()}
+            className={btn.ghost}
+          >
+            <Upload className="h-4 w-4" />
+            {uploadingPreview ? "A carregar..." : previewUrl ? "Substituir" : "Carregar imagem"}
+          </button>
+          {previewUrl && (
+            <button type="button" onClick={() => onPreviewChange(null)} className={btn.danger}>
+              <X className="h-4 w-4" /> Remover
+            </button>
+          )}
+        </div>
+        {previewUrl && isHttpsUrl(previewUrl) && (
+          <img
+            src={previewUrl}
+            alt="Pré-visualização do módulo"
+            className="h-32 w-auto rounded-lg border border-border object-cover"
+          />
+        )}
+        {previewUrl && !isHttpsUrl(previewUrl) && (
+          <p className="text-xs text-destructive">URL inválido: use apenas https://.</p>
+        )}
+      </div>
+
+      {/* Vídeo do módulo */}
+      <div className="space-y-2 border-t border-border/60 pt-4">
+        <p className="text-xs font-medium text-foreground">
+          Vídeo do módulo (YouTube, Vimeo, Loom, link .mp4/.webm ou ficheiro até 50 MB)
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <input
+            className={`${inputCls} min-w-[220px] flex-1`}
+            placeholder="https://youtube.com/... | https://vimeo.com/... | https://loom.com/... | .mp4"
+            value={videoUrl ?? ""}
+            onChange={(e) => onVideoChange(e.target.value || null, null)}
+          />
+          <input
+            ref={videoInputRef}
+            type="file"
+            accept="video/mp4,video/webm"
+            className="hidden"
+            onChange={handleVideoFile}
+          />
+          <button
+            type="button"
+            disabled={uploadingVideo}
+            onClick={() => videoInputRef.current?.click()}
+            className={btn.ghost}
+          >
+            <Upload className="h-4 w-4" />
+            {uploadingVideo ? "A carregar..." : videoUrl || videoPath ? "Substituir" : "Carregar vídeo"}
+          </button>
+          {(videoUrl || videoPath) && (
+            <button type="button" onClick={() => onVideoChange(null, null)} className={btn.danger}>
+              <X className="h-4 w-4" /> Remover
+            </button>
+          )}
+        </div>
+
+        {videoPath && <p className="text-xs text-muted-foreground">Ficheiro carregado: {videoPath}</p>}
+
+        {parsedVideo?.kind === "embed" && (
+          <div className="aspect-video max-w-md overflow-hidden rounded-lg border border-border bg-black">
+            <iframe
+              src={parsedVideo.src}
+              title="Pré-visualização do vídeo"
+              className="h-full w-full"
+              allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          </div>
+        )}
+        {parsedVideo?.kind === "file" && (
+          <video
+            src={parsedVideo.src}
+            controls
+            playsInline
+            preload="metadata"
+            className="max-h-56 w-full max-w-md rounded-lg border border-border bg-black"
+          />
+        )}
+        {videoUrl && !videoPath && !parsedVideo && (
+          <p className="text-xs text-destructive">
+            Link não reconhecido. Use apenas https:// de YouTube, Vimeo, Loom ou .mp4/.webm.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ReviewVideoCard({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient();
+  const settings = useQuery(settingsQ).data as unknown as SettingsWithReviewVideo | undefined;
+  const [urlDraft, setUrlDraft] = useState<string | null>(null);
+  const [pathDraft, setPathDraft] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const videoUrl = dirty ? urlDraft : (settings?.review_video_url ?? null);
+  const videoPath = dirty ? pathDraft : (settings?.review_video_path ?? null);
+  const parsed = resolveVideoSource(videoUrl, videoPath);
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploading(true);
+    try {
+      const { path } = await uploadModuleMedia(file, "review", "video");
+      setUrlDraft(null);
+      setPathDraft(path);
+      setDirty(true);
+      toast.success("Vídeo carregado. Clique em Guardar vídeo geral.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao carregar vídeo.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const save = async () => {
+    const cleanUrl = videoUrl?.trim() || null;
+    if (cleanUrl && !parseVideoUrl(cleanUrl)) {
+      toast.error("Use um link https:// de YouTube, Vimeo, Loom ou .mp4/.webm.");
+      return;
+    }
+    const { error } = await supabase
+      .from("app_settings")
+      .update({ review_video_url: cleanUrl, review_video_path: videoPath ?? null } as never)
+      .eq("id", 1);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setDirty(false);
+    qc.invalidateQueries({ queryKey: settingsQ.queryKey });
+    toast.success("Vídeo geral da revisão final guardado.");
+  };
+
+  return (
+    <Card>
+      <fieldset disabled={!canEdit} className="space-y-3">
+        <div>
+          <h3 className="font-display text-lg font-bold">Vídeo geral da revisão final</h3>
+          <p className="text-xs text-muted-foreground">
+            Opcional. Aparece no separador «Ficou por ver», antes do orçamento (YouTube, Vimeo, Loom, .mp4/.webm ou
+            upload até 50 MB).
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <input
+            className={`${inputCls} min-w-[240px] flex-1`}
+            placeholder="https://youtube.com/... | https://vimeo.com/... | https://loom.com/... | .mp4"
+            value={videoUrl ?? ""}
+            onChange={(e) => {
+              setUrlDraft(e.target.value || null);
+              setPathDraft(null);
+              setDirty(true);
+            }}
+          />
+          <input ref={inputRef} type="file" accept="video/mp4,video/webm" className="hidden" onChange={handleFile} />
+          <button type="button" disabled={uploading} onClick={() => inputRef.current?.click()} className={btn.ghost}>
+            <Upload className="h-4 w-4" />
+            {uploading ? "A carregar..." : videoUrl || videoPath ? "Substituir" : "Carregar vídeo"}
+          </button>
+          {(videoUrl || videoPath) && (
+            <button
+              type="button"
+              onClick={() => {
+                setUrlDraft(null);
+                setPathDraft(null);
+                setDirty(true);
+              }}
+              className={btn.danger}
+            >
+              <X className="h-4 w-4" /> Remover
+            </button>
+          )}
+        </div>
+
+        {videoPath && <p className="text-xs text-muted-foreground">Ficheiro carregado: {videoPath}</p>}
+
+        {parsed?.kind === "embed" && (
+          <div className="aspect-video max-w-md overflow-hidden rounded-lg border border-border bg-black">
+            <iframe
+              src={parsed.src}
+              title="Vídeo geral da revisão final"
+              className="h-full w-full"
+              allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          </div>
+        )}
+        {parsed?.kind === "file" && (
+          <video
+            src={parsed.src}
+            controls
+            playsInline
+            preload="metadata"
+            className="max-h-56 w-full max-w-md rounded-lg border border-border bg-black"
+          />
+        )}
+        {videoUrl && !videoPath && !parsed && (
+          <p className="text-xs text-destructive">
+            Link não reconhecido. Use apenas https:// de YouTube, Vimeo, Loom ou .mp4/.webm.
+          </p>
+        )}
+
+        {canEdit && (
+          <div className="flex justify-end pt-2">
+            <button type="button" onClick={save} className={btn.primary}>
+              Guardar vídeo geral
+            </button>
+          </div>
+        )}
+      </fieldset>
+    </Card>
   );
 }
