@@ -98,6 +98,8 @@ export function PresentationViewer({
   // What she chose to see or to be about is applied here first, so the roteiro follows at once.
   const [localAnswers, setLocalAnswers] = useState<Answers>({});
   const [indexModalOpen, setIndexModalOpen] = useState(false);
+  // Marca que o índice fechou por navegação (e não por Esc/X), para repor o scroll no topo.
+  const indexNavigatedRef = useRef(false);
 
   const {
     data: shared,
@@ -242,6 +244,7 @@ export function PresentationViewer({
     if (!answer) return;
     answer(moduleViewPatch(moduleId, true));
     setSelected(moduleId);
+    indexNavigatedRef.current = true;
     setIndexModalOpen(false);
   };
 
@@ -434,7 +437,16 @@ export function PresentationViewer({
                 </span>
               </button>
             </DialogTrigger>
-            <DialogContent className="max-h-[85vh] w-full max-w-md overflow-hidden p-0 sm:max-w-lg">
+            <DialogContent
+              className="max-h-[85vh] w-full max-w-md overflow-hidden p-0 sm:max-w-lg"
+              onCloseAutoFocus={(event) => {
+                // Esc / X: mantém o comportamento normal de foco. Navegação: não devolve o foco ao rodapé.
+                if (!indexNavigatedRef.current) return;
+                event.preventDefault();
+                indexNavigatedRef.current = false;
+                window.scrollTo({ top: 0, behavior: "instant" });
+              }}
+            >
               <DialogHeader className="border-b border-border p-5 pb-4">
                 <DialogTitle className="text-base font-bold text-foreground">Índice da Apresentação</DialogTitle>
                 <p className="text-xs text-muted-foreground">
@@ -450,6 +462,7 @@ export function PresentationViewer({
                   size="sm"
                   className="w-full font-semibold"
                   onClick={() => {
+                    indexNavigatedRef.current = true;
                     go(0);
                     setIndexModalOpen(false);
                   }}
@@ -460,6 +473,7 @@ export function PresentationViewer({
                   <button
                     type="button"
                     onClick={() => {
+                      indexNavigatedRef.current = true;
                       setIndexModalOpen(false);
                       onReviewCover();
                     }}
@@ -507,6 +521,7 @@ export function PresentationViewer({
                       type="button"
                       disabled={!isAccessible}
                       onClick={() => {
+                        indexNavigatedRef.current = true;
                         go(position);
                         setIndexModalOpen(false);
                       }}
