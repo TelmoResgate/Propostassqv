@@ -11,7 +11,8 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
   const intel = computeSalesIntel(lead, proposal);
   const [linkExpired, setLinkExpired] = useState(() => !!proposal && linkStatus(proposal.token_expires_at).expired);
   const missingProposal = !proposal?.public_token;
-  const unconfirmed = !!proposal?.selected_plan && !normalizeCalc(proposal.calc as Calc | null).confirmed;
+  const unconfirmed =
+    !!proposal?.selected_plan && !normalizeCalc(proposal?.calc as Partial<Calc> | undefined).confirmed;
 
   const linkBlocked = missingProposal || linkExpired || unconfirmed;
   const blockReason = missingProposal
