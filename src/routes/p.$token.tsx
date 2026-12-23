@@ -35,6 +35,9 @@ export const Route = createFileRoute("/p/$token")({
 
     if (image) {
       meta.push({ property: "og:image", content: image }, { name: "twitter:image", content: image });
+      if (loaderData?.imageType) meta.push({ property: "og:image:type", content: loaderData.imageType });
+      if (loaderData?.imageWidth) meta.push({ property: "og:image:width", content: String(loaderData.imageWidth) });
+      if (loaderData?.imageHeight) meta.push({ property: "og:image:height", content: String(loaderData.imageHeight) });
     }
 
     return { meta };
