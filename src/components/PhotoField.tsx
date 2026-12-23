@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { generateOgImage, uploadOgImage } from "@/lib/src/lib/og-image";
+import { generateOgImage, uploadOgImage } from "@/lib/og-image";
 
 async function compressImageToWebp(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
