@@ -13,6 +13,16 @@ import {
   User,
   MapPin,
   TriangleAlert,
+  taskUrgency,
+  URGENCY_BADGE,
+  URGENCY_BORDER,
+  URGENCY_LABEL,
+  highestUrgency,
+  STEP_LABEL,
+  type,
+  LeadTaskRow,
+  ChevronDown,
+  lucide-react,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +41,24 @@ import { computeSalesIntel } from "@/lib/sales-intel";
 import type { Lead, Meeting } from "@/lib/queries";
 
 type Signal = { lead_id: string; last_at: string | null; reactivated_at: string | null };
-type Props = { leads: Lead[]; meetings: Meeting[]; signals: Signal[]; pendingId: string | null; onMove: (lead: Lead, status: string) => void };
+type Props = {
+  leads: Lead[];
+  meetings: Meeting[];
+  signals: Signal[];
+  tasksByLead?: Map<string, LeadTaskRow[]>;
+  pendingId: string | null;
+  onMove: (lead: Lead, status: string) => void;
+};
+
+interface LeadCardProps {
+  lead: Lead;
+  meeting: Meeting | null | undefined;
+  hot?: boolean;
+  tasks?: LeadTaskRow[];
+  onMove: (lead: Lead, status: string) => void;
+  pending?: boolean;
+}
+
 
 interface LeadCardProps {
   lead: Lead;

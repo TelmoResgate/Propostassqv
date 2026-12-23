@@ -22,6 +22,7 @@ import { Route as AuthenticatedObjecoesRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedPlanosRouteImport } from './routes/_authenticated/planos'
 import { Route as AuthenticatedPrioridadesRouteImport } from './routes/_authenticated/prioridades'
 import { Route as AuthenticatedReunioesRouteImport } from './routes/_authenticated/reunioes'
+import { Route as AuthenticatedTarefasRouteImport } from './routes/_authenticated/tarefas'
 import { Route as ApiProposalChatRouteImport } from './routes/api/proposal-chat'
 import { Route as PTokenRouteImport } from './routes/p.$token'
 import { Route as AuthenticatedLeadsIndexRouteImport } from './routes/_authenticated/leads.index'
@@ -98,6 +99,11 @@ const AuthenticatedReunioesRoute = AuthenticatedReunioesRouteImport.update({
   path: '/reunioes',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTarefasRoute = AuthenticatedTarefasRouteImport.update({
+  id: '/tarefas',
+  path: '/tarefas',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const ApiProposalChatRoute = ApiProposalChatRouteImport.update({
   id: '/api/proposal-chat',
   path: '/api/proposal-chat',
@@ -150,6 +156,7 @@ export interface FileRoutesByFullPath {
   '/planos': typeof AuthenticatedPlanosRoute
   '/prioridades': typeof AuthenticatedPrioridadesRoute
   '/reunioes': typeof AuthenticatedReunioesRoute
+  '/tarefas': typeof AuthenticatedTarefasRoute
   '/api/proposal-chat': typeof ApiProposalChatRoute
   '/p/$token': typeof PTokenRoute
   '/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
@@ -171,6 +178,7 @@ export interface FileRoutesByTo {
   '/planos': typeof AuthenticatedPlanosRoute
   '/prioridades': typeof AuthenticatedPrioridadesRoute
   '/reunioes': typeof AuthenticatedReunioesRoute
+  '/tarefas': typeof AuthenticatedTarefasRoute
   '/api/proposal-chat': typeof ApiProposalChatRoute
   '/p/$token': typeof PTokenRoute
   '/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/_authenticated/planos': typeof AuthenticatedPlanosRoute
   '/_authenticated/prioridades': typeof AuthenticatedPrioridadesRoute
   '/_authenticated/reunioes': typeof AuthenticatedReunioesRoute
+  '/_authenticated/tarefas': typeof AuthenticatedTarefasRoute
   '/api/proposal-chat': typeof ApiProposalChatRoute
   '/p/$token': typeof PTokenRoute
   '/_authenticated/leads/$leadId': typeof AuthenticatedLeadsLeadIdRoute
@@ -217,6 +226,7 @@ export interface FileRouteTypes {
     | '/planos'
     | '/prioridades'
     | '/reunioes'
+    | '/tarefas'
     | '/api/proposal-chat'
     | '/p/$token'
     | '/leads/$leadId'
@@ -238,6 +248,7 @@ export interface FileRouteTypes {
     | '/planos'
     | '/prioridades'
     | '/reunioes'
+    | '/tarefas'
     | '/api/proposal-chat'
     | '/p/$token'
     | '/leads/$leadId'
@@ -260,6 +271,7 @@ export interface FileRouteTypes {
     | '/_authenticated/planos'
     | '/_authenticated/prioridades'
     | '/_authenticated/reunioes'
+    | '/_authenticated/tarefas'
     | '/api/proposal-chat'
     | '/p/$token'
     | '/_authenticated/leads/$leadId'
@@ -371,6 +383,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReunioesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/tarefas': {
+      id: '/_authenticated/tarefas'
+      path: '/tarefas'
+      fullPath: '/tarefas'
+      preLoaderRoute: typeof AuthenticatedTarefasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/api/proposal-chat': {
       id: '/api/proposal-chat'
       path: '/api/proposal-chat'
@@ -434,6 +453,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPlanosRoute: typeof AuthenticatedPlanosRoute
   AuthenticatedPrioridadesRoute: typeof AuthenticatedPrioridadesRoute
   AuthenticatedReunioesRoute: typeof AuthenticatedReunioesRoute
+  AuthenticatedTarefasRoute: typeof AuthenticatedTarefasRoute
   AuthenticatedLeadsLeadIdRoute: typeof AuthenticatedLeadsLeadIdRoute
   AuthenticatedPrepararLeadIdRoute: typeof AuthenticatedPrepararLeadIdRoute
   AuthenticatedReuniaoMeetingIdRoute: typeof AuthenticatedReuniaoMeetingIdRoute
@@ -451,6 +471,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPlanosRoute: AuthenticatedPlanosRoute,
   AuthenticatedPrioridadesRoute: AuthenticatedPrioridadesRoute,
   AuthenticatedReunioesRoute: AuthenticatedReunioesRoute,
+  AuthenticatedTarefasRoute: AuthenticatedTarefasRoute,
   AuthenticatedLeadsLeadIdRoute: AuthenticatedLeadsLeadIdRoute,
   AuthenticatedPrepararLeadIdRoute: AuthenticatedPrepararLeadIdRoute,
   AuthenticatedReuniaoMeetingIdRoute: AuthenticatedReuniaoMeetingIdRoute,
