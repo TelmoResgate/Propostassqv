@@ -11,6 +11,15 @@ import { Button } from "@/components/ui/button";
 import { LEAD_STATUSES, statusLabel } from "@/lib/sqv";
 import { Card, inputCls, PageHeader, StatusPill, fmtDate } from "@/components/kit";
 import { RESEARCH_KEY, type LeadResearch } from "@/lib/research";
+import {
+  OPEN_TASK_STATUSES,
+  STEP_LABEL,
+  STEP_ORDER,
+  highestUrgency,
+  type LeadTaskRow,
+  type TaskStepCode,
+  type TaskUrgency,
+} from "@/lib/lead-tasks";
 
 export const Route = createFileRoute("/_authenticated/leads/")({
   loader: async ({ context }) => {
@@ -94,6 +103,56 @@ function Leads() {
   });
   const escalated = useMemo(() => new Set(escalatedIds), [escalatedIds]);
 
+  // Tarefas de follow-up abertas, agrupadas por lead
+  const [stepFilter, setStepFilter] = useState<TaskStepCode | "">("");
+  const [urgencyFilter, setUrgencyFilter] = useState<TaskUrgency | "">("");
+
+  const { data: openTasks = [] } = useQuery({
+    queryKey: ["lead-tasks-open"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("lead_tasks")
+        .select("*")
+        .in("status", OPEN_TASK_STATUSES)
+        .order("due_at", { ascending: true, nullsFirst: false })
+        .limit(1000);
+      if (error) throw error;
+      return (data ?? []) as LeadTaskRow[];
+    },
+  });
+
+  const tasksByLead = useMemo(() => {
+    const map = new Map<string, LeadTaskRow[]>();
+    for (const t of openTasks) {
+      const arr = map.get(t.lead_id);
+      if (arr) arr.push(t);
+      else map.set(t.lead_id, [t]);
+    }
+    return map;
+  }, [openTasks]);
+
+  const urgencyCounts = useMemo(() => {
+    let atrasada = 0;
+    let hoje = 0;
+    let breve = 0;
+    for (const tasks of tasksByLead.values()) {
+      const u = highestUrgency(tasks);
+      if (u === "atrasada") atrasada += 1;
+      else if (u === "hoje") hoje += 1;
+      else if (u === "breve") breve += 1;
+    }
+    return { atrasada, hoje, breve };
+  }, [tasksByLead]);
+
+  const stepLeadCounts = useMemo(() => {
+    const map = new Map<TaskStepCode, number>();
+    for (const tasks of tasksByLead.values()) {
+      const seen = new Set(tasks.map((t) => t.step_code));
+      for (const s of seen) map.set(s, (map.get(s) ?? 0) + 1);
+    }
+    return map;
+  }, [tasksByLead]);
+
   const [view, setView] = useState<"board" | "table">("board");
   useEffect(() => {
     try {
@@ -152,7 +211,7 @@ function Leads() {
   const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).length, [scopedLeads]);
   const countEscalate = useMemo(() => scopedLeads.filter((l) => escalated.has(l.id)).length, [scopedLeads, escalated]);
 
-  // Filtro cumulativo: pesquisa + estado + comercial + chips de auditoria
+  // Filtro cumulativo: pesquisa + estado + comercial + chips de auditoria + tarefas
   const list = leads.filter((l) => {
     if (st && l.status !== st) return false;
     if (ownerFilter && l.owner_id !== ownerFilter) return false;
@@ -165,6 +224,9 @@ function Leads() {
     if (audit.includes("no_email") && hasEmail(l)) return false;
     if (audit.includes("no_phone") && hasPhone(l)) return false;
     if (audit.includes("escalate") && !escalated.has(l.id)) return false;
+    const lt = tasksByLead.get(l.id) ?? [];
+    if (stepFilter && !lt.some((t) => t.step_code === stepFilter)) return false;
+    if (urgencyFilter && (lt.length === 0 || highestUrgency(lt) !== urgencyFilter)) return false;
     return true;
   });
 
@@ -241,6 +303,7 @@ function Leads() {
                 void queryClient.invalidateQueries({ queryKey: engagementQ.queryKey });
                 void queryClient.invalidateQueries({ queryKey: meetingsQ.queryKey });
                 void queryClient.invalidateQueries({ queryKey: ["leads_escalated"] });
+                void queryClient.invalidateQueries({ queryKey: ["lead-tasks-open"] });
               }}
             >
               <RefreshCw />
@@ -293,7 +356,7 @@ function Leads() {
       </div>
 
       {/* Chips de Auditoria Rápida */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground mr-1">Auditoria:</span>
         <Button
           type="button"
@@ -359,11 +422,74 @@ function Leads() {
         )}
       </div>
 
+      {/* Contadores clicáveis de tarefas: urgência e fase */}
+      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground mr-1">Tarefas:</span>
+        <Button
+          type="button"
+          size="sm"
+          className="h-7 text-xs"
+          variant={urgencyFilter === "atrasada" ? "default" : "outline"}
+          aria-pressed={urgencyFilter === "atrasada"}
+          onClick={() => setUrgencyFilter((p) => (p === "atrasada" ? "" : "atrasada"))}
+        >
+          Atrasadas ({urgencyCounts.atrasada})
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className="h-7 text-xs"
+          variant={urgencyFilter === "hoje" ? "default" : "outline"}
+          aria-pressed={urgencyFilter === "hoje"}
+          onClick={() => setUrgencyFilter((p) => (p === "hoje" ? "" : "hoje"))}
+        >
+          Hoje ({urgencyCounts.hoje})
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className="h-7 text-xs"
+          variant={urgencyFilter === "breve" ? "default" : "outline"}
+          aria-pressed={urgencyFilter === "breve"}
+          onClick={() => setUrgencyFilter((p) => (p === "breve" ? "" : "breve"))}
+        >
+          ≤ 3 dias ({urgencyCounts.breve})
+        </Button>
+        {STEP_ORDER.filter((c) => (stepLeadCounts.get(c) ?? 0) > 0).map((c) => (
+          <Button
+            key={c}
+            type="button"
+            size="sm"
+            className="h-7 text-xs"
+            variant={stepFilter === c ? "default" : "outline"}
+            aria-pressed={stepFilter === c}
+            onClick={() => setStepFilter((p) => (p === c ? "" : c))}
+          >
+            {STEP_LABEL[c]} ({stepLeadCounts.get(c) ?? 0})
+          </Button>
+        ))}
+        {(stepFilter || urgencyFilter) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs text-muted-foreground"
+            onClick={() => {
+              setStepFilter("");
+              setUrgencyFilter("");
+            }}
+          >
+            <X className="mr-1 h-3 w-3" /> Limpar
+          </Button>
+        )}
+      </div>
+
       {view === "board" ? (
         <LeadBoard
           leads={list}
           meetings={meetings}
           signals={signals}
+          tasksByLead={tasksByLead}
           pendingId={change.isPending ? change.variables.lead.id : null}
           onMove={(lead, status) => {
             if (!change.isPending) change.mutate({ lead, status });
