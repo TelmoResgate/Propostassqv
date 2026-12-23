@@ -1,5 +1,6 @@
 export type LeadResearch = {
   photo_url?: string | null;
+  og_image_url?: string | null;
   photo_focus?: { x: number; y: number } | null;
   liked?: string | null;
   seen?: string[];
