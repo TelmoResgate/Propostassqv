@@ -67,6 +67,8 @@ export type Database = {
           id: number
           max_discount: number
           register_url: string
+          review_video_path: string | null
+          review_video_url: string | null
           vat_rate: number
         }
         ComputedFields: never
@@ -76,6 +78,8 @@ export type Database = {
           id?: number
           max_discount?: number
           register_url?: string
+          review_video_path?: string | null
+          review_video_url?: string | null
           vat_rate?: number
         }
         Update: {
@@ -84,6 +88,8 @@ export type Database = {
           id?: number
           max_discount?: number
           register_url?: string
+          review_video_path?: string | null
+          review_video_url?: string | null
           vat_rate?: number
         }
         Relationships: []
@@ -391,12 +397,15 @@ export type Database = {
           links: NonNullable<Json>
           media: NonNullable<Json>
           needs: string[]
+          preview_url: string | null
           show_media: boolean | null
           show_without_vat: boolean | null
           solucao: string[] | null
           sort: number
           stats: Json | null
           title: string
+          video_path: string | null
+          video_url: string | null
         }
         ComputedFields: never
         Insert: {
@@ -416,12 +425,15 @@ export type Database = {
           links?: NonNullable<Json>
           media?: NonNullable<Json>
           needs?: string[]
+          preview_url?: string | null
           show_media?: boolean | null
           show_without_vat?: boolean | null
           solucao?: string[] | null
           sort?: number
           stats?: Json | null
           title: string
+          video_path?: string | null
+          video_url?: string | null
         }
         Update: {
           active?: boolean
@@ -440,12 +452,15 @@ export type Database = {
           links?: NonNullable<Json>
           media?: NonNullable<Json>
           needs?: string[]
+          preview_url?: string | null
           show_media?: boolean | null
           show_without_vat?: boolean | null
           solucao?: string[] | null
           sort?: number
           stats?: Json | null
           title?: string
+          video_path?: string | null
+          video_url?: string | null
         }
         Relationships: []
       }
