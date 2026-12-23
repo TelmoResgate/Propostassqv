@@ -5,12 +5,20 @@ import { Card, btn } from "@/components/kit";
 import { computeSalesIntel, type SalesScript } from "@/lib/sales-intel";
 import { leadWhatsAppUrl, linkStatus, reactivateProposalLink } from "@/lib/presentation-link";
 import type { Lead, Meeting } from "@/lib/queries";
+import { normalizeCalc, type Calc } from "@/lib/sqv";
 
 export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeting | null | undefined }) {
   const intel = computeSalesIntel(lead, proposal);
-  const [linkExpired, setLinkExpired] = useState(
-    () => !!proposal && linkStatus(proposal.token_expires_at).expired,
-  );
+  const [linkExpired, setLinkExpired] = useState(() => !!proposal && linkStatus(proposal.token_expires_at).expired);
+  const missingProposal = !proposal?.public_token;
+  const unconfirmed = !!proposal?.selected_plan && !normalizeCalc(proposal.calc as Calc | null).confirmed;
+
+  const linkBlocked = missingProposal || linkExpired || unconfirmed;
+  const blockReason = missingProposal
+    ? "Ainda não existe proposta ativa para esta lead — prepara a apresentação antes de partilhar o link."
+    : linkExpired
+      ? "Link da proposta expirado. Os guiões com link estão bloqueados."
+      : "Orçamento por confirmar. Os guiões com link estão bloqueados.";
   const [reactivating, setReactivating] = useState(false);
   const [activeTab, setActiveTab] = useState<SalesScript["id"]>("cold");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -20,10 +28,9 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
 
   const activeScript = intel.scripts.find((s) => s.id === activeTab) || intel.scripts[0]!;
 
-  const handleCopyText = (id: string, text: string) => {
-    const script = intel.scripts.find((s) => s.id === id);
-    if (linkExpired && script?.includesLink) {
-      toast.error("Link expirado. Reativa o link antes de enviar este guião.");
+  const handleCopyText = (id: string, text: string, includesLink: boolean) => {
+    if (linkBlocked && includesLink) {
+      toast.error(blockReason);
       return;
     }
     navigator.clipboard.writeText(text);
@@ -48,16 +55,17 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
         </span>
       </div>
 
-      {linkExpired && proposal ? (
+      {linkBlocked ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-          <span>Link da proposta expirado. Os guiões com link estão bloqueados.</span>
+          <span>{blockReason}</span>
           <button
             type="button"
             disabled={reactivating}
-            className="rounded border px-2 py-1 disabled:opacity-50"
+            className={linkExpired && proposal ? "rounded border px-2 py-1 disabled:opacity-50" : "hidden"}
             onClick={async () => {
               setReactivating(true);
               try {
+                if (!proposal) return;
                 await reactivateProposalLink(proposal.id);
                 setLinkExpired(false);
                 toast.success("Link reativado por mais 7 dias (mesmo token).");
@@ -127,7 +135,7 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
                     <span className="text-[11px] font-semibold text-primary">{part.label}</span>
                     <button
                       type="button"
-                      onClick={() => handleCopyText(part.id, currentText)}
+                      onClick={() => handleCopyText(part.id, currentText, part.includesLink)}
                       className={`${btn.ghost} h-7 px-2 text-[11px] inline-flex items-center gap-1 border border-border`}
                       title="Copiar parte"
                     >
@@ -147,7 +155,19 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
                     className="w-full resize-y rounded-md border border-input bg-background/80 p-2 text-xs leading-relaxed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   />
 
-                  {waUrl ? (
+                  {linkBlocked && part.includesLink ? (
+                    <button
+                      type="button"
+                      disabled
+                      className={`${btn.ghost} w-full text-xs py-1.5 opacity-60 cursor-not-allowed`}
+                    >
+                      {missingProposal
+                        ? "Sem proposta ativa"
+                        : linkExpired
+                          ? "Reativa a proposta para enviar"
+                          : "Confirma o orçamento para enviar"}
+                    </button>
+                  ) : waUrl ? (
                     <a
                       href={waUrl}
                       target="_blank"
@@ -176,7 +196,19 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
             />
 
             <div className="flex items-center gap-2">
-              {leadWhatsAppUrl(lead.phone, editedTexts[activeScript.id] ?? activeScript.text) ? (
+              {linkBlocked && activeScript.includesLink ? (
+                <button
+                  type="button"
+                  disabled
+                  className={`${btn.ghost} flex-1 text-xs py-2 opacity-60 cursor-not-allowed`}
+                >
+                  {missingProposal
+                    ? "Sem proposta ativa"
+                    : linkExpired
+                      ? "Reativa a proposta para enviar"
+                      : "Confirma o orçamento para enviar"}
+                </button>
+              ) : leadWhatsAppUrl(lead.phone, editedTexts[activeScript.id] ?? activeScript.text) ? (
                 <a
                   href={leadWhatsAppUrl(lead.phone, editedTexts[activeScript.id] ?? activeScript.text)!}
                   target="_blank"
@@ -198,7 +230,13 @@ export function SalesIntelCard({ lead, proposal }: { lead: Lead; proposal: Meeti
 
               <button
                 type="button"
-                onClick={() => handleCopyText(activeScript.id, editedTexts[activeScript.id] ?? activeScript.text)}
+                onClick={() =>
+                  handleCopyText(
+                    activeScript.id,
+                    editedTexts[activeScript.id] ?? activeScript.text,
+                    activeScript.includesLink,
+                  )
+                }
                 className={`${btn.ghost} px-3 text-xs py-2 border border-border inline-flex items-center gap-1`}
                 title="Copiar texto"
               >
