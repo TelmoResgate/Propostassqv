@@ -99,6 +99,28 @@ function lowerFirstIfConverted(text: string): string {
   return FIRST_PERSON_VERBS.has(firstWord) ? firstWord.toLowerCase() + text.slice(firstWord.length) : text;
 }
 
+const SENTENCE_END = /[.!?…]+$/;
+
+/**
+ * Abertura da mensagem com o que a pesquisa encontrou.
+ * - Elogio a começar por verbo na 1.ª pessoa: junta com " e " ("... e gostei de ...").
+ * - Qualquer outro texto: frase própria ("... . O menu é muito cuidado.").
+ */
+export function buildResearchIntro(restaurantLabel: string, liked: string, seenAddon: string): string {
+  const intro = `Estive a conhecer melhor ${restaurantLabel}`;
+  const text = liked.trim();
+  if (!text) return `${intro}${seenAddon}.`;
+
+  const firstWord = text.split(/\s+/)[0] ?? "";
+  if (FIRST_PERSON_VERBS.has(firstWord)) {
+    // Sem pontuação final, para não sair "...petiscos.(website)." nem ponto duplicado.
+    return `${intro} e ${lowerFirstIfConverted(text).replace(SENTENCE_END, "")}${seenAddon}.`;
+  }
+
+  const sentence = text.charAt(0).toUpperCase() + text.slice(1);
+  return `${intro}${seenAddon}. ${SENTENCE_END.test(sentence) ? sentence : `${sentence}.`}`;
+}
+
 /** Obtém o nome do mês seguinte em português (ex.: "fevereiro"). */
 export function getNextMonthName(now = new Date()): string {
   const d = new Date(now.getFullYear(), now.getMonth() + 1, 1);
@@ -167,7 +189,7 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
       .join(" e ");
     const seenAddon = seenContext ? ` (${seenContext})` : "";
 
-    const p1 = `Olá, ${greeting}! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor ${restaurantLabel}${likedConverted ? ` e ${lowerFirstIfConverted(likedConverted)}` : ""}${seenAddon}.`;
+    const p1 = `Olá, ${greeting}! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\n${buildResearchIntro(restaurantLabel, likedConverted, seenAddon)}`;
 
     const channelsList = formatChannelList(lead.channels);
     // O "0%" só conta se o 0 não fizer parte de outro número (10%, 30%, 2,0%...).
