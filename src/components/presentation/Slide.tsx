@@ -1,3 +1,4 @@
+import { ModuleVideo } from "@/components/presentation/ModuleVideo";
 import {
   AlertTriangle,
   ArrowRight,
@@ -218,6 +219,23 @@ export function Slide({
   id,
   data,
   onJoin,
+  onEditNumbers,
+  onShowPlans,
+  onTrack,
+}: {
+  id: string;
+  data: DeckData;
+  onJoin?: (() => void) | undefined;
+  onCalc?: ((c: Calc) => void) | undefined;
+  onAnswers?: ((patch: Answers) => void) | undefined;
+  onNext?: (() => void) | undefined;
+  /** Takes the lead back to the "Os seus números" screen; only the public link passes it. */
+  onEditNumbers?: (() => void) | undefined;
+  /** Takes the viewer to the plans slide without changing the plan. */
+  onShowPlans?: (() => void) | undefined;
+  onTrack?: ((type: "slide" | "video" | "link" | "skip", slide: string | null, data?: Record<string, unknown>) => void) | undefined;
+}) {
+
   onCalc,
   onAnswers,
   onNext,
@@ -312,8 +330,13 @@ export function Slide({
       ) : id === "fim" ? (
         <Closing data={data} name={name} onJoin={onJoin} />
       ) : (
-        <ModuleSlide m={current} name={data.restaurant ?? ""} demoUrl={data.demoUrl} data={data}>
-          {serviceTopic && (
+                <ModuleSlide
+          m={current}
+          name={data.restaurant ?? ""}
+          demoUrl={data.demoUrl}
+          data={data}
+          onVideoPlay={onTrack && current ? (kind) => onTrack("video", current.id, { kind }) : undefined}
+        >
             <IncludeChoice
               key={serviceTopic}
               topic={serviceTopic}
@@ -790,6 +813,30 @@ export function ModuleSlide({
             )}
             <ul className="mt-8 space-y-3">
               {benefits.map((b, index) => {
+        export function ModuleSlide({
+  m,
+  name,
+  demoUrl,
+  data,
+  children,
+  onVideoPlay,
+}: {
+  m?: DeckModule | undefined;
+  name: string;
+  demoUrl: string | null;
+  data?: DeckData | undefined;
+  children?: React.ReactNode;
+  onVideoPlay?: ((kind: "video" | "embed") => void) | undefined;
+}) {
+            const moduleVideo = (
+    <ModuleVideo
+      videoUrl={m.video_url}
+      videoPath={m.video_path}
+      previewUrl={m.preview_url}
+      title={title}
+      onPlay={onVideoPlay}
+    />
+  );
                 const parts = b.split(" | ");
                 return (
                   <li key={`benefit-${index}`} className="flex gap-3 text-lg">
@@ -808,6 +855,9 @@ export function ModuleSlide({
                 );
               })}
             </ul>
+            <div className="flex h-full flex-col gap-8">
+  {moduleVideo}
+  <div className="grid flex-1 items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
             <div className="mt-8 flex flex-wrap gap-3">
               {links.map((l) => (
                 <a
@@ -932,6 +982,9 @@ export function ModuleSlide({
         {showMedia && visual ? (
           <div className="grid flex-1 items-center gap-8 @min-[1024px]:grid-cols-[1.1fr_1fr]">
             {jornadaContent}
+            <div className="flex h-full flex-col justify-between gap-6">
+  {moduleVideo}
+  {showMedia && visual ? (
             <div className="relative">
               <MediaView m={visual} />
             </div>
@@ -940,6 +993,12 @@ export function ModuleSlide({
           jornadaContent
         )}
         {children}
+              <div className="flex h-full flex-col justify-between gap-6">
+  {moduleVideo}
+  {showMedia && visual ? (
+            <div className="flex h-full flex-col justify-between gap-6">
+  {moduleVideo}
+  {showMedia && visual ? (
       </div>
     );
   }
