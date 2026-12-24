@@ -5,7 +5,6 @@ import { Check, CheckCircle2, Flame, MessageCircle, Send, UserRound, X } from "l
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { crmCountsQ, leadsQ, logActivity, type Lead } from "@/lib/queries";
-import { leadsQ, logActivity, type Lead } from "@/lib/queries";
 import {
   addBusinessAdjustedDays,
   CHANNEL_LABEL,
@@ -82,8 +81,6 @@ function TarefasPage() {
   const allTasks = tasksQ.data ?? [];
   const totalOpenTasks = crmCounts?.tasks_open_total ?? allTasks.length;
   const truncated = allTasks.length >= 1000 || totalOpenTasks > allTasks.length;
-  const allTasks = tasksQ.data ?? [];
-  const truncated = allTasks.length >= 1000;
 
   const completeTask = useMutation({
     mutationFn: async ({
@@ -197,16 +194,6 @@ function TarefasPage() {
     }
     return map;
   }, [allTasks, trackFilter, crmCounts]);
-
-  // Contagens por etapa/fase (clicáveis)
-  const stepCounts = useMemo(() => {
-    const map = new Map<TaskStepCode, number>();
-    for (const t of allTasks) {
-      if (trackFilter !== "todos" && t.track !== trackFilter) continue;
-      map.set(t.step_code, (map.get(t.step_code) ?? 0) + 1);
-    }
-    return map;
-  }, [allTasks, trackFilter]);
 
   const trackCounts = useMemo(() => {
     let rider = 0;
