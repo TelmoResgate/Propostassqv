@@ -32,11 +32,71 @@ export interface SalesIntel {
   scripts: SalesScript[];
 }
 
-/** Substitui estritamente "Gostámos de/da/do/dos/das" por "Gostei de/da/do/dos/das". */
+const CHANNEL_LABELS: Record<string, string> = {
+  ubereats: "Uber Eats",
+  glovo: "Glovo",
+  boltfood: "Bolt Food",
+  ifood: "iFood",
+  takeaway: "takeaway próprio",
+  whatsapp: "WhatsApp",
+  telefone: "telefone",
+  website: "website próprio",
+  site: "site próprio",
+  instagram: "Instagram",
+  facebook: "Facebook",
+};
+
+function formatChannelList(channels: string[] | null | undefined): string {
+  const mapped = (channels ?? [])
+    .map((c) => {
+      const key = c
+        .trim()
+        .toLowerCase()
+        .replace(/[\s_-]+/g, "");
+      return CHANNEL_LABELS[key] ?? c.trim();
+    })
+    .filter(Boolean);
+  if (mapped.length === 0) return "o WhatsApp e as plataformas";
+  if (mapped.length === 1) return mapped[0]!;
+  return `${mapped.slice(0, -1).join(", ")} e ${mapped[mapped.length - 1]}`;
+}
+
+function greetingByHour(now = new Date()): string {
+  const hour = now.getHours();
+  if (hour >= 6 && hour < 12) return "bom dia";
+  if (hour >= 12 && hour < 19) return "boa tarde";
+  return "boa noite";
+}
+
+const FIRST_PERSON_MAP: Record<string, string> = {
+  gostámos: "Gostei",
+  gostamos: "Gostei",
+  adorámos: "Adorei",
+  adoramos: "Adorei",
+  reparámos: "Reparei",
+  reparamos: "Reparei",
+  notámos: "Notei",
+  notamos: "Notei",
+  ficámos: "Fiquei",
+  ficamos: "Fiquei",
+  achámos: "Achei",
+  achamos: "Achei",
+  vimos: "Vi",
+};
+
+const FIRST_PERSON_RE = new RegExp(`^(${Object.keys(FIRST_PERSON_MAP).join("|")})\\b`, "i");
+const FIRST_PERSON_VERBS = new Set(Object.values(FIRST_PERSON_MAP));
+
+/** Converte inícios na 1.ª pessoa do plural (ex.: "Gostámos de", "Reparámos que") para o singular. */
 export function convertLikedToFirstPerson(text: string | null | undefined): string {
   if (!text) return "";
-  const trimmed = text.trim();
-  return trimmed.replace(/^Gostámos (de|da|do|dos|das)\b/i, (_, prep: string) => `Gostei ${prep.toLowerCase()}`);
+  return text.trim().replace(FIRST_PERSON_RE, (match) => FIRST_PERSON_MAP[match.toLowerCase()] ?? match);
+}
+
+/** No meio de uma frase ("... e gostei de ..."), o verbo convertido leva minúscula. Outros textos ficam como estão. */
+function lowerFirstIfConverted(text: string): string {
+  const firstWord = text.split(/\s+/)[0] ?? "";
+  return FIRST_PERSON_VERBS.has(firstWord) ? firstWord.toLowerCase() + text.slice(firstWord.length) : text;
 }
 
 /** Obtém o nome do mês seguinte em português (ex.: "fevereiro"). */
@@ -99,6 +159,7 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
   // 4. Pedido 1: Guião de Abordagem (Sequência de 3 mensagens se houver pesquisa)
   let coldScriptText = "";
   let coldParts: ScriptPart[] | undefined = undefined;
+  const greeting = greetingByHour();
 
   if (hasResearch) {
     const seenContext = (research?.seen ?? [])
@@ -106,16 +167,20 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
       .join(" e ");
     const seenAddon = seenContext ? ` (${seenContext})` : "";
 
-    const p1 = `Olá, boa tarde! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor ${restaurantLabel}${likedConverted ? ` e ${likedConverted}` : ""}${seenAddon}.`;
+    const p1 = `Olá, ${greeting}! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor ${restaurantLabel}${likedConverted ? ` e ${lowerFirstIfConverted(likedConverted)}` : ""}${seenAddon}.`;
 
-    const channelsList = (lead.channels ?? []).length > 0 ? lead.channels!.join(", ") : "o WhatsApp e as plataformas";
-    const p2 = `Hoje em dia canais como ${channelsList} são ótimos para a relação, mas acabam por gerar atrito e atrasar quem pede e quem recebe na hora de ponta.\n\n${oppText ? `${oppText}\n\n` : ""}Tudo isto com 0% de comissão por pedido cobrada pela SQV.`;
+    const channelsList = formatChannelList(lead.channels);
+    // O "0%" só conta se o 0 não fizer parte de outro número (10%, 30%, 2,0%...).
+    const mentionsZeroPct = /(^|[^\d.,])0\s*%|sem comiss/i.test(oppText);
+    const zeroPctLine = mentionsZeroPct ? "" : "Tudo isto com 0% de comissão por pedido cobrada pela SQV.";
+    const p2Body = [oppText, zeroPctLine].filter(Boolean).join("\n\n");
+    const p2 = `Hoje em dia canais como ${channelsList} são ótimos para a relação, mas acabam por gerar atrito e atrasar quem pede e quem recebe na hora de ponta.${p2Body ? `\n\n${p2Body}` : ""}`;
 
     const p3 = proposalUrl
       ? `Preparei uma apresentação prática com uma proposta à medida para ${restaurantLabel}, que podem ver aqui em cerca de 2 minutos:\n${proposalUrl}\n\nQuantas encomendas costumam receber por semana, para eu calcular já a diferença no vosso caso?`
       : `Preparei uma proposta prática à medida para ${restaurantLabel}.\n\nQuantas encomendas costumam receber por semana, para eu calcular já a diferença no vosso caso?`;
 
-    coldScriptText = `${p1}\n\n---\n\n${p2}\n\n---\n\n${p3}`;
+    coldScriptText = `${p1}\n\n${p2}\n\n${p3}`;
     coldParts = [
       {
         id: "cold_p1",
@@ -141,8 +206,8 @@ export function computeSalesIntel(lead: Lead, meeting: Meeting | null | undefine
     ];
   } else {
     coldScriptText = proposalUrl
-      ? `Olá, boa tarde! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor ${restaurantLabel} e preparei uma apresentação com uma proposta prática e personalizada para desenvolverem o vosso canal próprio de encomendas, com 0% de comissão por pedido à SQV.\n\nPodem ver aqui, em cerca de 2 minutos:\n${proposalUrl}\n\nFaz sentido explorarmos esta oportunidade?`
-      : `Olá, boa tarde! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor ${restaurantLabel} e reparei no vosso volume de encomendas. Já calcularam quanto vos custam as comissões das plataformas por mês?\n\nFaz sentido falarmos 5 minutos esta semana?`;
+      ? `Olá, ${greeting}! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor ${restaurantLabel} e preparei uma apresentação com uma proposta prática e personalizada para desenvolverem o vosso canal próprio de encomendas, com 0% de comissão por pedido à SQV.\n\nPodem ver aqui, em cerca de 2 minutos:\n${proposalUrl}\n\nFaz sentido explorarmos esta oportunidade?`
+      : `Olá, ${greeting}! Tudo bem?\n\nDaqui fala o Telmo Resgate, da SQV.\n\nEstive a conhecer melhor ${restaurantLabel} e reparei no vosso volume de encomendas. Já calcularam quanto vos custam as comissões das plataformas por mês?\n\nFaz sentido falarmos 5 minutos esta semana?`;
   }
 
   // 5. Pedido 2: Follow-ups e Fecho
