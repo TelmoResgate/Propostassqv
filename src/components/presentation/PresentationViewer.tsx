@@ -303,14 +303,16 @@ export function PresentationViewer({
     };
   }, [id]);
 
-  // Telemetria de vídeos e links (só quando onTrack é dado)
+  // Telemetria de vídeos e links (só quando onTrack é dado).
+  // Os vídeos do ModuleVideo ([data-module-video]) registam-se a si próprios via onPlay: aqui são ignorados.
   const idRef = useRef(id);
   idRef.current = id;
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const play = (e: Event) => {
-      if (e.target instanceof HTMLVideoElement) trackRef.current?.("video", idRef.current ?? null, { kind: "video" });
+      if (e.target instanceof HTMLVideoElement && !e.target.closest("[data-module-video]"))
+        trackRef.current?.("video", idRef.current ?? null, { kind: "video" });
     };
     const click = (e: MouseEvent) => {
       const a = (e.target as HTMLElement | null)?.closest?.("a");
@@ -325,7 +327,8 @@ export function PresentationViewer({
     };
     const blur = () =>
       setTimeout(() => {
-        if (document.activeElement instanceof HTMLIFrameElement && root.contains(document.activeElement))
+        const el = document.activeElement;
+        if (el instanceof HTMLIFrameElement && root.contains(el) && !el.closest("[data-module-video]"))
           trackRef.current?.("video", idRef.current ?? null, { kind: "embed" });
       }, 0);
     root.addEventListener("play", play, true);
@@ -391,6 +394,7 @@ export function PresentationViewer({
                 id={id}
                 data={data}
                 onJoin={onJoin}
+                onTrack={onTrack}
                 onCalc={setLocalCalc}
                 onAnswers={answer}
                 onNext={() => go(index + 1)}
