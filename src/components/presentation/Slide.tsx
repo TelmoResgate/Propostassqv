@@ -47,6 +47,34 @@ import {
   withPlatformMarkup,
   reservationsBundled,
 } from "@/lib/sqv";
+import {
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Heart,
+  Lock,
+  PlayCircle,
+  Search,
+  Share2,
+  Sparkles,
+  Target,
+  TrendingUp,
+  XCircle,
+} from "lucide-react";
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
 import type { Answers, BusinessStructure } from "@/lib/discovery";
 import {
   PLAN_KEY,
@@ -236,7 +264,9 @@ export function Slide({
   onEditNumbers?: (() => void) | undefined;
   /** Takes the viewer to the plans slide without changing the plan. */
   onShowPlans?: (() => void) | undefined;
-  onTrack?: ((type: "slide" | "video" | "link" | "skip", slide: string | null, data?: Record<string, unknown>) => void) | undefined;
+  onTrack?:
+    | ((type: "slide" | "video" | "link" | "skip", slide: string | null, data?: Record<string, unknown>) => void)
+    | undefined;
 }) {
   const name = data.restaurant || "o seu restaurante";
   const answers = data.answers ?? {};
