@@ -1,22 +1,5 @@
 import { ModuleVideo } from "@/components/presentation/ModuleVideo";
 import {
-  AlertTriangle,
-  ArrowRight,
-  ArrowUpRight,
-  CalendarClock,
-  Check,
-  CheckCircle2,
-  ChevronRight,
-  Heart,
-  Lock,
-  PlayCircle,
-  Share2,
-  Sparkles,
-  Target,
-  TrendingUp,
-  XCircle,
-} from "lucide-react";
-import {
   computeConfiguredBudget,
   computeDeliverySimulatorFee,
   computeLoss,
@@ -279,15 +262,6 @@ function FicouPorVer({
         }
         toggleLabel="Ver agora"
       />
-    </div>
-  );
-}
-
-      <div className="mt-8 flex items-center justify-end gap-3 border-t border-border/60 pt-5">
-        <Button onClick={onNext} size="lg" className="font-semibold shadow-md">
-          Avançar para a proposta comercial →
-        </Button>
-      </div>
     </div>
   );
 }
@@ -728,7 +702,6 @@ function Intro({
         const stored = answers[`modulo.${m.id}.ver`];
         if (stored === "sim") return true;
         if (stored === "nao") return false;
-        // Se ainda não houve escolha, pré-seleciona se tiver alguma necessidade em comum
         const mNeeds = Array.isArray(m.needs) ? m.needs : [];
         if (needs.length && mNeeds.some((n) => needs.includes(n))) return true;
         return false;
@@ -737,9 +710,154 @@ function Intro({
   };
 
   const [selected, setSelected] = useState<string[]>(computeInitialSelected);
+  const [preview, setPreview] = useState<DeckModule | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingRef = useRef<Answers>({});
 
-  toggleModule
+  const flushPending = () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const patch = pendingRef.current;
+    pendingRef.current = {};
+    if (Object.keys(patch).length > 0) onAnswers?.(patch);
+  };
+
+  useEffect(() => () => flushPending(), []);
+
+  const queuePatch = (patch: Answers) => {
+    if (!onAnswers) return;
+    pendingRef.current = { ...pendingRef.current, ...patch };
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(flushPending, 400);
+  };
+
+  const toggleModule = (id: string) => {
+    if (!onAnswers) return;
+    const isSelected = selected.includes(id);
+    const next = isSelected ? selected.filter((x) => x !== id) : [...selected, id];
+    setSelected(next);
+    queuePatch({ [`modulo.${id}.ver`]: isSelected ? "nao" : "sim" });
+  };
+
+  const selectAll = () => {
+    if (!onAnswers) return;
+    setSelected(optionals.map((m) => m.id));
+    const patch: Answers = {};
+    for (const m of optionals) patch[`modulo.${m.id}.ver`] = "sim";
+    queuePatch(patch);
+  };
+
+  const allSelected = optionals.length > 0 && selected.length === optionals.length;
+
+  const totalSeconds = useMemo(() => {
+    return optionals
+      .filter((m) => selected.includes(m.id))
+      .reduce((acc, m) => acc + (m.estimated_seconds ?? 40), 0);
+  }, [optionals, selected]);
+
+  const timeLabel =
+    totalSeconds < 60 ? `~${totalSeconds || 40}s` : `~${Math.max(1, Math.round(totalSeconds / 60))} min`;
+
+  return (
+    <div className="flex h-full flex-col justify-center max-w-4xl mx-auto">
+      <Kicker>Apresentação preparada para</Kicker>
+      <h1 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight md:text-5xl">{name}</h1>
+
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-lg font-medium text-foreground">Qual destes desafios quer resolver primeiro?</p>
+          <p className="text-sm text-muted-foreground">
+            Ajustámos a apresentação às necessidades do seu restaurante. Marque ou desmarque o que quer ver:
+          </p>
+        </div>
+        {onAnswers && !allSelected && (
+          <Button variant="ghost" size="sm" onClick={selectAll} className="text-xs text-primary">
+            Ver tudo
+          </Button>
+        )}
+      </div>
+
+      <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+        {optionals.map((m) => {
+          const active = selected.includes(m.id);
+          const title = m.checklist_title?.trim() || m.title;
+          const sec = m.estimated_seconds ?? 40;
+
+          return (
+            <div
+              key={m.id}
+              className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 transition-all ${
+                active
+                  ? "border-primary bg-primary/10 text-foreground shadow-xs"
+                  : "border-border bg-card/60 text-muted-foreground hover:border-border/80 hover:bg-card hover:text-foreground"
+              }`}
+            >
+              <button
+                type="button"
+                disabled={!onAnswers}
+                onClick={() => toggleModule(m.id)}
+                className="flex min-w-0 flex-1 items-center gap-3 p-1 text-left"
+              >
+                <span
+                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors ${
+                    active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {active ? <Check className="h-4 w-4" /> : <Target className="h-4 w-4" />}
+                </span>
+                <span className="text-sm font-medium leading-snug line-clamp-2">{title}</span>
+              </button>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <span className="rounded-full bg-muted/80 px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                  ~{sec}s
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                  aria-label={`Pré-visualizar ${title}`}
+                  onClick={() => setPreview(m)}
+                >
+                  <Search className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-5">
+        <p className="text-xs text-muted-foreground font-medium">
+          {selected.length} {selected.length === 1 ? "tema selecionado" : "temas selecionados"} · {timeLabel} de leitura
+        </p>
+
+        {onNext && (
+          <Button
+            onClick={() => {
+              flushPending();
+              onNext();
+            }}
+            className="gap-2"
+          >
+            <span>Ver apresentação personalizada</span>
+            <ArrowRight className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
+
+      <ModulePreviewDialog
+        module={preview}
+        included={preview ? selected.includes(preview.id) : false}
+        onClose={() => setPreview(null)}
+        onToggle={preview && onAnswers ? () => toggleModule(preview.id) : undefined}
+      />
+    </div>
+  );
+}
 
 /** Closes a service module: seeing it is one thing, having it in the quote is the lead's own choice. */
 function IncludeChoice({
