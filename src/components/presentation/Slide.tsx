@@ -83,64 +83,33 @@ import { isModuleSkipped } from "@/lib/journey";
 
 function ModulePreviewDialog({
   module,
+  restaurantName = "",
   included,
   onClose,
   onToggle,
   toggleLabel,
 }: {
   module: DeckModule | null;
+  restaurantName?: string;
   included: boolean;
   onClose: () => void;
   onToggle?: (() => void) | undefined;
   toggleLabel?: string | undefined;
 }) {
   if (!module) return null;
-  const title = module.checklist_title?.trim() || module.title;
+  const rawTitle = module.checklist_title?.trim() || module.title;
+  const title = interpolateText(rawTitle, restaurantName) ?? rawTitle;
+  const subtitle = interpolateText(module.title, restaurantName) ?? module.title;
+  const description = interpolateText(module.description, restaurantName);
+  const benefits = interpolatedItems(module.benefits, restaurantName);
   const sec = module.estimated_seconds ?? 40;
   const hasVideo = Boolean(module.video_url || module.video_path);
 
-  return (
-    <Dialog open={Boolean(module)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="pr-6 leading-snug">{title}</DialogTitle>
-          <DialogDescription>
-            Leitura rápida · ~{sec}s{module.title !== title ? ` · ${module.title}` : ""}
-          </DialogDescription>
-        </DialogHeader>
+  // no JSX:
+  // DialogDescription: usar `subtitle !== title` e `{subtitle}`
+  // Descrição: trocar `module.description` por `description`
+  // Lista: trocar `module.benefits.slice(0, 4)` por `benefits.slice(0, 4)`
 
-        {hasVideo ? (
-          <ModuleVideo
-            videoUrl={module.video_url}
-            videoPath={module.video_path}
-            previewUrl={module.preview_url}
-            title={title}
-          />
-        ) : module.preview_url ? (
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <img
-              src={module.preview_url}
-              alt={title}
-              loading="lazy"
-              className="aspect-video w-full object-cover"
-            />
-          </div>
-        ) : null}
-
-        {module.description && (
-          <p className="text-sm text-muted-foreground leading-relaxed">{module.description}</p>
-        )}
-
-        {module.benefits.length > 0 && (
-          <ul className="space-y-2">
-            {module.benefits.slice(0, 4).map((b, i) => (
-              <li key={i} className="flex items-start gap-2 text-sm text-foreground">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                <span>{b}</span>
-              </li>
-            ))}
-          </ul>
-        )}
 
         <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="ghost" onClick={onClose}>
@@ -441,7 +410,7 @@ export function Slide({
       ) : id === "testemunhos" ? (
         <VideosSlide onNext={onNext} />
       ) : id === "ficou_por_ver" ? (
-        <FicouPorVer modules={data.modules} answers={data.answers ?? {}} onAnswers={onAnswers} onNext={onNext} />
+        <FicouPorVer name={name} modules={data.modules} answers={data.answers ?? {}} onAnswers={onAnswers} onNext={onNext} />
       ) : id === "fim" ? (
         <Closing data={data} name={name} onJoin={onJoin} />
       ) : (
