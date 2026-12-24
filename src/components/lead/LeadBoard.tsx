@@ -13,13 +13,20 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
+import { toast } from "sonner";
 import {
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Clock,
+  Copy,
   Flame,
   GripVertical,
+  Instagram,
+  Link2,
+  Mail,
   MapPin,
   MessageCircle,
   MoreHorizontal,
@@ -37,10 +44,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { LEAD_STATUSES, statusLabel } from "@/lib/sqv";
+import { LEAD_STATUSES, normalizeCalc, statusLabel, type Calc } from "@/lib/sqv";
 import { daysInStage, isHot, isStalled, stageOf, statusForDrop, STAGES } from "@/lib/pipeline";
 import { proposalMeeting } from "@/lib/meeting-edit";
-import { leadWhatsAppUrl } from "@/lib/presentation-link";
+import { leadWhatsAppUrl, linkStatus, publicProposalUrl } from "@/lib/presentation-link";
 import { computeSalesIntel } from "@/lib/sales-intel";
 import {
   highestUrgency,
@@ -71,24 +78,102 @@ interface LeadCardProps {
   pending?: boolean;
 }
 
+function socialHref(raw: string | null | undefined): string | null {
+  const val = raw?.trim();
+  if (!val) return null;
+  if (/^https?:\/\//i.test(val)) return val;
+  if (val.startsWith("@")) {
+    const handle = val.slice(1).replace(/[^a-zA-Z0-9._]/g, "");
+    return handle ? `https://instagram.com/${handle}` : null;
+  }
+  if (/^(www\.)?(instagram\.com|facebook\.com|fb\.com|tiktok\.com|linkedin\.com)\//i.test(val)) {
+    return `https://${val.replace(/^\/+/, "")}`;
+  }
+  const bare = val.replace(/[^a-zA-Z0-9._]/g, "");
+  return bare ? `https://instagram.com/${bare}` : null;
+}
+
+function daysToExpiry(expires: string | null | undefined): number | null {
+  if (!expires) return null;
+  const ms = Date.parse(expires);
+  if (!Number.isFinite(ms)) return null;
+  return Math.ceil((ms - Date.now()) / 86_400_000);
+}
+
 export function LeadCard({ lead, meeting, hot, tasks, onMove, pending }: LeadCardProps) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id, disabled: pending ?? false });
+  const [copied, setCopied] = useState<"link" | "msg" | null>(null);
+
   const name = lead.restaurant || "Sem nome";
   const since = lead.stage_changed_at || lead.updated_at;
   const stalled = isStalled(lead.status, since);
   const urgency = tasks && tasks.length > 0 ? highestUrgency(tasks) : "normal";
 
+  // Estado por canal
+  const hasEmail = Boolean(lead.email?.trim());
+  const waCheck = leadWhatsAppUrl(lead.phone);
+  const hasWa = Boolean(waCheck);
+  const igUrl = socialHref(lead.social);
+  const hasDm = Boolean(igUrl);
+
+  // Estado da proposta / bloqueio de link (mesmas regras do SalesIntelCard)
+  const missingProposal = !meeting?.public_token;
+  const expiryInfo = meeting ? linkStatus(meeting.token_expires_at) : null;
+  const linkExpired = Boolean(expiryInfo?.expired);
+  const unconfirmed =
+    Boolean(meeting?.selected_plan) &&
+    !normalizeCalc((meeting?.calc ?? undefined) as Partial<Calc> | undefined).structureConfirmed;
+  const linkBlocked = missingProposal || linkExpired || unconfirmed;
+  const blockReason = missingProposal
+    ? "Ainda não existe proposta ativa — prepara a apresentação antes de partilhar o link."
+    : linkExpired
+      ? "Link expirado — reativa a proposta antes de copiar ou enviar o link."
+      : "Orçamento por confirmar — confirma o orçamento antes de partilhar o link.";
+
+  const daysLeft = meeting ? daysToExpiry(meeting.token_expires_at) : null;
+  const proposalUrl =
+    !missingProposal && meeting?.public_token ? publicProposalUrl(meeting.public_token, lead.restaurant) : null;
+
   // Número limpo para ligação telefónica direta
   const digits = (lead.phone ?? "").replace(/\D/g, "");
   const telHref = digits ? `tel:+${digits.startsWith("351") ? digits : "351" + digits}` : undefined;
 
-  // WhatsApp com guião de abordagem inteligente (se existir proposta) ou mensagem padrão
+  // Mensagem e link do WhatsApp (nunca inclui link se linkBlocked)
   const intel = meeting ? computeSalesIntel(lead, meeting) : null;
-  const waUrl =
-    intel?.scripts[0]?.waUrl ??
-    (lead.phone
-      ? leadWhatsAppUrl(lead.phone, `Olá! Gostaria de falar consigo sobre a proposta SQV para ${name}.`)
-      : undefined);
+  const firstScript = intel?.scripts[0];
+  const safePart = firstScript?.parts?.find((p) => !p.includesLink);
+  const fallbackMsg = `Olá! Gostaria de falar consigo sobre a proposta SQV para ${name}.`;
+  const waText = !linkBlocked
+    ? (firstScript?.text ?? fallbackMsg)
+    : (safePart?.text ?? (firstScript && !firstScript.includesLink ? firstScript.text : fallbackMsg));
+  const waUrl = hasWa ? (leadWhatsAppUrl(lead.phone, waText) ?? undefined) : undefined;
+
+  const handleCopy = (kind: "link" | "msg", text: string) => {
+    if (kind === "link" && linkBlocked) {
+      toast.error(blockReason);
+      return;
+    }
+    if (!navigator.clipboard?.writeText) {
+      toast.error("Não foi possível copiar neste navegador.");
+      return;
+    }
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setCopied(kind);
+        toast.success(
+          kind === "link"
+            ? "Link da proposta copiado!"
+            : linkBlocked
+              ? "Mensagem sem link copiada!"
+              : "Mensagem copiada!",
+        );
+        setTimeout(() => setCopied((prev) => (prev === kind ? null : prev)), 1600);
+      })
+      .catch(() => {
+        toast.error("Não foi possível copiar para a área de transferência.");
+      });
+  };
 
   return (
     <article
@@ -123,6 +208,7 @@ export function LeadCard({ lead, meeting, hot, tasks, onMove, pending }: LeadCar
         </Button>
       </div>
 
+      {/* Plano, multi-loja e quente */}
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         {lead.recommended_plan && (
           <span className="rounded bg-primary/15 px-1.5 py-0.5 text-xs font-semibold text-primary">
@@ -139,6 +225,84 @@ export function LeadCard({ lead, meeting, hot, tasks, onMove, pending }: LeadCar
         )}
       </div>
 
+      {/* Selo de expiração / confirmação da proposta */}
+      {!missingProposal && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {linkExpired ? (
+            <span
+              className="inline-flex items-center gap-1 rounded border border-destructive/40 bg-destructive/15 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
+              title={expiryInfo?.label}
+            >
+              <Clock className="h-2.5 w-2.5" />
+              Link expirado
+            </span>
+          ) : unconfirmed ? (
+            <span
+              className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+              title="Orçamento por confirmar antes de enviar o link"
+            >
+              <TriangleAlert className="h-2.5 w-2.5" />
+              Orç. p/ confirmar
+            </span>
+          ) : daysLeft !== null && daysLeft <= 3 ? (
+            <span
+              className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+              title={expiryInfo?.label}
+            >
+              <Clock className="h-2.5 w-2.5" />
+              {daysLeft <= 0 ? "Expira hoje" : `Expira em ${daysLeft}d`}
+            </span>
+          ) : (
+            <span
+              className="inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+              title={expiryInfo?.label}
+            >
+              <Link2 className="h-2.5 w-2.5" />
+              Ativa
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Estado por canal */}
+      <div className="mt-1.5 flex flex-wrap gap-1 text-[10px]">
+        <span
+          className={cn(
+            "inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5",
+            hasEmail
+              ? "border-border bg-muted/60 text-foreground"
+              : "border-destructive/30 bg-destructive/10 text-destructive",
+          )}
+          title={hasEmail ? (lead.email ?? "Email disponível") : "Sem email"}
+        >
+          <Mail className="h-2.5 w-2.5" />
+          {hasEmail ? "✓" : "✗"}
+        </span>
+        <span
+          className={cn(
+            "inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5",
+            hasWa
+              ? "border-border bg-muted/60 text-foreground"
+              : "border-destructive/30 bg-destructive/10 text-destructive",
+          )}
+          title={hasWa ? (lead.phone ?? "WhatsApp disponível") : "Sem número válido"}
+        >
+          <MessageCircle className="h-2.5 w-2.5" />
+          {hasWa ? "✓" : "✗"}
+        </span>
+        <span
+          className={cn(
+            "inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5",
+            hasDm ? "border-border bg-muted/60 text-foreground" : "border-border bg-muted/30 text-muted-foreground",
+          )}
+          title={hasDm ? (lead.social ?? "Instagram / DM disponível") : "Sem rede social"}
+        >
+          <Instagram className="h-2.5 w-2.5" />
+          {hasDm ? "✓" : "✗"}
+        </span>
+      </div>
+
+      {/* Tarefas abertas */}
       {tasks && tasks.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           <span className={cn("rounded border px-1.5 py-0.5 text-[10px] font-medium", URGENCY_BADGE[urgency])}>
@@ -169,44 +333,115 @@ export function LeadCard({ lead, meeting, hot, tasks, onMove, pending }: LeadCar
         {stageOf(lead.status) === "reuniao" && <p>{statusLabel(lead.status)}</p>}
       </div>
 
-      <div className="mt-2 flex items-center justify-between border-t border-border pt-1.5">
+      {/* Ações rápidas */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-0.5 border-t border-border pt-1.5">
         {waUrl ? (
-          <Button asChild variant="ghost" size="icon">
-            <a href={waUrl} target="_blank" rel="noreferrer" aria-label={`WhatsApp de ${name}`} title="WhatsApp">
-              <MessageCircle />
+          <Button asChild variant="ghost" size="icon" className="h-7 w-7">
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`WhatsApp de ${name}`}
+              title={linkBlocked ? "Abrir WhatsApp (mensagem sem link)" : "Abrir WhatsApp"}
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
             </a>
           </Button>
         ) : (
-          <Button variant="ghost" size="icon" disabled title="Sem telefone válido" aria-label="WhatsApp indisponível">
-            <MessageCircle />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            disabled
+            title="Sem telefone válido"
+            aria-label="WhatsApp indisponível"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
           </Button>
         )}
 
         {telHref ? (
-          <Button asChild variant="ghost" size="icon">
+          <Button asChild variant="ghost" size="icon" className="h-7 w-7">
             <a href={telHref} aria-label={`Ligar a ${name}`} title="Ligar">
-              <Phone />
+              <Phone className="h-3.5 w-3.5" />
             </a>
           </Button>
         ) : (
-          <Button variant="ghost" size="icon" disabled title="Sem telefone válido" aria-label="Chamada indisponível">
-            <Phone />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            disabled
+            title="Sem telefone válido"
+            aria-label="Chamada indisponível"
+          >
+            <Phone className="h-3.5 w-3.5" />
           </Button>
         )}
 
+        {igUrl ? (
+          <Button asChild variant="ghost" size="icon" className="h-7 w-7">
+            <a
+              href={igUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Instagram de ${name}`}
+              title="Abrir Instagram / rede social"
+            >
+              <Instagram className="h-3.5 w-3.5" />
+            </a>
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            disabled
+            title="Sem rede social"
+            aria-label="Instagram indisponível"
+          >
+            <Instagram className="h-3.5 w-3.5" />
+          </Button>
+        )}
+
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7"
+          disabled={linkBlocked || !proposalUrl}
+          aria-label={`Copiar link da proposta de ${name}`}
+          title={linkBlocked ? blockReason : "Copiar link da proposta"}
+          onClick={() => {
+            if (proposalUrl) handleCopy("link", proposalUrl);
+          }}
+        >
+          {copied === "link" ? <Check className="h-3.5 w-3.5 text-primary" /> : <Link2 className="h-3.5 w-3.5" />}
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7"
+          aria-label={`Copiar mensagem para ${name}`}
+          title={linkBlocked ? "Copiar mensagem (sem link)" : "Copiar mensagem"}
+          onClick={() => handleCopy("msg", waText)}
+        >
+          {copied === "msg" ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
+        </Button>
+
         {meeting ? (
-          <Button asChild variant="ghost" size="icon">
+          <Button asChild variant="ghost" size="icon" className="h-7 w-7">
             <Link
               to="/reuniao/$meetingId"
               params={{ meetingId: meeting.id }}
               aria-label={`Ver proposta de ${name}`}
               title="Ver proposta"
             >
-              <Presentation />
+              <Presentation className="h-3.5 w-3.5" />
             </Link>
           </Button>
         ) : (
-          <Button asChild variant="ghost" size="icon">
+          <Button asChild variant="ghost" size="icon" className="h-7 w-7">
             <Link
               to="/preparar/$leadId"
               params={{ leadId: lead.id }}
@@ -214,7 +449,7 @@ export function LeadCard({ lead, meeting, hot, tasks, onMove, pending }: LeadCar
               aria-label={`Preparar proposta de ${name}`}
               title="Preparar apresentação"
             >
-              <Presentation />
+              <Presentation className="h-3.5 w-3.5" />
             </Link>
           </Button>
         )}
@@ -224,11 +459,12 @@ export function LeadCard({ lead, meeting, hot, tasks, onMove, pending }: LeadCar
             <Button
               variant="ghost"
               size="icon"
+              className="h-7 w-7"
               disabled={pending}
               aria-label={`Mover ${name} para outra etapa`}
               title="Mover para…"
             >
-              <MoreHorizontal />
+              <MoreHorizontal className="h-3.5 w-3.5" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
