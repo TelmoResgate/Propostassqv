@@ -81,13 +81,29 @@ interface LeadCardProps {
 function socialHref(raw: string | null | undefined): string | null {
   const val = raw?.trim();
   if (!val) return null;
-  if (/^https?:\/\//i.test(val)) return val;
+  if (/^https?:\/\//i.test(val)) {
+    try {
+      const url = new URL(val);
+      url.searchParams.delete("igsh");
+      url.searchParams.delete("igshid");
+      return url.toString();
+    } catch {
+      return val;
+    }
+  }
   if (val.startsWith("@")) {
     const handle = val.slice(1).replace(/[^a-zA-Z0-9._]/g, "");
     return handle ? `https://instagram.com/${handle}` : null;
   }
   if (/^(www\.)?(instagram\.com|facebook\.com|fb\.com|tiktok\.com|linkedin\.com)\//i.test(val)) {
-    return `https://${val.replace(/^\/+/, "")}`;
+    try {
+      const url = new URL(`https://${val.replace(/^\/+/, "")}`);
+      url.searchParams.delete("igsh");
+      url.searchParams.delete("igshid");
+      return url.toString();
+    } catch {
+      return `https://${val.replace(/^\/+/, "")}`;
+    }
   }
   const bare = val.replace(/[^a-zA-Z0-9._]/g, "");
   return bare ? `https://instagram.com/${bare}` : null;
@@ -107,6 +123,7 @@ export function LeadCard({ lead, meeting, hot, tasks, onMove, pending }: LeadCar
   const name = lead.restaurant || "Sem nome";
   const since = lead.stage_changed_at || lead.updated_at;
   const stalled = isStalled(lead.status, since);
+  const days = daysInStage(since);
   const urgency = tasks && tasks.length > 0 ? highestUrgency(tasks) : "normal";
 
   // Estado por canal
@@ -328,7 +345,10 @@ export function LeadCard({ lead, meeting, hot, tasks, onMove, pending }: LeadCar
           </p>
         )}
         <p className={cn("flex items-center gap-1.5", stalled && "text-warning")}>
-          {stalled && <TriangleAlert className="h-3.5 w-3.5" />}Há {daysInStage(since)} dias nesta etapa
+          {stalled && <TriangleAlert className="h-3.5 w-3.5 shrink-0" />}
+          <span>
+            Há {days} {days === 1 ? "dia" : "dias"} nesta etapa
+          </span>
         </p>
         {stageOf(lead.status) === "reuniao" && <p>{statusLabel(lead.status)}</p>}
       </div>
