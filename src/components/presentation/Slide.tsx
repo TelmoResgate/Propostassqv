@@ -105,11 +105,48 @@ function ModulePreviewDialog({
   const sec = module.estimated_seconds ?? 40;
   const hasVideo = Boolean(module.video_url || module.video_path);
 
-  // no JSX:
-  // DialogDescription: usar `subtitle !== title` e `{subtitle}`
-  // Descrição: trocar `module.description` por `description`
-  // Lista: trocar `module.benefits.slice(0, 4)` por `benefits.slice(0, 4)`
+  return (
+    <Dialog open={Boolean(module)} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="pr-6 leading-snug">{title}</DialogTitle>
+          <DialogDescription>
+            Leitura rápida · ~{sec}s{subtitle !== title ? ` · ${subtitle}` : ""}
+          </DialogDescription>
+        </DialogHeader>
 
+        {hasVideo ? (
+          <ModuleVideo
+            videoUrl={module.video_url}
+            videoPath={module.video_path}
+            previewUrl={module.preview_url}
+            title={title}
+          />
+        ) : module.preview_url ? (
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <img
+              src={module.preview_url}
+              alt={title}
+              loading="lazy"
+              className="aspect-video w-full object-cover"
+            />
+          </div>
+        ) : null}
+
+        {description && (
+          <p className="text-sm text-muted-foreground leading-relaxed">{description}</p>
+        )}
+
+        {benefits.length > 0 && (
+          <ul className="space-y-2">
+            {benefits.slice(0, 4).map((b, i) => (
+              <li key={i} className="flex items-start gap-2 text-sm text-foreground">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>{b}</span>
+              </li>
+            ))}
+          </ul>
+        )}
 
         <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="ghost" onClick={onClose}>
@@ -133,11 +170,13 @@ function ModulePreviewDialog({
 }
 
 function FicouPorVer({
+  name = "",
   modules = [],
   answers = {},
   onAnswers,
   onNext,
 }: {
+  name?: string;
   modules: DeckModule[];
   answers: Answers;
   onAnswers?: ((patch: Answers) => void) | undefined;
@@ -222,6 +261,7 @@ function FicouPorVer({
 
       <ModulePreviewDialog
         module={preview}
+        restaurantName={name}
         included={false}
         onClose={() => setPreview(null)}
         onToggle={
@@ -820,6 +860,7 @@ function Intro({
 
       <ModulePreviewDialog
         module={preview}
+        restaurantName={name}
         included={preview ? selected.includes(preview.id) : false}
         onClose={() => setPreview(null)}
         onToggle={preview && onAnswers ? () => toggleModule(preview.id) : undefined}
