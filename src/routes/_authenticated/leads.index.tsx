@@ -6,7 +6,6 @@ import { Columns3, List, RefreshCw, Upload, X } from "lucide-react";
 import { CsvLeadImporterModal } from "@/components/lead/CsvLeadImporterModal";
 import { supabase } from "@/integrations/supabase/client";
 import { crmCountsQ, engagementQ, leadsQ, meetingsQ, moveLead, useMe, type Lead } from "@/lib/queries";
-import { engagementQ, leadsQ, meetingsQ, moveLead, useMe, type Lead } from "@/lib/queries";
 import { LeadBoard } from "@/components/lead/LeadBoard";
 import { Button } from "@/components/ui/button";
 import { LEAD_STATUSES, statusLabel } from "@/lib/sqv";
@@ -200,13 +199,6 @@ function Leads() {
     });
   }, [leads, st, ownerFilter, q]);
 
-  // Contagens contextuais de auditoria
-  const countNoPhoto = useMemo(() => scopedLeads.filter((l) => !hasPhoto(l)).length, [scopedLeads]);
-  const countNoLogo = useMemo(() => scopedLeads.filter((l) => !hasLogo(l)).length, [scopedLeads]);
-  const countNoEmail = useMemo(() => scopedLeads.filter((l) => !hasEmail(l)).length, [scopedLeads]);
-  const countNoPhone = useMemo(() => scopedLeads.filter((l) => !hasPhone(l)).length, [scopedLeads]);
-  const countEscalate = useMemo(() => scopedLeads.filter((l) => escalated.has(l.id)).length, [scopedLeads, escalated]);
-
   // Contagens contextuais de tarefas (respeitam estado, comercial e pesquisa)
   const urgencyCounts = useMemo(() => {
     let atrasada = 0;
@@ -328,7 +320,6 @@ function Leads() {
       <PageHeader
                 sub={`${crmCounts?.leads_total ?? leads.length} leads registadas`}
         title="Leads"
-        sub={`${leads.length} leads registadas`}
         actions={
           <div className="flex gap-1">
             <Button
@@ -358,6 +349,7 @@ function Leads() {
                 void queryClient.invalidateQueries({ queryKey: meetingsQ.queryKey });
                 void queryClient.invalidateQueries({ queryKey: ["leads_escalated"] });
                 void queryClient.invalidateQueries({ queryKey: ["lead-tasks-open"] });
+                void queryClient.invalidateQueries({ queryKey: crmCountsQ.queryKey });
               }}
             >
               <RefreshCw />
@@ -366,8 +358,6 @@ function Leads() {
               <Upload className="h-4 w-4" />
               Importar CSV
             </Button>
-void queryClient.invalidateQueries({ queryKey: crmCountsQ.queryKey });
-
           </div>
         }
       />
