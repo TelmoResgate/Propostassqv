@@ -137,3 +137,29 @@ export async function moveLead(leadId: string, status: string) {
   if (error) throw new Error(error.message);
   await logActivity(leadId, "estado", stageChangeNote(status));
 }
+export interface CrmCounts {
+  leads_total: number;
+  leads_by_status: Record<string, number>;
+  audit: {
+    no_photo: number;
+    no_logo: number;
+    no_email: number;
+    no_phone: number;
+  };
+  tasks_open_total: number;
+  tasks_by_urgency: {
+    atrasada: number;
+    hoje: number;
+    breve: number;
+  };
+  tasks_by_step: Record<string, number>;
+}
+
+export const crmCountsQ = queryOptions({
+  queryKey: ["crm-counts"],
+  queryFn: async () => {
+    const { data, error } = await supabase.rpc("get_crm_counts" as never);
+    if (error) throw new Error(error.message);
+    return data as unknown as CrmCounts;
+  },
+});
