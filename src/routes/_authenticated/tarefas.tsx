@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, CheckCircle2, Flame, MessageCircle, Send, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { crmCountsQ, leadsQ, logActivity, type Lead } from "@/lib/queries";
 import { leadsQ, logActivity, type Lead } from "@/lib/queries";
 import {
   addBusinessAdjustedDays,
@@ -76,6 +77,11 @@ function TarefasPage() {
     },
   });
 
+  const { data: crmCounts } = useQuery(crmCountsQ);
+
+  const allTasks = tasksQ.data ?? [];
+  const totalOpenTasks = crmCounts?.tasks_open_total ?? allTasks.length;
+  const truncated = allTasks.length >= 1000 || totalOpenTasks > allTasks.length;
   const allTasks = tasksQ.data ?? [];
   const truncated = allTasks.length >= 1000;
 
@@ -138,9 +144,11 @@ function TarefasPage() {
     onSuccess: async (res, vars) => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["lead-tasks-open"] }),
+        qc.invalidateQueries({ queryKey: crmCountsQ.queryKey }),
         qc.invalidateQueries({ queryKey: ["lead-tasks", vars.task.lead_id] }),
         qc.invalidateQueries({ queryKey: ["activities", vars.task.lead_id] }),
       ]);
+
       toast.success(
         res.createdNextTitle
           ? `Tarefa concluída · criada: ${res.createdNextTitle}`
@@ -150,8 +158,15 @@ function TarefasPage() {
     onError: (err) => toast.error(err instanceof Error ? err.message : "Erro ao concluir tarefa."),
   });
 
-  // Contagens por separador (Hoje / Atrasadas / Próximas)
+  // Contagens por separador (servidor via get_crm_counts; cliente como fallback)
   const counts = useMemo(() => {
+    if (crmCounts) {
+      const atrasadas = crmCounts.tasks_by_urgency.atrasada;
+      const hoje = crmCounts.tasks_by_urgency.hoje;
+      const breve = crmCounts.tasks_by_urgency.breve;
+      const proximas = Math.max(0, crmCounts.tasks_open_total - atrasadas - hoje);
+      return { hoje, atrasadas, proximas, breve };
+    }
     let hoje = 0;
     let atrasadas = 0;
     let proximas = 0;
@@ -164,7 +179,24 @@ function TarefasPage() {
       if (u === "breve") breve += 1;
     }
     return { hoje, atrasadas, proximas, breve };
-  }, [allTasks, today]);
+  }, [crmCounts, allTasks, today]);
+
+  // Contagens por etapa/fase (servidor sem filtro de percurso; cliente quando filtrado)
+  const stepCounts = useMemo(() => {
+    const map = new Map<TaskStepCode, number>();
+    if (trackFilter === "todos" && crmCounts) {
+      for (const code of STEP_ORDER) {
+        const n = crmCounts.tasks_by_step[code] ?? 0;
+        if (n > 0) map.set(code, n);
+      }
+      return map;
+    }
+    for (const t of allTasks) {
+      if (trackFilter !== "todos" && t.track !== trackFilter) continue;
+      map.set(t.step_code, (map.get(t.step_code) ?? 0) + 1);
+    }
+    return map;
+  }, [allTasks, trackFilter, crmCounts]);
 
   // Contagens por etapa/fase (clicáveis)
   const stepCounts = useMemo(() => {
@@ -221,7 +253,10 @@ function TarefasPage() {
             const lead = leadMap.get(t.lead_id);
             const u = taskUrgency(t.status, t.due_at, today);
             const waUrl = lead?.phone
-              ? leadWhatsAppUrl(lead.phone, `Olá! Sobre a proposta SQV para ${lead.restaurant || "o vosso restaurante"}.`)
+              ? leadWhatsAppUrl(
+                  lead.phone,
+                  `Olá! Sobre a proposta SQV para ${lead.restaurant || "o vosso restaurante"}.`,
+                )
               : undefined;
 
             return (
@@ -313,12 +348,13 @@ function TarefasPage() {
     <div className="mx-auto max-w-6xl pb-16 space-y-4">
       <PageHeader
         title="Tarefas"
-        sub={`${allTasks.length} aberta(s) · RIDER ${trackCounts.rider} · TELMO ${trackCounts.telmo} · Geral ${trackCounts.geral}`}
+        sub={`${totalOpenTasks} aberta(s) · RIDER ${trackCounts.rider} · TELMO ${trackCounts.telmo} · Geral ${trackCounts.geral}`}
       />
 
       {truncated && (
         <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground">
-          A mostrar as primeiras 1000 tarefas abertas. Filtra ou conclui tarefas antigas para ver todas.
+          A mostrar as primeiras {allTasks.length} de {totalOpenTasks} tarefas abertas. Filtra ou conclui tarefas
+          antigas para ver todas.
         </p>
       )}
 
@@ -358,7 +394,13 @@ function TarefasPage() {
               variant={trackFilter === tr ? "secondary" : "ghost"}
               onClick={() => setTrackFilter(tr)}
             >
-              {tr === "todos" ? "Todos" : tr === "rider" ? `RIDER (${trackCounts.rider})` : tr === "telmo" ? `TELMO (${trackCounts.telmo})` : `Geral (${trackCounts.geral})`}
+              {tr === "todos"
+                ? "Todos"
+                : tr === "rider"
+                  ? `RIDER (${trackCounts.rider})`
+                  : tr === "telmo"
+                    ? `TELMO (${trackCounts.telmo})`
+                    : `Geral (${trackCounts.geral})`}
             </Button>
           ))}
         </div>
