@@ -843,6 +843,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_crm_counts: { Args: Record<PropertyKey, never>; Returns: Json }
       get_public_presentation: { Args: { _token: string }; Returns: Json }
       get_public_quote_state: { Args: { _token: string }; Returns: Json }
       has_role: {
