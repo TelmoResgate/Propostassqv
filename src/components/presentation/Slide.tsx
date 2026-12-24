@@ -98,6 +98,88 @@ import { ExtraCatalog, PlanComparison, type PricingPlan } from "@/components/pri
 
 import { isModuleSkipped } from "@/lib/journey";
 
+function ModulePreviewDialog({
+  module,
+  included,
+  onClose,
+  onToggle,
+  toggleLabel,
+}: {
+  module: DeckModule | null;
+  included: boolean;
+  onClose: () => void;
+  onToggle?: (() => void) | undefined;
+  toggleLabel?: string | undefined;
+}) {
+  if (!module) return null;
+  const title = module.checklist_title?.trim() || module.title;
+  const sec = module.estimated_seconds ?? 40;
+  const hasVideo = Boolean(module.video_url || module.video_path);
+
+  return (
+    <Dialog open={Boolean(module)} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="pr-6 leading-snug">{title}</DialogTitle>
+          <DialogDescription>
+            Leitura rápida · ~{sec}s{module.title !== title ? ` · ${module.title}` : ""}
+          </DialogDescription>
+        </DialogHeader>
+
+        {hasVideo ? (
+          <ModuleVideo
+            videoUrl={module.video_url}
+            videoPath={module.video_path}
+            previewUrl={module.preview_url}
+            title={title}
+          />
+        ) : module.preview_url ? (
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <img
+              src={module.preview_url}
+              alt={title}
+              loading="lazy"
+              className="aspect-video w-full object-cover"
+            />
+          </div>
+        ) : null}
+
+        {module.description && (
+          <p className="text-sm text-muted-foreground leading-relaxed">{module.description}</p>
+        )}
+
+        {module.benefits.length > 0 && (
+          <ul className="space-y-2">
+            {module.benefits.slice(0, 4).map((b, i) => (
+              <li key={i} className="flex items-start gap-2 text-sm text-foreground">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>{b}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <DialogFooter className="gap-2 sm:justify-between">
+          <Button variant="ghost" onClick={onClose}>
+            Fechar
+          </Button>
+          {onToggle && (
+            <Button
+              variant={included ? "outline" : "default"}
+              onClick={() => {
+                onToggle();
+                onClose();
+              }}
+            >
+              {toggleLabel ?? (included ? "Remover do percurso" : "Incluir no percurso")}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function FicouPorVer({
   modules = [],
   answers = {},
@@ -109,6 +191,8 @@ function FicouPorVer({
   onAnswers?: ((patch: Answers) => void) | undefined;
   onNext?: (() => void) | undefined;
 }) {
+  const [preview, setPreview] = useState<DeckModule | null>(null);
+
   const skipped = useMemo(() => {
     return modules.filter((m) => {
       if (m.is_required) return false;
@@ -139,23 +223,65 @@ function FicouPorVer({
                 key={m.id}
                 className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card/60 p-4"
               >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground truncate">{title}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Leitura rápida · ~{sec}s</p>
+                <div className="flex items-center gap-3 min-w-0">
+                  {m.preview_url && (
+                    <img
+                      src={m.preview_url}
+                      alt=""
+                      loading="lazy"
+                      className="h-12 w-16 shrink-0 rounded-lg border border-border object-cover"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground leading-snug line-clamp-2">{title}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Leitura rápida · ~{sec}s</p>
+                  </div>
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onAnswers?.({ [`modulo.${m.id}.ver`]: "sim" })}
-                  className="shrink-0 text-xs"
-                >
-                  Ver agora
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    aria-label={`Pré-visualizar ${title}`}
+                    onClick={() => setPreview(m)}
+                  >
+                    <Search className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onAnswers?.({ [`modulo.${m.id}.ver`]: "sim" })}
+                    className="text-xs"
+                  >
+                    Ver agora
+                  </Button>
+                </div>
               </div>
             );
           })}
         </div>
       )}
+
+      <div className="mt-8 flex items-center justify-end gap-3 border-t border-border/60 pt-5">
+        <Button onClick={onNext} size="lg" className="font-semibold shadow-md">
+          Avançar para a proposta comercial →
+        </Button>
+      </div>
+
+      <ModulePreviewDialog
+        module={preview}
+        included={false}
+        onClose={() => setPreview(null)}
+        onToggle={
+          preview && onAnswers
+            ? () => onAnswers({ [`modulo.${preview.id}.ver`]: "sim" })
+            : undefined
+        }
+        toggleLabel="Ver agora"
+      />
+    </div>
+  );
+}
 
       <div className="mt-8 flex items-center justify-end gap-3 border-t border-border/60 pt-5">
         <Button onClick={onNext} size="lg" className="font-semibold shadow-md">
@@ -613,89 +739,7 @@ function Intro({
   const [selected, setSelected] = useState<string[]>(computeInitialSelected);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const toggleModule = (id: string) => {
-    if (!onAnswers) return;
-    const isSelected = selected.includes(id);
-    const next = isSelected ? selected.filter((x) => x !== id) : [...selected, id];
-    setSelected(next);
-
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      onAnswers({ [`modulo.${id}.ver`]: isSelected ? "nao" : "sim" });
-    }, 400);
-  };
-
-  // Cálculo do tempo total estimado
-  const totalSeconds = useMemo(() => {
-    return optionals.filter((m) => selected.includes(m.id)).reduce((acc, m) => acc + (m.estimated_seconds ?? 40), 0);
-  }, [optionals, selected]);
-
-  const timeLabel =
-    totalSeconds < 60 ? `~${totalSeconds || 40}s` : `~${Math.max(1, Math.round(totalSeconds / 60))} min`;
-
-  return (
-    <div className="flex h-full flex-col justify-center max-w-4xl mx-auto">
-      <Kicker>Apresentação preparada para</Kicker>
-      <h1 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight md:text-5xl">{name}</h1>
-
-      <div className="mt-4">
-        <p className="text-lg font-medium text-foreground">Qual destes desafios quer resolver primeiro?</p>
-        <p className="text-sm text-muted-foreground">
-          Ajustámos a apresentação às necessidades do seu restaurante. Marque ou desmarque o que quer ver:
-        </p>
-      </div>
-
-      <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
-        {optionals.map((m) => {
-          const active = selected.includes(m.id);
-          const title = m.checklist_title?.trim() || m.title;
-          const sec = m.estimated_seconds ?? 40;
-
-          return (
-            <button
-              key={m.id}
-              type="button"
-              disabled={!onAnswers}
-              onClick={() => toggleModule(m.id)}
-              className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-all ${
-                active
-                  ? "border-primary bg-primary/10 text-foreground shadow-xs"
-                  : "border-border bg-card/60 text-muted-foreground hover:border-border/80 hover:bg-card hover:text-foreground"
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span
-                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors ${
-                    active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {active ? <Check className="h-4 w-4" /> : <Target className="h-4 w-4" />}
-                </span>
-                <span className="text-sm font-medium leading-snug truncate">{title}</span>
-              </div>
-              <span className="rounded-full bg-muted/80 px-2 py-0.5 text-[11px] font-semibold text-muted-foreground shrink-0">
-                ~{sec}s
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-5">
-        <p className="text-xs text-muted-foreground font-medium">
-          {selected.length} {selected.length === 1 ? "tema selecionado" : "temas selecionados"} · {timeLabel} de leitura
-        </p>
-
-        {onNext && (
-          <Button onClick={onNext} className="gap-2">
-            <span>Ver apresentação personalizada</span>
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
+  toggleModule
 
 /** Closes a service module: seeing it is one thing, having it in the quote is the lead's own choice. */
 function IncludeChoice({
