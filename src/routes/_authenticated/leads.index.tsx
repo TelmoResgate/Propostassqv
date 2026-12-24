@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Columns3, List, RefreshCw, Upload, X } from "lucide-react";
 import { CsvLeadImporterModal } from "@/components/lead/CsvLeadImporterModal";
 import { supabase } from "@/integrations/supabase/client";
+import { crmCountsQ, engagementQ, leadsQ, meetingsQ, moveLead, useMe, type Lead } from "@/lib/queries";
 import { engagementQ, leadsQ, meetingsQ, moveLead, useMe, type Lead } from "@/lib/queries";
 import { LeadBoard } from "@/components/lead/LeadBoard";
 import { Button } from "@/components/ui/button";
@@ -131,6 +132,9 @@ function Leads() {
   });
   const tasksTruncated = openTasks.length >= 1000;
 
+  const { data: crmCounts } = useQuery(crmCountsQ);
+  const hasScopeFilter = Boolean(st || ownerFilter || q.trim());
+
   const tasksByLead = useMemo(() => {
     const map = new Map<string, LeadTaskRow[]>();
     for (const t of openTasks) {
@@ -245,6 +249,25 @@ function Leads() {
     });
   }, [scopedLeads, audit, escalated, tasksByLead, stepFilter, urgencyFilter]);
 
+    // Contagens contextuais de auditoria (servidor sem filtros; cliente quando filtrado)
+  const countNoPhoto = useMemo(
+    () => (!hasScopeFilter && crmCounts ? crmCounts.audit.no_photo : scopedLeads.filter((l) => !hasPhoto(l)).length),
+    [hasScopeFilter, crmCounts, scopedLeads],
+  );
+  const countNoLogo = useMemo(
+    () => (!hasScopeFilter && crmCounts ? crmCounts.audit.no_logo : scopedLeads.filter((l) => !hasLogo(l)).length),
+    [hasScopeFilter, crmCounts, scopedLeads],
+  );
+  const countNoEmail = useMemo(
+    () => (!hasScopeFilter && crmCounts ? crmCounts.audit.no_email : scopedLeads.filter((l) => !hasEmail(l)).length),
+    [hasScopeFilter, crmCounts, scopedLeads],
+  );
+  const countNoPhone = useMemo(
+    () => (!hasScopeFilter && crmCounts ? crmCounts.audit.no_phone : scopedLeads.filter((l) => !hasPhone(l)).length),
+    [hasScopeFilter, crmCounts, scopedLeads],
+  );
+  const countEscalate = useMemo(() => scopedLeads.filter((l) => escalated.has(l.id)).length, [scopedLeads, escalated]);
+
   // Remove da seleção em lote qualquer lead que tenha deixado de estar visível após mudar filtros
   useEffect(() => {
     setSelectedIds((prev) => {
@@ -303,6 +326,7 @@ function Leads() {
   return (
     <div className="mx-auto max-w-7xl pb-16">
       <PageHeader
+                sub={`${crmCounts?.leads_total ?? leads.length} leads registadas`}
         title="Leads"
         sub={`${leads.length} leads registadas`}
         actions={
@@ -342,6 +366,8 @@ function Leads() {
               <Upload className="h-4 w-4" />
               Importar CSV
             </Button>
+void queryClient.invalidateQueries({ queryKey: crmCountsQ.queryKey });
+
           </div>
         }
       />
