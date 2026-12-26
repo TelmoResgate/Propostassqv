@@ -843,6 +843,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_team_leader_access_owner: {
+        Args: { _owner_id: string }
+        Returns: boolean
+      }
       get_crm_counts: { Args: Record<PropertyKey, never>; Returns: Json }
       get_public_presentation: { Args: { _token: string }; Returns: Json }
       get_public_quote_state: { Args: { _token: string }; Returns: Json }
@@ -865,6 +869,15 @@ export type Database = {
           reactivated_at: string
           sessions: number
           videos: number
+        }[]
+      }
+      list_assignable_consultants: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          full_name: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
         }[]
       }
       log_public_join_click: { Args: { _token: string }; Returns: undefined }
@@ -890,7 +903,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "admin" | "consultor"
+      app_role: "admin" | "consultor" | "team_leader"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1018,7 +1031,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "consultor"],
+      app_role: ["admin", "consultor", "team_leader"],
     },
   },
 } as const
