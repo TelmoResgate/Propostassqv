@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -23,6 +24,7 @@ import {
   Users,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { adminSetUserPassword } from "@/lib/admin-users.functions";
 import { settingsQ, useMe } from "@/lib/queries";
 import { btn, Card, Field, inputCls, PageHeader, TextInput } from "@/components/kit";
 import { Button } from "@/components/ui/button";
@@ -417,12 +419,21 @@ function MemberDetailModal({
   const [calendarUrl, setCalendarUrl] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // Definir a palavra-passe de outro utilizador (função de servidor, só Admin)
+  const setUserPassword = useServerFn(adminSetUserPassword);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+
   useEffect(() => {
     if (user) {
       setPhone(user.phone || "");
       setBirthDate(user.birth_date || "");
       setCalendarUrl(user.calendar_url || "");
     }
+    // Ao abrir outro utilizador ou ao fechar o modal, a palavra-passe escrita não fica em memória.
+    setNewPassword("");
+    setConfirmPassword("");
   }, [user]);
 
   if (!user) return null;
@@ -444,6 +455,30 @@ function MemberDetailModal({
       toast.success("Ficha do comercial atualizada.");
       onUpdated();
       onClose();
+    }
+  };
+
+  const handleSetPassword = async () => {
+    if (newPassword.length < 6) {
+      toast.error("A palavra-passe deve ter pelo menos 6 carateres.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("As palavras-passe não coincidem.");
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await setUserPassword({ data: { userId: user.id, password: newPassword } });
+      toast.success("Palavra-passe atualizada com sucesso.");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro ao definir palavra-passe.";
+      toast.error(msg);
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -492,6 +527,43 @@ function MemberDetailModal({
               placeholder="https://..."
             />
           </Field>
+
+          <div className="border-t border-border pt-3 mt-3 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Definir palavra-passe (Admin)
+            </p>
+            <Field label="Nova palavra-passe">
+              <input
+                type="password"
+                minLength={6}
+                className={inputCls}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Mínimo 6 carateres"
+                autoComplete="new-password"
+              />
+            </Field>
+            <Field label="Confirmar palavra-passe">
+              <input
+                type="password"
+                minLength={6}
+                className={inputCls}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Repete a nova palavra-passe"
+                autoComplete="new-password"
+              />
+            </Field>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={savingPassword || !newPassword || !confirmPassword}
+              onClick={handleSetPassword}
+            >
+              {savingPassword ? "A atualizar…" : "Definir palavra-passe"}
+            </Button>
+          </div>
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
