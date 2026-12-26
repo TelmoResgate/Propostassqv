@@ -44,6 +44,9 @@ export const Route = createFileRoute("/_authenticated/leads/")({
 
 type AuditFilter = "no_photo" | "no_logo" | "no_email" | "no_phone" | "escalate";
 
+/** Comerciais a quem o utilizador atual pode atribuir leads (devolvidos pela RPC list_assignable_consultants). */
+type AssignableConsultant = { id: string; full_name: string | null; email: string | null; role: string };
+
 function hasPhoto(lead: Lead): boolean {
   const research = (lead.discovery_answers as Record<string, unknown>)?.[RESEARCH_KEY] as LeadResearch | undefined;
   return Boolean(research?.photo_url?.trim());
@@ -69,7 +72,8 @@ function Leads() {
   const queryClient = useQueryClient();
 
   const me = useMe().data;
-  const isAdmin = me?.isAdmin;
+  // Admin e Team Leader podem atribuir/dividir leads.
+  const canAssign = !!me?.canAssignLeads;
 
   // Filtros principais
   const [q, setQ] = useState("");
@@ -79,20 +83,22 @@ function Leads() {
   const [stepFilter, setStepFilter] = useState<TaskStepCode | "">("");
   const [urgencyFilter, setUrgencyFilter] = useState<TaskUrgency | "">("");
 
-  // Estado da seleção em lote (modo tabela para Admin)
+  // Estado da seleção em lote (modo tabela)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [targetOwnerId, setTargetOwnerId] = useState<string>("");
+  const [targetOwnerIds, setTargetOwnerIds] = useState<string[]>([]);
 
-  // Carregar consultores ativos para atribuição (apenas para Admin)
+  const toggleTargetOwner = (id: string) => {
+    setTargetOwnerIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  // Comerciais atribuíveis (a RPC não expõe o Admin ao Team Leader)
   const { data: consultants = [] } = useQuery({
     queryKey: ["consultants_active"],
-    enabled: !!isAdmin,
+    enabled: canAssign,
     queryFn: async () => {
-      const { data: profiles } = await supabase.from("profiles").select("id, full_name, email").order("full_name");
-      const { data: roles } = await supabase.from("user_roles").select("user_id, role");
-      const validRoles = new Set(["admin", "consultor"]);
-      const activeIds = new Set((roles ?? []).filter((r) => validRoles.has(r.role)).map((r) => r.user_id));
-      return (profiles ?? []).filter((p) => activeIds.has(p.id));
+      const { data, error } = await supabase.rpc("list_assignable_consultants" as never);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as unknown as AssignableConsultant[];
     },
   });
 
@@ -103,6 +109,8 @@ function Leads() {
     }
     return map;
   }, [consultants]);
+
+  const ownerName = (id: string) => consultantMap.get(id) || "consultor";
 
   // IDs das leads com pelo menos uma objeção marcada para escalar ao Telmo
   const { data: escalatedIds = [] } = useQuery({
@@ -241,7 +249,7 @@ function Leads() {
     });
   }, [scopedLeads, audit, escalated, tasksByLead, stepFilter, urgencyFilter]);
 
-    // Contagens contextuais de auditoria (servidor sem filtros; cliente quando filtrado)
+  // Contagens contextuais de auditoria (servidor sem filtros; cliente quando filtrado)
   const countNoPhoto = useMemo(
     () => (!hasScopeFilter && crmCounts ? crmCounts.audit.no_photo : scopedLeads.filter((l) => !hasPhoto(l)).length),
     [hasScopeFilter, crmCounts, scopedLeads],
@@ -295,31 +303,58 @@ function Leads() {
     });
   };
 
-  // Mutação para atribuição em lote
+  // Atribuição em lote: reparte as leads por 1 ou mais comerciais de forma equilibrada (131 ÷ 2 → 66 e 65).
   const assignBulk = useMutation({
-    mutationFn: async ({ leadIds, newOwnerId }: { leadIds: string[]; newOwnerId: string }) => {
-      const { error } = await supabase.from("leads").update({ owner_id: newOwnerId }).in("id", leadIds);
-      if (error) throw error;
-    },
-    onSuccess: (_, { leadIds, newOwnerId }) => {
-      const targetName = consultantMap.get(newOwnerId) || "consultor";
-      void queryClient.invalidateQueries({ queryKey: leadsQ.queryKey });
-      setSelectedIds(new Set());
-      setTargetOwnerId("");
-      toast.success(
-        `${leadIds.length} ${leadIds.length === 1 ? "lead atribuída" : "leads atribuídas"} a ${targetName}.`,
+    mutationFn: async ({ leadIds, ownerIds }: { leadIds: string[]; ownerIds: string[] }) => {
+      const buckets = ownerIds.map((ownerId) => ({ ownerId, ids: [] as string[] }));
+      leadIds.forEach((id, idx) => {
+        buckets[idx % buckets.length]!.ids.push(id);
+      });
+      return Promise.all(
+        buckets
+          .filter((b) => b.ids.length > 0)
+          .map(async (b) => {
+            // .select("id") devolve as linhas realmente atualizadas: com RLS um update recusado dá 0 linhas, sem erro.
+            const { data, error } = await supabase
+              .from("leads")
+              .update({ owner_id: b.ownerId })
+              .in("id", b.ids)
+              .select("id");
+            const done = error ? 0 : (data?.length ?? 0);
+            return {
+              ownerId: b.ownerId,
+              expected: b.ids.length,
+              count: done,
+              message: error ? error.message : done === b.ids.length ? null : "sem permissão ou lead inexistente",
+            };
+          }),
       );
     },
-    onError: (err: any) => {
-      toast.error("Erro ao atribuir leads: " + (err?.message || "Tente novamente."));
+    onSuccess: (results) => {
+      void queryClient.invalidateQueries({ queryKey: leadsQ.queryKey });
+      const okParts = results.filter((r) => r.count > 0).map((r) => `${r.count} → ${ownerName(r.ownerId)}`);
+      const failed = results.filter((r) => r.message);
+      if (okParts.length > 0) toast.success(`Leads distribuídas: ${okParts.join(" · ")}`);
+      if (failed.length > 0) {
+        toast.error(
+          `Não foi possível atribuir a ${failed
+            .map((f) => `${ownerName(f.ownerId)} (${f.count}/${f.expected}: ${f.message})`)
+            .join(" · ")}`,
+        );
+      }
+      setSelectedIds(new Set());
+      setTargetOwnerIds([]);
+    },
+    onError: (err: unknown) => {
+      toast.error("Erro ao atribuir leads: " + (err instanceof Error ? err.message : "Tente novamente."));
     },
   });
 
   return (
     <div className="mx-auto max-w-7xl pb-16">
       <PageHeader
-                sub={`${crmCounts?.leads_total ?? leads.length} leads registadas`}
         title="Leads"
+        sub={`${crmCounts?.leads_total ?? leads.length} leads registadas`}
         actions={
           <div className="flex gap-1">
             <Button
@@ -329,348 +364,3 @@ function Leads() {
             >
               <Columns3 />
               Quadro
-            </Button>
-            <Button
-              variant={view === "table" ? "secondary" : "ghost"}
-              onClick={() => chooseView("table")}
-              aria-pressed={view === "table"}
-            >
-              <List />
-              Tabela
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              title="Atualizar leads"
-              aria-label="Atualizar leads"
-              onClick={() => {
-                void queryClient.invalidateQueries({ queryKey: leadsQ.queryKey });
-                void queryClient.invalidateQueries({ queryKey: engagementQ.queryKey });
-                void queryClient.invalidateQueries({ queryKey: meetingsQ.queryKey });
-                void queryClient.invalidateQueries({ queryKey: ["leads_escalated"] });
-                void queryClient.invalidateQueries({ queryKey: ["lead-tasks-open"] });
-                void queryClient.invalidateQueries({ queryKey: crmCountsQ.queryKey });
-              }}
-            >
-              <RefreshCw />
-            </Button>
-            <Button variant="outline" onClick={() => setShowCsvImport(true)} className="gap-1.5">
-              <Upload className="h-4 w-4" />
-              Importar CSV
-            </Button>
-          </div>
-        }
-      />
-
-      {tasksTruncated && (
-        <p className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground">
-          A carregar as primeiras 1000 tarefas abertas. Algumas contagens podem estar parciais até concluir tarefas
-          antigas.
-        </p>
-      )}
-
-      <div className="mb-3 flex flex-wrap gap-3">
-        <input
-          className={`${inputCls} min-w-0 flex-1 basis-64`}
-          aria-label="Pesquisar leads"
-          placeholder="Pesquisar restaurante, contacto, email…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <select
-          aria-label="Filtrar por estado"
-          className={`${inputCls} sm:max-w-xs`}
-          value={st}
-          onChange={(e) => setSt(e.target.value)}
-        >
-          <option value="">Todos os estados</option>
-          {LEAD_STATUSES.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-
-        {isAdmin && consultants.length > 0 && (
-          <select
-            aria-label="Filtrar por comercial"
-            className={`${inputCls} sm:max-w-xs`}
-            value={ownerFilter}
-            onChange={(e) => setOwnerFilter(e.target.value)}
-          >
-            <option value="">Todos os comerciais</option>
-            {consultants.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.full_name || c.email}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-
-      {/* Chips de Auditoria Rápida */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-muted-foreground mr-1">Auditoria:</span>
-        <Button
-          type="button"
-          variant={audit.includes("escalate") ? "default" : "outline"}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => toggleAudit("escalate")}
-          aria-pressed={audit.includes("escalate")}
-        >
-          🔥 A escalar ({countEscalate})
-        </Button>
-        <Button
-          type="button"
-          variant={audit.includes("no_photo") ? "default" : "outline"}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => toggleAudit("no_photo")}
-          aria-pressed={audit.includes("no_photo")}
-        >
-          Sem foto ({countNoPhoto})
-        </Button>
-        <Button
-          type="button"
-          variant={audit.includes("no_logo") ? "default" : "outline"}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => toggleAudit("no_logo")}
-          aria-pressed={audit.includes("no_logo")}
-        >
-          Sem logótipo ({countNoLogo})
-        </Button>
-        <Button
-          type="button"
-          variant={audit.includes("no_email") ? "default" : "outline"}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => toggleAudit("no_email")}
-          aria-pressed={audit.includes("no_email")}
-        >
-          Sem email ({countNoEmail})
-        </Button>
-        <Button
-          type="button"
-          variant={audit.includes("no_phone") ? "default" : "outline"}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => toggleAudit("no_phone")}
-          aria-pressed={audit.includes("no_phone")}
-        >
-          Sem número ({countNoPhone})
-        </Button>
-
-        {audit.length > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => setAudit([])}
-          >
-            <X className="mr-1 h-3 w-3" /> Limpar filtros
-          </Button>
-        )}
-      </div>
-
-      {/* Contadores clicáveis de tarefas: urgência e fase */}
-      <div className="mb-4 flex flex-wrap items-center gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground mr-1">Tarefas:</span>
-        <Button
-          type="button"
-          size="sm"
-          className="h-7 text-xs"
-          variant={urgencyFilter === "atrasada" ? "default" : "outline"}
-          aria-pressed={urgencyFilter === "atrasada"}
-          onClick={() => setUrgencyFilter((p) => (p === "atrasada" ? "" : "atrasada"))}
-        >
-          Atrasadas ({urgencyCounts.atrasada})
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          className="h-7 text-xs"
-          variant={urgencyFilter === "hoje" ? "default" : "outline"}
-          aria-pressed={urgencyFilter === "hoje"}
-          onClick={() => setUrgencyFilter((p) => (p === "hoje" ? "" : "hoje"))}
-        >
-          Hoje ({urgencyCounts.hoje})
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          className="h-7 text-xs"
-          variant={urgencyFilter === "breve" ? "default" : "outline"}
-          aria-pressed={urgencyFilter === "breve"}
-          onClick={() => setUrgencyFilter((p) => (p === "breve" ? "" : "breve"))}
-        >
-          ≤ 3 dias ({urgencyCounts.breve})
-        </Button>
-        {STEP_ORDER.filter((c) => (stepLeadCounts.get(c) ?? 0) > 0).map((c) => (
-          <Button
-            key={c}
-            type="button"
-            size="sm"
-            className="h-7 text-xs"
-            variant={stepFilter === c ? "default" : "outline"}
-            aria-pressed={stepFilter === c}
-            onClick={() => setStepFilter((p) => (p === c ? "" : c))}
-          >
-            {STEP_LABEL[c]} ({stepLeadCounts.get(c) ?? 0})
-          </Button>
-        ))}
-        {(stepFilter || urgencyFilter) && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs text-muted-foreground"
-            onClick={() => {
-              setStepFilter("");
-              setUrgencyFilter("");
-            }}
-          >
-            <X className="mr-1 h-3 w-3" /> Limpar
-          </Button>
-        )}
-      </div>
-
-      {view === "board" ? (
-        <LeadBoard
-          leads={list}
-          meetings={meetings}
-          signals={signals}
-          tasksByLead={tasksByLead}
-          pendingId={change.isPending ? change.variables.lead.id : null}
-          onMove={(lead, status) => {
-            if (!change.isPending) change.mutate({ lead, status });
-          }}
-        />
-      ) : (
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[760px] text-sm [&_th]:px-4 [&_th]:py-4 [&_td]:px-4 [&_td]:py-3">
-            <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground">
-              <tr className="border-b border-border">
-                {isAdmin && (
-                  <th className="w-10 p-4">
-                    <input
-                      type="checkbox"
-                      aria-label="Selecionar todas as leads visíveis"
-                      checked={isAllSelected}
-                      onChange={toggleSelectAll}
-                      className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
-                    />
-                  </th>
-                )}
-                <th className="p-4">Restaurante</th>
-                {isAdmin && <th>Comercial</th>}
-                <th>Contacto</th>
-                <th>Localização</th>
-                <th>Plano</th>
-                <th>Estado</th>
-                <th>Atualizado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((l) => (
-                <tr key={l.id} className="border-b border-border/60 hover:bg-muted/30">
-                  {isAdmin && (
-                    <td className="w-10 p-4">
-                      <input
-                        type="checkbox"
-                        aria-label={`Selecionar ${l.restaurant || "lead"}`}
-                        checked={selectedIds.has(l.id)}
-                        onChange={() => toggleSelectOne(l.id)}
-                        className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
-                      />
-                    </td>
-                  )}
-                  <td className="p-4">
-                    <Link to="/leads/$leadId" params={{ leadId: l.id }} className="font-medium hover:text-primary">
-                      {l.restaurant || "Sem nome"}
-                    </Link>
-                    {escalated.has(l.id) && (
-                      <span className="ml-2 inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-500">
-                        🔥 A escalar
-                      </span>
-                    )}
-                  </td>
-                  {isAdmin && (
-                    <td className="text-xs text-muted-foreground whitespace-nowrap">
-                      {l.owner_id ? consultantMap.get(l.owner_id) || "Atribuído" : "Por atribuir"}
-                    </td>
-                  )}
-                  <td>{l.contact_name}</td>
-                  <td>{l.location}</td>
-                  <td>{l.recommended_plan}</td>
-                  <td>
-                    <StatusPill
-                      label={statusLabel(l.status)}
-                      tone={l.status === "confirmada" ? "primary" : l.status === "nao_avancou" ? "danger" : "default"}
-                    />
-                  </td>
-                  <td className="text-muted-foreground">{fmtDate(l.updated_at)}</td>
-                </tr>
-              ))}
-              {list.length === 0 && (
-                <tr>
-                  <td colSpan={isAdmin ? 8 : 6} className="p-6 text-center text-muted-foreground">
-                    Nenhuma lead encontrada com os filtros selecionados.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </Card>
-      )}
-
-      {/* Barra de Ação Flutuante para Atribuição em Lote (Apenas Admin em Modo Tabela) */}
-      {isAdmin && view === "table" && selectedIds.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-card/95 px-5 py-3 shadow-2xl backdrop-blur-md">
-          <span className="text-sm font-semibold text-foreground whitespace-nowrap">
-            {selectedIds.size} {selectedIds.size === 1 ? "lead selecionada" : "leads selecionadas"}
-          </span>
-          <div className="h-4 w-px bg-border" />
-          <select
-            className={`${inputCls} h-9 text-xs py-1 min-w-[160px]`}
-            value={targetOwnerId}
-            onChange={(e) => setTargetOwnerId(e.target.value)}
-            aria-label="Selecionar consultor para atribuição"
-          >
-            <option value="">Atribuir a…</option>
-            {consultants.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.full_name || c.email}
-              </option>
-            ))}
-          </select>
-          <Button
-            size="sm"
-            disabled={!targetOwnerId || assignBulk.isPending}
-            onClick={() => {
-              if (!targetOwnerId) return;
-              assignBulk.mutate({
-                leadIds: Array.from(selectedIds),
-                newOwnerId: targetOwnerId,
-              });
-            }}
-          >
-            {assignBulk.isPending ? "A atribuir…" : "Atribuir"}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => setSelectedIds(new Set())}
-          >
-            Limpar
-          </Button>
-        </div>
-      )}
-
-      <CsvLeadImporterModal open={showCsvImport} onOpenChange={setShowCsvImport} existingLeads={leads} />
-    </div>
-  );
-}
