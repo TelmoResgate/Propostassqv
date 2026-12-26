@@ -1,10 +1,24 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Check, CheckCircle2, Flame, MessageCircle, Send, UserRound, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  Flame,
+  Instagram,
+  Mail,
+  MessageCircle,
+  MessageSquareWarning,
+  Send,
+  ShieldAlert,
+  UserRound,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { crmCountsQ, leadsQ, logActivity, type Lead } from "@/lib/queries";
+import { crmCountsQ, leadsQ, logActivity, meetingsQ, proposalConversationsQ, type Lead } from "@/lib/queries";
 import {
   addBusinessAdjustedDays,
   CHANNEL_LABEL,
@@ -22,21 +36,28 @@ import {
   type TaskTrack,
   type TaskUrgency,
 } from "@/lib/lead-tasks";
-import { leadWhatsAppUrl } from "@/lib/presentation-link";
+import { cloneAlertsByLead } from "@/lib/clone-alerts";
+import { proposalMeeting } from "@/lib/meeting-edit";
+import { leadWhatsAppUrl, linkStatus } from "@/lib/presentation-link";
+import { computeSalesIntel } from "@/lib/sales-intel";
+import { normalizeCalc, type Calc } from "@/lib/sqv";
 import { btn, Card, PageHeader } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/tarefas")({
   loader: async ({ context }) => {
-    await context.queryClient.ensureQueryData(leadsQ);
+    await Promise.all([context.queryClient.ensureQueryData(leadsQ), context.queryClient.ensureQueryData(meetingsQ)]);
   },
   head: () => ({
     meta: [
       { title: "Tarefas — SQV Sales Studio" },
-      { name: "description", content: "Tarefas diárias RIDER e TELMO: hoje, atrasadas e próximas." },
+      { name: "description", content: "Fila diária RIDER e TELMO: hoje, atrasadas, próximas e alertas quentes." },
       { property: "og:title", content: "Tarefas — SQV Sales Studio" },
-      { property: "og:description", content: "Tarefas diárias RIDER e TELMO: hoje, atrasadas e próximas." },
+      {
+        property: "og:description",
+        content: "Fila diária RIDER e TELMO: hoje, atrasadas, próximas e alertas quentes.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -46,9 +67,41 @@ export const Route = createFileRoute("/_authenticated/tarefas")({
 
 type TabKey = "hoje" | "atrasadas" | "proximas";
 
+function cleanSocialHref(raw: string | null | undefined): string | null {
+  const val = raw?.trim();
+  if (!val) return null;
+  if (/^https?:\/\//i.test(val)) {
+    try {
+      const url = new URL(val);
+      url.searchParams.delete("igsh");
+      url.searchParams.delete("igshid");
+      return url.toString();
+    } catch {
+      return val;
+    }
+  }
+  if (val.startsWith("@")) {
+    const handle = val.slice(1).replace(/[^a-zA-Z0-9._]/g, "");
+    return handle ? `https://instagram.com/${handle}` : null;
+  }
+  if (val.includes("instagram.com")) {
+    try {
+      const url = new URL(`https://${val}`);
+      url.searchParams.delete("igsh");
+      url.searchParams.delete("igshid");
+      return url.toString();
+    } catch {
+      return `https://${val}`;
+    }
+  }
+  const clean = val.replace(/[^a-zA-Z0-9._]/g, "");
+  return clean ? `https://instagram.com/${clean}` : null;
+}
+
 function TarefasPage() {
   const qc = useQueryClient();
   const { data: leads } = useSuspenseQuery(leadsQ);
+  const { data: meetings } = useSuspenseQuery(meetingsQ);
   const today = addBusinessAdjustedDays(new Date(), 0);
 
   const [tab, setTab] = useState<TabKey>("hoje");
@@ -61,6 +114,20 @@ function TarefasPage() {
     for (const l of leads) map.set(l.id, l);
     return map;
   }, [leads]);
+
+  const meetingByLead = useMemo(() => {
+    const grouped = new Map<string, typeof meetings>();
+    for (const m of meetings) {
+      const list = grouped.get(m.lead_id) ?? [];
+      list.push(m);
+      grouped.set(m.lead_id, list);
+    }
+    const result = new Map<string, (typeof meetings)[number] | null>();
+    for (const [leadId, list] of grouped.entries()) {
+      result.set(leadId, proposalMeeting(list) ?? null);
+    }
+    return result;
+  }, [meetings]);
 
   const tasksQ = useQuery({
     queryKey: ["lead-tasks-open"],
@@ -77,20 +144,68 @@ function TarefasPage() {
   });
 
   const { data: crmCounts } = useQuery(crmCountsQ);
+  const { data: conversations = [] } = useQuery(proposalConversationsQ);
+
+  const alertsByLead = useMemo(() => cloneAlertsByLead(conversations, Date.now()), [conversations]);
 
   const allTasks = tasksQ.data ?? [];
   const totalOpenTasks = crmCounts?.tasks_open_total ?? allTasks.length;
   const truncated = allTasks.length >= 1000 || totalOpenTasks > allTasks.length;
+
+  const hotLeadsCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const t of allTasks) {
+      const alert = alertsByLead.get(t.lead_id);
+      if (alert && (alert.pending.length > 0 || alert.recent)) ids.add(t.lead_id);
+    }
+    return ids.size;
+  }, [allTasks, alertsByLead]);
+
+  const pendingQuestionsTotal = useMemo(() => {
+    let n = 0;
+    for (const entry of alertsByLead.values()) n += entry.pending.length;
+    return n;
+  }, [alertsByLead]);
+
+  const getProposalGuard = (lead: Lead | undefined) => {
+    const meeting = lead ? (meetingByLead.get(lead.id) ?? null) : null;
+    const missingProposal = !meeting?.public_token;
+    const linkExpired = meeting ? linkStatus(meeting.token_expires_at).expired : false;
+    const unconfirmed =
+      Boolean(meeting?.selected_plan) &&
+      !normalizeCalc((meeting?.calc ?? undefined) as Partial<Calc> | undefined).structureConfirmed;
+    const linkBlocked = missingProposal || linkExpired || unconfirmed;
+    const blockReason = missingProposal
+      ? "Sem proposta ativa — prepara a apresentação antes de enviar o link."
+      : linkExpired
+        ? "Link expirado — reativa a proposta antes de enviar o link."
+        : "Orçamento por confirmar — confirma o orçamento antes de enviar o link.";
+    return { meeting, missingProposal, linkExpired, unconfirmed, linkBlocked, blockReason };
+  };
+
+  const getSafeMessage = (lead: Lead | undefined, meeting: (typeof meetings)[number] | null, linkBlocked: boolean) => {
+    const name = lead?.restaurant || "o vosso restaurante";
+    const fallbackMsg = `Olá! Sobre a proposta SQV para ${name}.`;
+    if (!lead || !meeting) return fallbackMsg;
+    const intel = computeSalesIntel(lead, meeting);
+    const firstScript = intel.scripts[0];
+    if (!firstScript) return fallbackMsg;
+    if (!linkBlocked) return firstScript.text;
+    const safePart = firstScript.parts?.find((p) => !p.includesLink);
+    return safePart?.text ?? (!firstScript.includesLink ? firstScript.text : fallbackMsg);
+  };
 
   const completeTask = useMutation({
     mutationFn: async ({
       task,
       outcome,
       createNext,
+      sentVia,
     }: {
       task: LeadTaskRow;
       outcome: "enviado" | "sem_canal" | "respondeu";
       createNext: boolean;
+      sentVia?: string | null;
     }) => {
       const lead = leadMap.get(task.lead_id);
       const { error } = await supabase
@@ -103,13 +218,16 @@ function TarefasPage() {
         .eq("id", task.id);
       if (error) throw new Error(error.message);
 
+      const viaNote = sentVia ? ` via ${sentVia}` : "";
       await logActivity(
         task.lead_id,
         "tarefa",
-        `[${TRACK_LABEL[task.track]} · ${CHANNEL_LABEL[task.channel]}] Concluída: ${task.title} (${outcome})`,
+        `[${TRACK_LABEL[task.track]} · ${CHANNEL_LABEL[task.channel]}] Concluída${viaNote}: ${task.title} (${outcome})`,
       );
 
       let createdNextTitle: string | null = null;
+      let duplicateSkipped = false;
+
       if (createNext && lead) {
         const next = suggestNextTask(
           { track: task.track, channel: task.channel, step_code: task.step_code },
@@ -117,26 +235,46 @@ function TarefasPage() {
           outcome,
         );
         if (next) {
-          const { error: nextErr } = await supabase.from("lead_tasks").insert({
-            lead_id: task.lead_id,
-            track: next.track,
-            channel: next.channel,
-            step_code: next.step_code,
-            title: next.title,
-            assigned_to: next.assigned_to,
-            due_at: next.due_at,
-          });
-          if (!nextErr) {
-            createdNextTitle = next.title;
-            await logActivity(
-              task.lead_id,
-              "tarefa",
-              `[${TRACK_LABEL[next.track]} · ${CHANNEL_LABEL[next.channel]}] Próximo passo criado: ${next.title} (prazo: ${next.due_at})`,
-            );
+          // Prevenção de duplicados no cliente + fallback no índice único (23505)
+          const { data: existing, error: existingErr } = await supabase
+            .from("lead_tasks")
+            .select("id")
+            .eq("lead_id", task.lead_id)
+            .eq("track", next.track)
+            .eq("step_code", next.step_code)
+            .in("status", OPEN_TASK_STATUSES)
+            .limit(1);
+
+          if (!existingErr && existing && existing.length > 0) {
+            duplicateSkipped = true;
+          } else {
+            const { error: nextErr } = await supabase.from("lead_tasks").insert({
+              lead_id: task.lead_id,
+              track: next.track,
+              channel: next.channel,
+              step_code: next.step_code,
+              title: next.title,
+              assigned_to: next.assigned_to,
+              due_at: next.due_at,
+            });
+            if (nextErr) {
+              if (nextErr.code === "23505") {
+                duplicateSkipped = true;
+              } else {
+                throw new Error(nextErr.message);
+              }
+            } else {
+              createdNextTitle = next.title;
+              await logActivity(
+                task.lead_id,
+                "tarefa",
+                `[${TRACK_LABEL[next.track]} · ${CHANNEL_LABEL[next.channel]}] Próximo passo criado: ${next.title} (prazo: ${next.due_at})`,
+              );
+            }
           }
         }
       }
-      return { createdNextTitle };
+      return { createdNextTitle, duplicateSkipped };
     },
     onSuccess: async (res, vars) => {
       await Promise.all([
@@ -146,14 +284,33 @@ function TarefasPage() {
         qc.invalidateQueries({ queryKey: ["activities", vars.task.lead_id] }),
       ]);
 
-      toast.success(
-        res.createdNextTitle
-          ? `Tarefa concluída · criada: ${res.createdNextTitle}`
-          : "Tarefa concluída e registada no histórico.",
-      );
+      if (res.createdNextTitle) {
+        toast.success(`Enviado e registado · próxima criada: ${res.createdNextTitle}`);
+      } else if (res.duplicateSkipped) {
+        toast.success("Concluída e registada · próximo passo já existia aberto (sem duplicar).");
+      } else {
+        toast.success("Tarefa concluída e registada no histórico.");
+      }
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Erro ao concluir tarefa."),
   });
+
+  const handleSendAndRegister = (
+    task: LeadTaskRow,
+    actionUrl: string | null,
+    channelName: string,
+    blocked: boolean,
+  ) => {
+    if (actionUrl) {
+      window.open(actionUrl, "_blank", "noopener,noreferrer");
+    }
+    completeTask.mutate({
+      task,
+      outcome: "enviado",
+      createNext: true,
+      sentVia: blocked ? `${channelName} (sem link — bloqueado)` : channelName,
+    });
+  };
 
   // Contagens por separador (servidor via get_crm_counts; cliente como fallback)
   const counts = useMemo(() => {
@@ -208,7 +365,7 @@ function TarefasPage() {
   }, [allTasks]);
 
   const visibleTasks = useMemo(() => {
-    return allTasks.filter((t) => {
+    const filtered = allTasks.filter((t) => {
       const u = taskUrgency(t.status, t.due_at, today);
       if (tab === "atrasadas" && u !== "atrasada") return false;
       if (tab === "hoje" && u !== "hoje") return false;
@@ -218,7 +375,17 @@ function TarefasPage() {
       if (urgencyFilter !== "todas" && u !== urgencyFilter) return false;
       return true;
     });
-  }, [allTasks, tab, trackFilter, stepFilter, urgencyFilter, today]);
+
+    // Leads com pergunta pendente ou conversa nas últimas 24h aparecem primeiro
+    return filtered.sort((a, b) => {
+      const alA = alertsByLead.get(a.lead_id);
+      const alB = alertsByLead.get(b.lead_id);
+      const scoreA = (alA?.pending.length ?? 0) > 0 ? 2 : alA?.recent ? 1 : 0;
+      const scoreB = (alB?.pending.length ?? 0) > 0 ? 2 : alB?.recent ? 1 : 0;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return (a.due_at ?? "9999-99-99").localeCompare(b.due_at ?? "9999-99-99");
+    });
+  }, [allTasks, tab, trackFilter, stepFilter, urgencyFilter, today, alertsByLead]);
 
   const renderGroup = (track: TaskTrack, title: string, subtitle: string) => {
     const rows = visibleTasks.filter((t) => t.track === track);
@@ -239,18 +406,47 @@ function TarefasPage() {
           {rows.map((t) => {
             const lead = leadMap.get(t.lead_id);
             const u = taskUrgency(t.status, t.due_at, today);
-            const waUrl = lead?.phone
-              ? leadWhatsAppUrl(
-                  lead.phone,
-                  `Olá! Sobre a proposta SQV para ${lead.restaurant || "o vosso restaurante"}.`,
-                )
-              : undefined;
+            const guard = getProposalGuard(lead);
+            const alert = alertsByLead.get(t.lead_id);
+            const hasPending = Boolean(alert && alert.pending.length > 0);
+            const isRecentReply = Boolean(alert?.recent);
+            const pendingConv = alert?.pending[0];
+
+            const msgText = getSafeMessage(lead, guard.meeting, guard.linkBlocked);
+            const waUrl = lead?.phone ? leadWhatsAppUrl(lead.phone, msgText) : null;
+            const mailUrl = lead?.email?.trim()
+              ? `mailto:${encodeURIComponent(lead.email.trim())}?subject=${encodeURIComponent(
+                  `Proposta SQV — ${lead.restaurant || "O seu restaurante"}`,
+                )}&body=${encodeURIComponent(msgText)}`
+              : null;
+            const igUrl = cleanSocialHref(lead?.social);
+
+            const primaryUrl =
+              t.channel === "whatsapp"
+                ? waUrl
+                : t.channel === "email"
+                  ? mailUrl
+                  : t.channel === "instagram"
+                    ? igUrl
+                    : waUrl;
+
+            const primaryLabel =
+              t.channel === "whatsapp"
+                ? "Enviar WA + registar"
+                : t.channel === "email"
+                  ? "Enviar email + registar"
+                  : t.channel === "instagram"
+                    ? "Abrir DM + registar"
+                    : "Enviar + registar";
+
+            const PrimaryIcon = t.channel === "email" ? Mail : t.channel === "instagram" ? Instagram : MessageCircle;
 
             return (
               <div
                 key={t.id}
                 className={cn(
-                  "flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5",
+                  "flex flex-wrap items-center gap-3 rounded-lg border bg-card px-3 py-2.5",
+                  hasPending ? "border-warning/60 bg-warning/5" : isRecentReply ? "border-primary/40" : "border-border",
                   URGENCY_BORDER[u],
                 )}
               >
@@ -265,7 +461,7 @@ function TarefasPage() {
                   <Check className="h-3.5 w-3.5 text-primary" />
                 </button>
 
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Link
                       to="/leads/$leadId"
@@ -274,6 +470,32 @@ function TarefasPage() {
                     >
                       {lead?.restaurant || "Lead"}
                     </Link>
+
+                    {hasPending && (
+                      <Link
+                        to="/leads/$leadId"
+                        params={{ leadId: t.lead_id }}
+                        search={pendingConv ? { c: pendingConv.id } : undefined}
+                        hash="clone-chat"
+                        className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning hover:underline"
+                      >
+                        <MessageSquareWarning className="h-3 w-3" />
+                        Resposta quente ({alert?.pending.length})
+                      </Link>
+                    )}
+
+                    {!hasPending && isRecentReply && (
+                      <Link
+                        to="/leads/$leadId"
+                        params={{ leadId: t.lead_id }}
+                        hash="clone-chat"
+                        className="inline-flex items-center gap-1 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary hover:underline"
+                      >
+                        <Flame className="h-3 w-3" />
+                        Conversa recente (24h)
+                      </Link>
+                    )}
+
                     <span className={cn("rounded border px-1.5 py-0.5 text-[10px] font-medium", URGENCY_BADGE[u])}>
                       {URGENCY_LABEL[u]}
                       {t.due_at ? ` · ${t.due_at}` : ""}
@@ -284,23 +506,53 @@ function TarefasPage() {
                     <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                       {CHANNEL_LABEL[t.channel]}
                     </span>
+
+                    {guard.linkBlocked && (
+                      <span
+                        title={guard.blockReason}
+                        className="inline-flex items-center gap-1 rounded border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
+                      >
+                        <ShieldAlert className="h-3 w-3" />
+                        {guard.missingProposal
+                          ? "Sem proposta"
+                          : guard.linkExpired
+                            ? "Link expirado"
+                            : "Orç. por confirmar"}
+                      </span>
+                    )}
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{t.title}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {t.title}
+                    {guard.linkBlocked ? " · envio automático sem link da proposta" : ""}
+                  </p>
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-1">
-                  {waUrl && (
-                    <Button asChild variant="ghost" size="icon" className="h-7 w-7" title="Abrir WhatsApp">
-                      <a href={waUrl} target="_blank" rel="noreferrer" aria-label="WhatsApp">
-                        <MessageCircle className="h-3.5 w-3.5" />
-                      </a>
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="default"
+                    disabled={completeTask.isPending || !primaryUrl}
+                    onClick={() => handleSendAndRegister(t, primaryUrl, CHANNEL_LABEL[t.channel], guard.linkBlocked)}
+                    title={
+                      !primaryUrl
+                        ? `Sem contacto de ${CHANNEL_LABEL[t.channel]} válido`
+                        : guard.linkBlocked
+                          ? `${guard.blockReason} Envia mensagem segura sem link e regista.`
+                          : "Abre o canal com a mensagem, regista no histórico e cria o próximo passo."
+                    }
+                    className="h-7 gap-1 px-2.5 text-[11px]"
+                  >
+                    <PrimaryIcon className="h-3 w-3" />
+                    {primaryLabel}
+                    <ExternalLink className="h-2.5 w-2.5 opacity-80" />
+                  </Button>
+
                   <button
                     type="button"
                     disabled={completeTask.isPending}
                     onClick={() => completeTask.mutate({ task: t, outcome: "enviado", createNext: true })}
-                    className={`${btn.ghost} px-2 py-1 text-[11px] gap-1`}
+                    className={`${btn.ghost} gap-1 px-2 py-1 text-[11px]`}
                     title="Concluir e sugerir próximo passo"
                   >
                     <Send className="h-3 w-3" /> Feito
@@ -309,7 +561,7 @@ function TarefasPage() {
                     type="button"
                     disabled={completeTask.isPending}
                     onClick={() => completeTask.mutate({ task: t, outcome: "respondeu", createNext: false })}
-                    className={`${btn.ghost} px-2 py-1 text-[11px] gap-1`}
+                    className={`${btn.ghost} gap-1 px-2 py-1 text-[11px]`}
                     title="Lead respondeu (não cria próxima automática)"
                   >
                     <Flame className="h-3 w-3 text-warning" /> Respondeu
@@ -332,11 +584,28 @@ function TarefasPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl pb-16 space-y-4">
+    <div className="mx-auto max-w-6xl space-y-4 pb-16">
       <PageHeader
-        title="Tarefas"
+        title="Fila Hoje · Tarefas"
         sub={`${totalOpenTasks} aberta(s) · RIDER ${trackCounts.rider} · TELMO ${trackCounts.telmo} · Geral ${trackCounts.geral}`}
       />
+
+      {(pendingQuestionsTotal > 0 || hotLeadsCount > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+          <div className="flex items-center gap-2 font-medium text-foreground">
+            <AlertTriangle className="h-4 w-4 text-warning" />
+            <span>
+              {pendingQuestionsTotal > 0
+                ? `${pendingQuestionsTotal} pergunta(s) pendente(s) do Clone`
+                : `${hotLeadsCount} lead(s) com conversa quente nas últimas 24h`}
+              {hotLeadsCount > 0 && pendingQuestionsTotal > 0 ? ` · ${hotLeadsCount} na fila de tarefas` : ""}
+            </span>
+          </div>
+          <Link to="/prioridades" className="font-semibold text-warning hover:underline">
+            Abrir Prioridades →
+          </Link>
+        </div>
+      )}
 
       {truncated && (
         <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground">
@@ -350,8 +619,8 @@ function TarefasPage() {
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              { key: "atrasadas", label: "Atrasadas", count: counts.atrasadas, tone: "text-destructive" },
               { key: "hoje", label: "Hoje", count: counts.hoje, tone: "text-warning" },
+              { key: "atrasadas", label: "Atrasadas", count: counts.atrasadas, tone: "text-destructive" },
               { key: "proximas", label: "Próximas", count: counts.proximas, tone: "text-primary" },
             ] as const
           ).map((item) => (
@@ -371,7 +640,7 @@ function TarefasPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-muted-foreground mr-1">Percurso:</span>
+          <span className="mr-1 text-muted-foreground">Percurso:</span>
           {(["todos", "rider", "telmo", "geral"] as const).map((tr) => (
             <Button
               key={tr}
@@ -394,9 +663,9 @@ function TarefasPage() {
       </div>
 
       {/* Contadores clicáveis por fase/etapa + urgência */}
-      <Card className="p-3 space-y-2">
+      <Card className="space-y-2 p-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground mr-1">Fases:</span>
+          <span className="mr-1 text-xs font-medium text-muted-foreground">Fases:</span>
           {STEP_ORDER.filter((code) => (stepCounts.get(code) ?? 0) > 0).map((code) => (
             <Button
               key={code}
