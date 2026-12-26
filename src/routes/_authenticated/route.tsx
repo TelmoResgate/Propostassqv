@@ -150,7 +150,9 @@ function Shell() {
         </nav>
         <div className="mt-auto rounded-xl border border-sidebar-border p-3">
           <p className="truncate text-sm font-semibold">{me?.profile?.full_name ?? "…"}</p>
-          <p className="text-xs text-muted-foreground">{me?.isAdmin ? "Administrador" : "Consultor"}</p>
+          <p className="text-xs text-muted-foreground">
+            {me?.isAdmin ? "Administrador" : me?.isTeamLeader ? "Team Leader" : "Consultor"}
+          </p>
           <button
             onClick={signOut}
             className="mt-3 flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"
