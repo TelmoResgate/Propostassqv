@@ -462,7 +462,7 @@ function MemberDetailModal({
               <DialogTitle className="text-base font-bold">{user.full_name || "Comercial"}</DialogTitle>
               <DialogDescription className="text-xs">{user.email}</DialogDescription>
               <Badge variant={user.isAdmin ? "default" : "outline"} className="mt-1 text-[10px]">
-                {user.isAdmin ? "Administrador" : "Consultor"}
+                {ROLE_LABEL[(user.role ?? "consultor") as AppRole]}
               </Badge>
             </div>
           </div>
@@ -534,12 +534,13 @@ function Config() {
         const { data: p } = await supabase.from("profiles").select("*").order("created_at", { ascending: false });
         const { data: r } = await supabase.from("user_roles").select("*");
         return (p ?? []).map((u) => {
-          const userRole = r?.find((x) => x.user_id === u.id)?.role as "admin" | "consultor" | undefined;
+          const userRole = r?.find((x) => x.user_id === u.id)?.role as AppRole | undefined;
           return {
             ...u,
             role: userRole ?? null,
             isPending: !userRole,
             isAdmin: userRole === "admin",
+            isTeamLeader: userRole === "team_leader",
             isConsultant: userRole === "consultor",
           };
         });
@@ -558,27 +559,25 @@ function Config() {
     toast.success("Configurações guardadas.");
   };
 
-  const approveUser = async (id: string, role: "consultor" | "admin") => {
-    await supabase.from("user_roles").delete().eq("user_id", id);
-    const { error } = await supabase.from("user_roles").insert({ user_id: id, role });
+  const approveUser = async (id: string, role: AppRole) => {
+    const error = await setRole(id, role);
     if (error) {
-      toast.error("Erro ao aprovar utilizador: " + error.message);
+      toast.error("Erro ao aprovar utilizador: " + error);
     } else {
-      toast.success(`Utilizador aprovado como ${role === "admin" ? "Administrador" : "Consultor"}.`);
+      toast.success(`Utilizador aprovado como ${ROLE_LABEL[role]}.`);
       qc.invalidateQueries({ queryKey: ["users"] });
       qc.invalidateQueries({ queryKey: ["me"] });
     }
   };
 
-  const changeRole = async (id: string, role: "consultor" | "admin") => {
+  const changeRole = async (id: string, role: AppRole) => {
     if (id === me?.user.id && role !== "admin") {
       toast.error("Não podes despromover a tua própria conta de Administrador.");
       return;
     }
-    await supabase.from("user_roles").delete().eq("user_id", id);
-    const { error } = await supabase.from("user_roles").insert({ user_id: id, role });
+    const error = await setRole(id, role);
     if (error) {
-      toast.error("Erro ao alterar cargo: " + error.message);
+      toast.error("Erro ao alterar cargo: " + error);
     } else {
       toast.success("Cargo atualizado.");
       qc.invalidateQueries({ queryKey: ["users"] });
@@ -714,7 +713,7 @@ function Config() {
                           </Badge>
                         )}
                         <Badge variant={u.isAdmin ? "default" : "outline"} className="text-[10px]">
-                          {u.isAdmin ? "Administrador" : "Consultor"}
+                          {ROLE_LABEL[(u.role ?? "consultor") as AppRole]}
                         </Badge>
                       </div>
 
@@ -744,10 +743,11 @@ function Config() {
                     <select
                       disabled={u.id === me.user.id}
                       className="rounded-lg border border-input bg-background px-2.5 py-1 text-xs h-8"
-                      value={u.isAdmin ? "admin" : "consultor"}
-                      onChange={(e) => changeRole(u.id, e.target.value as "admin" | "consultor")}
+                      value={u.role ?? "consultor"}
+                      onChange={(e) => changeRole(u.id, e.target.value as AppRole)}
                     >
                       <option value="consultor">Consultor</option>
+                      <option value="team_leader">Team Leader</option>
                       <option value="admin">Administrador</option>
                     </select>
 
