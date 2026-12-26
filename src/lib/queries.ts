@@ -104,14 +104,20 @@ export function useMe() {
       if (!user) return null;
       const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
       const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
-      const isAdmin = !!roles?.some((r) => r.role === "admin");
-      const isConsultant = !!roles?.some((r) => r.role === "consultor");
-      const isStaff = isAdmin || isConsultant;
+      // String(...) para compilar mesmo que os tipos gerados ainda não conheçam "team_leader".
+      const roleList = (roles ?? []).map((r) => String(r.role));
+      const isAdmin = roleList.includes("admin");
+      const isTeamLeader = roleList.includes("team_leader");
+      const isConsultant = roleList.includes("consultor");
+      const canAssignLeads = isAdmin || isTeamLeader;
+      const isStaff = isAdmin || isTeamLeader || isConsultant;
       return {
         user,
         profile,
         isAdmin,
+        isTeamLeader,
         isConsultant,
+        canAssignLeads,
         isStaff,
         isPending: !isStaff,
       };
