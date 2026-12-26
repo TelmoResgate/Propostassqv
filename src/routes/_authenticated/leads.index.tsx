@@ -364,3 +364,349 @@ function Leads() {
             >
               <Columns3 />
               Quadro
+            </Button>
+            <Button
+              variant={view === "table" ? "secondary" : "ghost"}
+              onClick={() => chooseView("table")}
+              aria-pressed={view === "table"}
+            >
+              <List />
+              Tabela
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              title="Atualizar leads"
+              aria-label="Atualizar leads"
+              onClick={() => {
+                void queryClient.invalidateQueries({ queryKey: leadsQ.queryKey });
+                void queryClient.invalidateQueries({ queryKey: engagementQ.queryKey });
+                void queryClient.invalidateQueries({ queryKey: meetingsQ.queryKey });
+                void queryClient.invalidateQueries({ queryKey: ["leads_escalated"] });
+                void queryClient.invalidateQueries({ queryKey: ["lead-tasks-open"] });
+                void queryClient.invalidateQueries({ queryKey: crmCountsQ.queryKey });
+              }}
+            >
+              <RefreshCw />
+            </Button>
+            <Button variant="outline" onClick={() => setShowCsvImport(true)} className="gap-1.5">
+              <Upload className="h-4 w-4" />
+              Importar CSV
+            </Button>
+          </div>
+        }
+      />
+
+      {tasksTruncated && (
+        <p className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground">
+          A carregar as primeiras 1000 tarefas abertas. Algumas contagens podem estar parciais até concluir tarefas
+          antigas.
+        </p>
+      )}
+
+      <div className="mb-3 flex flex-wrap gap-3">
+        <input
+          className={`${inputCls} min-w-0 flex-1 basis-64`}
+          aria-label="Pesquisar leads"
+          placeholder="Pesquisar restaurante, contacto, email…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select
+          aria-label="Filtrar por estado"
+          className={`${inputCls} sm:max-w-xs`}
+          value={st}
+          onChange={(e) => setSt(e.target.value)}
+        >
+          <option value="">Todos os estados</option>
+          {LEAD_STATUSES.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+
+        {canAssign && consultants.length > 0 && (
+          <select
+            aria-label="Filtrar por comercial"
+            className={`${inputCls} sm:max-w-xs`}
+            value={ownerFilter}
+            onChange={(e) => setOwnerFilter(e.target.value)}
+          >
+            <option value="">Todos os comerciais</option>
+            {consultants.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.full_name || c.email}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {/* Chips de Auditoria Rápida */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground mr-1">Auditoria:</span>
+        <Button
+          type="button"
+          variant={audit.includes("escalate") ? "default" : "outline"}
+          size="sm"
+          className="h-7 text-xs"
+          onClick={() => toggleAudit("escalate")}
+          aria-pressed={audit.includes("escalate")}
+        >
+          🔥 A escalar ({countEscalate})
+        </Button>
+        <Button
+          type="button"
+          variant={audit.includes("no_photo") ? "default" : "outline"}
+          size="sm"
+          className="h-7 text-xs"
+          onClick={() => toggleAudit("no_photo")}
+          aria-pressed={audit.includes("no_photo")}
+        >
+          Sem foto ({countNoPhoto})
+        </Button>
+        <Button
+          type="button"
+          variant={audit.includes("no_logo") ? "default" : "outline"}
+          size="sm"
+          className="h-7 text-xs"
+          onClick={() => toggleAudit("no_logo")}
+          aria-pressed={audit.includes("no_logo")}
+        >
+          Sem logótipo ({countNoLogo})
+        </Button>
+        <Button
+          type="button"
+          variant={audit.includes("no_email") ? "default" : "outline"}
+          size="sm"
+          className="h-7 text-xs"
+          onClick={() => toggleAudit("no_email")}
+          aria-pressed={audit.includes("no_email")}
+        >
+          Sem email ({countNoEmail})
+        </Button>
+        <Button
+          type="button"
+          variant={audit.includes("no_phone") ? "default" : "outline"}
+          size="sm"
+          className="h-7 text-xs"
+          onClick={() => toggleAudit("no_phone")}
+          aria-pressed={audit.includes("no_phone")}
+        >
+          Sem número ({countNoPhone})
+        </Button>
+
+        {audit.length > 0 && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => setAudit([])}
+          >
+            <X className="mr-1 h-3 w-3" /> Limpar filtros
+          </Button>
+        )}
+      </div>
+
+      {/* Contadores clicáveis de tarefas: urgência e fase */}
+      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground mr-1">Tarefas:</span>
+        <Button
+          type="button"
+          size="sm"
+          className="h-7 text-xs"
+          variant={urgencyFilter === "atrasada" ? "default" : "outline"}
+          aria-pressed={urgencyFilter === "atrasada"}
+          onClick={() => setUrgencyFilter((p) => (p === "atrasada" ? "" : "atrasada"))}
+        >
+          Atrasadas ({urgencyCounts.atrasada})
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className="h-7 text-xs"
+          variant={urgencyFilter === "hoje" ? "default" : "outline"}
+          aria-pressed={urgencyFilter === "hoje"}
+          onClick={() => setUrgencyFilter((p) => (p === "hoje" ? "" : "hoje"))}
+        >
+          Hoje ({urgencyCounts.hoje})
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className="h-7 text-xs"
+          variant={urgencyFilter === "breve" ? "default" : "outline"}
+          aria-pressed={urgencyFilter === "breve"}
+          onClick={() => setUrgencyFilter((p) => (p === "breve" ? "" : "breve"))}
+        >
+          ≤ 3 dias ({urgencyCounts.breve})
+        </Button>
+        {STEP_ORDER.filter((c) => (stepLeadCounts.get(c) ?? 0) > 0).map((c) => (
+          <Button
+            key={c}
+            type="button"
+            size="sm"
+            className="h-7 text-xs"
+            variant={stepFilter === c ? "default" : "outline"}
+            aria-pressed={stepFilter === c}
+            onClick={() => setStepFilter((p) => (p === c ? "" : c))}
+          >
+            {STEP_LABEL[c]} ({stepLeadCounts.get(c) ?? 0})
+          </Button>
+        ))}
+        {(stepFilter || urgencyFilter) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs text-muted-foreground"
+            onClick={() => {
+              setStepFilter("");
+              setUrgencyFilter("");
+            }}
+          >
+            <X className="mr-1 h-3 w-3" /> Limpar
+          </Button>
+        )}
+      </div>
+
+      {view === "board" ? (
+        <LeadBoard
+          leads={list}
+          meetings={meetings}
+          signals={signals}
+          tasksByLead={tasksByLead}
+          pendingId={change.isPending ? change.variables.lead.id : null}
+          onMove={(lead, status) => {
+            if (!change.isPending) change.mutate({ lead, status });
+          }}
+        />
+      ) : (
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full min-w-[760px] text-sm [&_th]:px-4 [&_th]:py-4 [&_td]:px-4 [&_td]:py-3">
+            <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground">
+              <tr className="border-b border-border">
+                {canAssign && (
+                  <th className="w-10 p-4">
+                    <input
+                      type="checkbox"
+                      aria-label="Selecionar todas as leads visíveis"
+                      checked={isAllSelected}
+                      onChange={toggleSelectAll}
+                      className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                    />
+                  </th>
+                )}
+                <th className="p-4">Restaurante</th>
+                {canAssign && <th>Comercial</th>}
+                <th>Contacto</th>
+                <th>Localização</th>
+                <th>Plano</th>
+                <th>Estado</th>
+                <th>Atualizado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((l) => (
+                <tr key={l.id} className="border-b border-border/60 hover:bg-muted/30">
+                  {canAssign && (
+                    <td className="w-10 p-4">
+                      <input
+                        type="checkbox"
+                        aria-label={`Selecionar ${l.restaurant || "lead"}`}
+                        checked={selectedIds.has(l.id)}
+                        onChange={() => toggleSelectOne(l.id)}
+                        className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                      />
+                    </td>
+                  )}
+                  <td className="p-4">
+                    <Link to="/leads/$leadId" params={{ leadId: l.id }} className="font-medium hover:text-primary">
+                      {l.restaurant || "Sem nome"}
+                    </Link>
+                    {escalated.has(l.id) && (
+                      <span className="ml-2 inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-500">
+                        🔥 A escalar
+                      </span>
+                    )}
+                  </td>
+                  {canAssign && (
+                    <td className="text-xs text-muted-foreground whitespace-nowrap">
+                      {l.owner_id ? consultantMap.get(l.owner_id) || "Atribuído" : "Por atribuir"}
+                    </td>
+                  )}
+                  <td>{l.contact_name}</td>
+                  <td>{l.location}</td>
+                  <td>{l.recommended_plan}</td>
+                  <td>
+                    <StatusPill
+                      label={statusLabel(l.status)}
+                      tone={l.status === "confirmada" ? "primary" : l.status === "nao_avancou" ? "danger" : "default"}
+                    />
+                  </td>
+                  <td className="text-muted-foreground">{fmtDate(l.updated_at)}</td>
+                </tr>
+              ))}
+              {list.length === 0 && (
+                <tr>
+                  <td colSpan={canAssign ? 8 : 6} className="p-6 text-center text-muted-foreground">
+                    Nenhuma lead encontrada com os filtros selecionados.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      {/* Barra de Ação Flutuante para Atribuição em Lote (Apenas Admin em Modo Tabela) */}
+      {canAssign && view === "table" && selectedIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-card/95 px-5 py-3 shadow-2xl backdrop-blur-md">
+          <span className="text-sm font-semibold text-foreground whitespace-nowrap">
+            {selectedIds.size} {selectedIds.size === 1 ? "lead selecionada" : "leads selecionadas"}
+          </span>
+          <div className="h-4 w-px bg-border" />
+          <div className="flex flex-wrap gap-2" aria-label="Comerciais para atribuição">
+            {consultants.map((c) => (
+              <Button
+                key={c.id}
+                size="sm"
+                variant={targetOwnerIds.includes(c.id) ? "default" : "outline"}
+                aria-pressed={targetOwnerIds.includes(c.id)}
+                disabled={assignBulk.isPending}
+                onClick={() => toggleTargetOwner(c.id)}
+              >
+                {c.full_name || c.email || "Consultor"}
+              </Button>
+            ))}
+          </div>
+          <Button
+            size="sm"
+            disabled={targetOwnerIds.length === 0 || assignBulk.isPending}
+            onClick={() => {
+              if (targetOwnerIds.length === 0) return;
+              assignBulk.mutate({
+                leadIds: Array.from(selectedIds),
+                ownerIds: targetOwnerIds,
+              });
+            }}
+          >
+            {assignBulk.isPending ? "A atribuir…" : "Distribuir"}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => setSelectedIds(new Set())}
+          >
+            Limpar
+          </Button>
+        </div>
+      )}
+
+      <CsvLeadImporterModal open={showCsvImport} onOpenChange={setShowCsvImport} existingLeads={leads} />
+    </div>
+  );
+}

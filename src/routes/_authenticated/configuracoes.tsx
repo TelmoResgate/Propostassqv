@@ -320,3 +320,466 @@ function MyProfileCard() {
           </button>
         </div>
       </form>
+    </Card>
+  );
+}
+
+// ==========================================
+// 2. Cartão de Palavra-passe
+// ==========================================
+function SecurityCard() {
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("A palavra-passe deve ter pelo menos 6 carateres.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("As palavras-passe não coincidem.");
+      return;
+    }
+
+    setLoading(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setLoading(false);
+
+    if (error) {
+      toast.error("Erro ao atualizar palavra-passe: " + error.message);
+    } else {
+      toast.success("Palavra-passe guardada com sucesso! Já podes entrar com email e palavra-passe.");
+      setNewPassword("");
+      setConfirmPassword("");
+    }
+  };
+
+  return (
+    <Card className="space-y-4">
+      <div>
+        <h2 className="font-display text-lg font-bold">Acesso & Palavra-passe</h2>
+        <p className="text-sm text-muted-foreground">
+          Define ou altera a tua palavra-passe para poderes entrar tanto com Google como com email e senha.
+        </p>
+      </div>
+
+      <form onSubmit={handleUpdatePassword} className="space-y-4 max-w-md">
+        <Field label="Nova palavra-passe">
+          <input
+            type="password"
+            minLength={6}
+            className={inputCls}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Mínimo 6 carateres"
+            required
+          />
+        </Field>
+
+        <Field label="Confirmar nova palavra-passe">
+          <input
+            type="password"
+            minLength={6}
+            className={inputCls}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Repete a palavra-passe"
+            required
+          />
+        </Field>
+
+        <button type="submit" disabled={loading} className={btn.primary}>
+          {loading ? "A guardar..." : "Guardar palavra-passe"}
+        </button>
+      </form>
+    </Card>
+  );
+}
+
+// ==========================================
+// 3. Ficha Detalhada do Comercial (Modal)
+// ==========================================
+function MemberDetailModal({
+  user,
+  open,
+  onClose,
+  onUpdated,
+}: {
+  user: any | null;
+  open: boolean;
+  onClose: () => void;
+  onUpdated: () => void;
+}) {
+  const [phone, setPhone] = useState("");
+  const [birthDate, setBirthDate] = useState("");
+  const [calendarUrl, setCalendarUrl] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setPhone(user.phone || "");
+      setBirthDate(user.birth_date || "");
+      setCalendarUrl(user.calendar_url || "");
+    }
+  }, [user]);
+
+  if (!user) return null;
+
+  const handleSaveAdmin = async () => {
+    setSaving(true);
+    const { error } = await (supabase.from("profiles") as any)
+      .update({
+        phone: phone.trim() || null,
+        birth_date: birthDate || null,
+        calendar_url: calendarUrl.trim() || null,
+      })
+      .eq("id", user.id);
+
+    setSaving(false);
+    if (error) {
+      toast.error("Erro ao atualizar ficha: " + error.message);
+    } else {
+      toast.success("Ficha do comercial atualizada.");
+      onUpdated();
+      onClose();
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <Avatar className="h-14 w-14 rounded-xl border border-border">
+              <AvatarImage src={user.avatar_url || ""} alt={user.full_name || ""} className="object-cover" />
+              <AvatarFallback className="rounded-xl font-bold bg-primary/10 text-primary">
+                {getInitials(user.full_name)}
+              </AvatarFallback>
+            </Avatar>
+            <div>
+              <DialogTitle className="text-base font-bold">{user.full_name || "Comercial"}</DialogTitle>
+              <DialogDescription className="text-xs">{user.email}</DialogDescription>
+              <Badge variant={user.isAdmin ? "default" : "outline"} className="mt-1 text-[10px]">
+                {user.isAdmin ? "Administrador" : "Consultor"}
+              </Badge>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="space-y-3 py-2 text-sm">
+          <Field label="Telefone / WhatsApp">
+            <input
+              type="tel"
+              className={inputCls}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="Ex: 912 345 678"
+            />
+          </Field>
+
+          <Field label="Data de nascimento">
+            <input type="date" className={inputCls} value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+          </Field>
+
+          <Field label="Link da agenda / Meet">
+            <input
+              type="url"
+              className={inputCls}
+              value={calendarUrl}
+              onChange={(e) => setCalendarUrl(e.target.value)}
+              placeholder="https://..."
+            />
+          </Field>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="outline" size="sm" onClick={onClose}>
+            Fechar
+          </Button>
+          <Button size="sm" disabled={saving} onClick={handleSaveAdmin}>
+            {saving ? "A guardar…" : "Guardar dados"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ==========================================
+// 4. Ecrã Principal de Configurações
+// ==========================================
+function Config() {
+  const qc = useQueryClient();
+  const s = useQuery(settingsQ).data;
+  const me = useMe().data;
+  const [reg, setReg] = useState("");
+  const [demo, setDemo] = useState("");
+
+  const [inspectUser, setInspectUser] = useState<any | null>(null);
+
+  useEffect(() => {
+    if (s) {
+      setReg(s.register_url);
+      setDemo(s.demo_url ?? "");
+    }
+  }, [s]);
+
+  const users =
+    useQuery({
+      queryKey: ["users"],
+      enabled: !!me?.isAdmin,
+      queryFn: async () => {
+        const { data: p } = await supabase.from("profiles").select("*").order("created_at", { ascending: false });
+        const { data: r } = await supabase.from("user_roles").select("*");
+        return (p ?? []).map((u) => {
+          const userRole = r?.find((x) => x.user_id === u.id)?.role as "admin" | "consultor" | undefined;
+          return {
+            ...u,
+            role: userRole ?? null,
+            isPending: !userRole,
+            isAdmin: userRole === "admin",
+            isConsultant: userRole === "consultor",
+          };
+        });
+      },
+    }).data ?? [];
+
+  const pendingUsers = users.filter((u) => u.isPending);
+  const activeUsers = users.filter((u) => !u.isPending);
+
+  const save = async () => {
+    await supabase
+      .from("app_settings")
+      .update({ register_url: reg, demo_url: demo || null })
+      .eq("id", 1);
+    qc.invalidateQueries({ queryKey: ["settings"] });
+    toast.success("Configurações guardadas.");
+  };
+
+  const approveUser = async (id: string, role: "consultor" | "admin") => {
+    await supabase.from("user_roles").delete().eq("user_id", id);
+    const { error } = await supabase.from("user_roles").insert({ user_id: id, role });
+    if (error) {
+      toast.error("Erro ao aprovar utilizador: " + error.message);
+    } else {
+      toast.success(`Utilizador aprovado como ${role === "admin" ? "Administrador" : "Consultor"}.`);
+      qc.invalidateQueries({ queryKey: ["users"] });
+      qc.invalidateQueries({ queryKey: ["me"] });
+    }
+  };
+
+  const changeRole = async (id: string, role: "consultor" | "admin") => {
+    if (id === me?.user.id && role !== "admin") {
+      toast.error("Não podes despromover a tua própria conta de Administrador.");
+      return;
+    }
+    await supabase.from("user_roles").delete().eq("user_id", id);
+    const { error } = await supabase.from("user_roles").insert({ user_id: id, role });
+    if (error) {
+      toast.error("Erro ao alterar cargo: " + error.message);
+    } else {
+      toast.success("Cargo atualizado.");
+      qc.invalidateQueries({ queryKey: ["users"] });
+    }
+  };
+
+  const revokeAccess = async (id: string) => {
+    if (id === me?.user.id) {
+      toast.error("Não podes revogar o teu próprio acesso de Administrador.");
+      return;
+    }
+    const { error } = await supabase.from("user_roles").delete().eq("user_id", id);
+    if (error) {
+      toast.error("Erro ao revogar acesso: " + error.message);
+    } else {
+      toast.success("Acesso revogado. Utilizador colocado novamente em estado pendente.");
+      qc.invalidateQueries({ queryKey: ["users"] });
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6 pb-12">
+      <PageHeader title="Configurações" />
+
+      {/* 1. Ficha do Próprio Utilizador */}
+      <MyProfileCard />
+
+      {/* 2. Segurança e Palavra-passe */}
+      <SecurityCard />
+
+      {/* 3. Cartão de Pedidos Pendentes (Apenas Admin) */}
+      {me?.isAdmin && pendingUsers.length > 0 && (
+        <Card className="border-amber-500/30 bg-amber-500/5 space-y-4">
+          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+            <Clock className="h-5 w-5 animate-pulse" />
+            <h2 className="font-display text-lg font-bold">Pedidos Pendentes de Aprovação ({pendingUsers.length})</h2>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Estes utilizadores registaram-se com conta Google ou email e estão a aguardar a tua validação para poderem
+            aceder ao SQV Sales Studio.
+          </p>
+
+          <div className="space-y-3 pt-2">
+            {pendingUsers.map((u) => (
+              <div
+                key={u.id}
+                className="flex flex-col gap-3 rounded-xl border border-amber-500/20 bg-background/80 p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="font-medium text-foreground">{u.full_name || "Utilizador sem nome"}</p>
+                    <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">
+                      Pendente
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{u.email}</p>
+                  <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+                    Pedido em: {new Date(u.created_at).toLocaleDateString("pt-PT")}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    onClick={() => approveUser(u.id, "consultor")}
+                  >
+                    <UserCheck className="h-4 w-4" /> Aprovar como Consultor
+                  </Button>
+                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => approveUser(u.id, "admin")}>
+                    <Shield className="h-4 w-4" /> Admin
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* 4. Cartão de Definições Comerciais */}
+      <Card className="space-y-4">
+        <h2 className="font-display text-lg font-bold">Links da Plataforma</h2>
+        <fieldset disabled={!me?.isAdmin} className="space-y-4">
+          <Field label="Link de adesão (botão “Iniciar adesão ao SQV”)">
+            <TextInput value={reg} onChange={setReg} />
+          </Field>
+          <Field label="Link da demonstração real do SQV">
+            <TextInput value={demo} onChange={setDemo} placeholder="https://" />
+          </Field>
+        </fieldset>
+        {me?.isAdmin ? (
+          <button onClick={save} className={btn.primary}>
+            Guardar
+          </button>
+        ) : (
+          <p className="text-xs text-muted-foreground">Apenas administradores podem alterar.</p>
+        )}
+      </Card>
+
+      {/* 5. Cartão de Equipa Ativa com Fotografias e Fichas */}
+      {me?.isAdmin && (
+        <Card className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-display text-lg font-bold">Equipa Comercial Ativa ({activeUsers.length})</h2>
+              <p className="text-sm text-muted-foreground">
+                Comerciais autorizados. Clica em qualquer consultor para ver a respetiva ficha.
+              </p>
+            </div>
+            <Users className="h-5 w-5 text-muted-foreground" />
+          </div>
+
+          <div className="divide-y divide-border pt-2">
+            {activeUsers.length === 0 ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">Ainda não existem utilizadores ativos.</p>
+            ) : (
+              activeUsers.map((u: any) => (
+                <div key={u.id} className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-3">
+                    <Avatar className="h-11 w-11 rounded-xl border border-border shadow-sm">
+                      <AvatarImage src={u.avatar_url || ""} alt={u.full_name || ""} className="object-cover" />
+                      <AvatarFallback className="rounded-xl font-bold text-xs bg-primary/10 text-primary">
+                        {getInitials(u.full_name)}
+                      </AvatarFallback>
+                    </Avatar>
+
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-sm text-foreground">{u.full_name || "Sem nome"}</p>
+                        {u.id === me.user.id && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Tu
+                          </Badge>
+                        )}
+                        <Badge variant={u.isAdmin ? "default" : "outline"} className="text-[10px]">
+                          {u.isAdmin ? "Administrador" : "Consultor"}
+                        </Badge>
+                      </div>
+
+                      <p className="text-xs text-muted-foreground">{u.email}</p>
+
+                      {/* Dados adicionais da ficha */}
+                      <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-muted-foreground/80">
+                        {u.phone && (
+                          <span className="inline-flex items-center gap-1">
+                            <Phone className="h-3 w-3" /> {u.phone}
+                          </span>
+                        )}
+                        {u.birth_date && (
+                          <span className="inline-flex items-center gap-1">
+                            <Cake className="h-3 w-3 text-amber-500" /> {formatDatePt(u.birth_date)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <Button size="sm" variant="outline" className="h-8 text-xs gap-1" onClick={() => setInspectUser(u)}>
+                      <User className="h-3.5 w-3.5" /> Ver ficha
+                    </Button>
+
+                    <select
+                      disabled={u.id === me.user.id}
+                      className="rounded-lg border border-input bg-background px-2.5 py-1 text-xs h-8"
+                      value={u.isAdmin ? "admin" : "consultor"}
+                      onChange={(e) => changeRole(u.id, e.target.value as "admin" | "consultor")}
+                    >
+                      <option value="consultor">Consultor</option>
+                      <option value="admin">Administrador</option>
+                    </select>
+
+                    {u.id !== me.user.id && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive h-8 px-2"
+                        title="Revogar acesso"
+                        onClick={() => revokeAccess(u.id)}
+                      >
+                        <UserX className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </Card>
+      )}
+
+      {/* Modal com a Ficha Comercial Detalhada */}
+      <MemberDetailModal
+        user={inspectUser}
+        open={Boolean(inspectUser)}
+        onClose={() => setInspectUser(null)}
+        onUpdated={() => {
+          qc.invalidateQueries({ queryKey: ["users"] });
+          qc.invalidateQueries({ queryKey: ["me"] });
+        }}
+      />
+    </div>
+  );
+}
