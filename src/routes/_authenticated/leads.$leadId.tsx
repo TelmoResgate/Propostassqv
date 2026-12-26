@@ -9,7 +9,7 @@ import { useState } from "react";
 import { AlertCircle, Bot, CheckCircle2, MessageSquare, Pencil, Play, Send, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { activitiesQ, extrasQ, leadMeetingsQ, logActivity, plansQ } from "@/lib/queries";
+import { activitiesQ, extrasQ, leadMeetingsQ, logActivity, plansQ, useMe } from "@/lib/queries";
 import { hasPendingQuestion, MANUAL_REPLY_PATCH } from "@/lib/clone-alerts";
 import { planChangePatch, proposalMeeting } from "@/lib/meeting-edit";
 import { PLAN_KEY } from "@/lib/journey";
@@ -49,6 +49,10 @@ function LeadPage() {
   const extras = useQuery(extrasQ).data ?? [];
   // The lead's one proposal: every edit here changes it in place, so its link never changes.
   const proposal = proposalMeeting(meetings);
+
+  // Quem pode eliminar: só com o perfil carregado, e o Team Leader não (a base de dados também o recusa).
+  const me = useMe().data;
+  const canDelete = !!me && (me.isAdmin || !me.isTeamLeader);
 
   // Guardrail "Primeira Negativa": nº de objeções registadas + modal de confirmação
   const { data: objCount = 0 } = useLeadObjectionsCount(leadId);
@@ -268,13 +272,16 @@ function LeadPage() {
             </Link>
           )}
 
-          <button
-            onClick={deleteLead}
-            className="p-2 text-muted-foreground hover:text-destructive transition-colors rounded-lg hover:bg-muted"
-            title="Eliminar lead"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+          {canDelete && (
+            <button
+              onClick={deleteLead}
+              className="p-2 text-muted-foreground hover:text-destructive transition-colors rounded-lg hover:bg-muted"
+              title="Eliminar lead"
+              aria-label="Eliminar lead"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </div>
 
