@@ -475,7 +475,7 @@ function TarefasPage() {
                       <Link
                         to="/leads/$leadId"
                         params={{ leadId: t.lead_id }}
-                        search={pendingConv ? { c: pendingConv.id } : undefined}
+                        search={pendingConv ? { c: pendingConv.id } : {}}
                         hash="clone-chat"
                         className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning hover:underline"
                       >
@@ -601,7 +601,7 @@ function TarefasPage() {
               {hotLeadsCount > 0 && pendingQuestionsTotal > 0 ? ` · ${hotLeadsCount} na fila de tarefas` : ""}
             </span>
           </div>
-          <Link to="/prioridades" className="font-semibold text-warning hover:underline">
+          <Link to="/prioridades" search={{ t: "todas" }} className="font-semibold text-warning hover:underline">
             Abrir Prioridades →
           </Link>
         </div>
